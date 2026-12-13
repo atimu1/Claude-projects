@@ -1,0 +1,4 @@
+<resources>
+    <string name="app_name">Stay Payout</string>
+    <string name="widget_desc">Monthly payout after the Airbnb fee</string>
+</resources>
