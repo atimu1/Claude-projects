@@ -1,0 +1,92 @@
+package com.staypayout.app;
+
+import android.app.Activity;
+import android.content.Context;
+import android.content.SharedPreferences;
+import android.graphics.drawable.ColorDrawable;
+import android.graphics.drawable.GradientDrawable;
+import android.os.Build;
+import android.view.View;
+import android.view.ViewGroup;
+import android.widget.EditText;
+import android.widget.TextView;
+
+/** Applies the chosen look to app screens. Views are styled by their android:tag. */
+final class Ui {
+    private Ui() {}
+
+    static int dp(Context c, float v) {
+        return Math.round(v * c.getResources().getDisplayMetrics().density);
+    }
+
+    static GradientDrawable round(Context c, int fill, float radiusDp, int stroke) {
+        GradientDrawable g = new GradientDrawable();
+        g.setColor(fill);
+        g.setCornerRadius(dp(c, radiusDp));
+        if (stroke != 0) g.setStroke(dp(c, 1), stroke);
+        return g;
+    }
+
+    @SuppressWarnings("deprecation")
+    static void window(Activity a, int bg) {
+        a.getWindow().setBackgroundDrawable(new ColorDrawable(bg));
+        a.getWindow().setStatusBarColor(bg);
+        a.getWindow().setNavigationBarColor(bg);
+        View d = a.getWindow().getDecorView();
+        int f = d.getSystemUiVisibility();
+        int light = View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR;
+        if (Build.VERSION.SDK_INT >= 26) light |= View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR;
+        f = Look.dark(bg) ? (f & ~light) : (f | light);
+        d.setSystemUiVisibility(f);
+    }
+
+    static void style(View root, Context c, SharedPreferences p) {
+        int bg = Look.bg(p);
+        walk(root, c, bg, Look.accentOn(Look.accent(p), bg));
+    }
+
+    private static void walk(View v, Context c, int bg, int acc) {
+        Object t = v.getTag();
+        if (t instanceof String && v instanceof TextView) {
+            TextView tv = (TextView) v;
+            switch ((String) t) {
+                case "ink":
+                    tv.setTextColor(Look.ink(bg));
+                    break;
+                case "mute":
+                    tv.setTextColor(Look.mute(bg));
+                    break;
+                case "accent":
+                    tv.setTextColor(acc);
+                    break;
+                case "field":
+                    tv.setBackground(round(c, Look.field(bg), 12, Look.line(bg)));
+                    tv.setTextColor(Look.ink(bg));
+                    if (tv instanceof EditText) tv.setHintTextColor(Look.mute(bg));
+                    break;
+                case "btn":
+                    tv.setBackground(round(c, acc, 24, 0));
+                    tv.setTextColor(Look.onAccent(acc));
+                    break;
+                case "btn2":
+                    tv.setBackground(round(c, Look.chip(bg), 24, 0));
+                    tv.setTextColor(Look.ink(bg));
+                    break;
+                default:
+                    break;
+            }
+        }
+        if (v instanceof ViewGroup) {
+            ViewGroup g = (ViewGroup) v;
+            for (int i = 0; i < g.getChildCount(); i++) walk(g.getChildAt(i), c, bg, acc);
+        }
+    }
+
+    /** Style a preset-nights chip: filled with the accent when selected. */
+    static void chip(TextView tv, Context c, SharedPreferences p, boolean on) {
+        int bg = Look.bg(p);
+        int acc = Look.accentOn(Look.accent(p), bg);
+        tv.setBackground(round(c, on ? acc : Look.chip(bg), 16, 0));
+        tv.setTextColor(on ? Look.onAccent(acc) : Look.ink(bg));
+    }
+}

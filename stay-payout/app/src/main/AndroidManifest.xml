@@ -17,6 +17,14 @@
             </intent-filter>
         </activity>
 
+        <activity
+            android:name=".EditActivity"
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:taskAffinity=""
+            android:theme="@android:style/Theme.Material.Light.Dialog.NoActionBar"
+            android:windowSoftInputMode="stateAlwaysVisible|adjustResize" />
+
         <receiver
             android:name=".PayoutWidget"
             android:exported="false">
