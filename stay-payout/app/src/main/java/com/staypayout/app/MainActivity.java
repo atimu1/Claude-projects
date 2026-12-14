@@ -3,7 +3,9 @@ package com.staypayout.app;
 import android.app.Activity;
 import android.appwidget.AppWidgetManager;
 import android.content.ComponentName;
+import android.content.Intent;
 import android.content.SharedPreferences;
+import android.content.pm.PackageInstaller;
 import android.content.res.ColorStateList;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
@@ -30,6 +32,8 @@ public class MainActivity extends Activity {
     private SeekBar opacity;
     private boolean loading;
     private boolean lookTab;
+    private TextView updateBar, versionText, checkUpdate;
+    private boolean checkedThisOpen, busy;
 
     @Override
     protected void onCreate(Bundle b) {
@@ -87,6 +91,14 @@ public class MainActivity extends Activity {
         tabCalc.setOnClickListener(v -> showTab(false));
         tabLook.setOnClickListener(v -> showTab(true));
 
+        updateBar = findViewById(R.id.update_bar);
+        versionText = findViewById(R.id.version_text);
+        checkUpdate = findViewById(R.id.check_update);
+        versionText.setText("Installed: version " + Updater.versionName(this)
+                + " (build " + Updater.currentVersion(this) + ")");
+        updateBar.setOnClickListener(v -> install());
+        checkUpdate.setOnClickListener(v -> check(true));
+
         buildLookControls();
         applyLook();
         showTab(false);
@@ -104,6 +116,71 @@ public class MainActivity extends Activity {
         loading = false;
         refresh();
         updatePreview();
+        if (!checkedThisOpen) { checkedThisOpen = true; check(false); }
+    }
+
+    // ---- Updates ----
+
+    /** Look for a newer build. Quietly shows the banner, or reports on the button when asked. */
+    private void check(boolean userAsked) {
+        if (busy) return;
+        busy = true;
+        if (userAsked) checkUpdate.setText("Checking…");
+        new Thread(() -> {
+            int latest = Updater.latestVersion();
+            int mine = Updater.currentVersion(this);
+            runOnUiThread(() -> {
+                busy = false;
+                if (latest > mine) {
+                    updateBar.setVisibility(View.VISIBLE);
+                    checkUpdate.setText("Update available · install now");
+                    checkUpdate.setOnClickListener(v -> install());
+                } else {
+                    updateBar.setVisibility(View.GONE);
+                    if (userAsked) {
+                        checkUpdate.setText(latest < 0 ? "Couldn't reach GitHub · try again"
+                                : "You're up to date · check again");
+                    }
+                }
+            });
+        }).start();
+    }
+
+    private void install() {
+        if (busy) return;
+        if (!Updater.ensurePermission(this)) {
+            say("Allow Stay Payout to install updates, then come back and tap again");
+            return;
+        }
+        busy = true;
+        new Thread(() -> {
+            try {
+                Updater.downloadAndInstall(this, msg -> runOnUiThread(() -> say(msg)));
+            } catch (Exception e) {
+                runOnUiThread(() -> { busy = false; say("Download failed · tap to try again"); });
+            }
+        }).start();
+    }
+
+    private void say(String msg) {
+        updateBar.setVisibility(View.VISIBLE);
+        updateBar.setText(msg);
+        checkUpdate.setText(msg);
+    }
+
+    @Override
+    @SuppressWarnings("deprecation")
+    protected void onNewIntent(Intent i) {
+        super.onNewIntent(i);
+        if (!Updater.ACTION_STATUS.equals(i.getAction())) return;
+        int status = i.getIntExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_FAILURE);
+        if (status == PackageInstaller.STATUS_PENDING_USER_ACTION) {
+            Intent confirm = i.getParcelableExtra(Intent.EXTRA_INTENT);
+            if (confirm != null) startActivity(confirm);
+        } else if (status != PackageInstaller.STATUS_SUCCESS) {
+            busy = false;
+            say("Install didn't finish · tap to try again");
+        }
     }
 
     private void showTab(boolean look) {
