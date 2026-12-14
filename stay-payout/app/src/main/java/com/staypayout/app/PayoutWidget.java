@@ -74,6 +74,8 @@ public class PayoutWidget extends AppWidgetProvider {
         v.setTextViewText(R.id.w_detail, n + (n == 1 ? " night" : " nights")
                 + " · after " + Calc.plain(Calc.fee(p)) + "% fee");
         v.setTextColor(R.id.w_detail, mute);
+        v.setTextViewText(R.id.w_fee, "Airbnb fee −" + Calc.money(Calc.feeAmount(p)));
+        v.setTextColor(R.id.w_fee, mute);
 
         v.setTextViewText(R.id.w_rate, "$" + Calc.plain(Calc.rate(p)) + "/night ✎");
         for (int id : new int[]{R.id.r_minus, R.id.w_rate, R.id.r_plus}) {

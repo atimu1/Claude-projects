@@ -108,5 +108,16 @@
             <TextView android:id="@+id/n30" style="@style/WChip" android:text="30" />
             <TextView android:id="@+id/nx" style="@style/WChip" android:text="✎" />
         </LinearLayout>
+
+        <TextView
+            android:id="@+id/w_fee"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="4dp"
+            android:gravity="end"
+            android:maxLines="1"
+            android:text="Airbnb fee −$209.25"
+            android:textColor="#FF5A6070"
+            android:textSize="10sp" />
     </LinearLayout>
 </FrameLayout>
