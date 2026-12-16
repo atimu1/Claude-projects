@@ -82,7 +82,23 @@ final class Ui {
         }
     }
 
-    /** Style a preset-nights chip: filled with the accent when selected. */
+    interface RatePick { void pick(float rate); }
+
+    /** Fill rate buttons with your most-used rates; highlight the one matching current. */
+    static void rateChips(TextView[] chips, Context c, SharedPreferences p, float current, RatePick pick) {
+        float[] rates = Rates.top(c);
+        for (int k = 0; k < chips.length; k++) {
+            TextView t = chips[k];
+            if (k >= rates.length) { t.setVisibility(View.INVISIBLE); t.setOnClickListener(null); continue; }
+            final float r = rates[k];
+            t.setVisibility(View.VISIBLE);
+            t.setText("$" + Calc.plain(r));
+            chip(t, c, p, r == current);
+            t.setOnClickListener(v -> pick.pick(r));
+        }
+    }
+
+    /** Style a chip: filled with the accent when selected. */
     static void chip(TextView tv, Context c, SharedPreferences p, boolean on) {
         int bg = Look.bg(p);
         int acc = Look.accentOn(Look.accent(p), bg);

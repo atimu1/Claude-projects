@@ -71,11 +71,10 @@
         android:layout_height="wrap_content"
         android:layout_marginTop="10dp"
         android:orientation="horizontal">
-        <TextView android:id="@+id/e_c7" style="@style/AChip" android:text="7" />
-        <TextView android:id="@+id/e_c14" style="@style/AChip" android:text="14" />
-        <TextView android:id="@+id/e_c28" style="@style/AChip" android:text="28" />
-        <TextView android:id="@+id/e_c30" style="@style/AChip" android:text="30" />
-        <TextView android:id="@+id/e_c31" style="@style/AChip" android:text="31" />
+        <TextView android:id="@+id/e_q0" style="@style/AChip" android:text="$45" />
+        <TextView android:id="@+id/e_q1" style="@style/AChip" android:text="$44" />
+        <TextView android:id="@+id/e_q2" style="@style/AChip" android:text="$35" />
+        <TextView android:id="@+id/e_q3" style="@style/AChip" android:text="$34" />
     </LinearLayout>
 
     <LinearLayout

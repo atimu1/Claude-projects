@@ -34,6 +34,7 @@ public class MainActivity extends Activity {
     private boolean lookTab;
     private TextView updateBar, versionText, checkUpdate;
     private boolean checkedThisOpen, busy;
+    private float rateAtResume;
 
     @Override
     protected void onCreate(Bundle b) {
@@ -59,8 +60,8 @@ public class MainActivity extends Activity {
         opacity = findViewById(R.id.opacity);
         opacityVal = findViewById(R.id.opacity_val);
         chips = new TextView[]{
-                findViewById(R.id.c7), findViewById(R.id.c14), findViewById(R.id.c28),
-                findViewById(R.id.c30), findViewById(R.id.c31)
+                findViewById(R.id.a0), findViewById(R.id.a1),
+                findViewById(R.id.a2), findViewById(R.id.a3)
         };
 
         TextWatcher w = new TextWatcher() {
@@ -73,10 +74,6 @@ public class MainActivity extends Activity {
         fee.addTextChangedListener(w);
         clean.addTextChangedListener(w);
 
-        for (int k = 0; k < chips.length; k++) {
-            final int n = Calc.PRESET_NIGHTS[k];
-            chips[k].setOnClickListener(v -> nights.setText(String.valueOf(n)));
-        }
         findViewById(R.id.reset_fee).setOnClickListener(v -> fee.setText(Calc.plain(Calc.DEFAULT_FEE)));
 
         View pin = findViewById(R.id.pin);
@@ -114,9 +111,22 @@ public class MainActivity extends Activity {
         fee.setText(Calc.plain(Calc.fee(p)));
         clean.setText(Calc.plain(Calc.clean(p)));
         loading = false;
+        rateAtResume = Calc.rate(p);
         refresh();
         updatePreview();
         if (!checkedThisOpen) { checkedThisOpen = true; check(false); }
+    }
+
+    @Override
+    protected void onPause() {
+        super.onPause();
+        // A rate typed in the app counts as "used" once you leave it.
+        float r = Calc.rate(p);
+        if (r != rateAtResume) {
+            Rates.use(this, r);
+            rateAtResume = r;
+            PayoutWidget.updateAll(this);
+        }
     }
 
     // ---- Updates ----
@@ -208,7 +218,11 @@ public class MainActivity extends Activity {
         detail.setText("Guest pays " + Calc.money(Calc.gross(p))
                 + "  ·  Airbnb fee −" + Calc.money(Calc.feeAmount(p))
                 + "\n" + n + (n == 1 ? " night" : " nights"));
-        for (int k = 0; k < chips.length; k++) Ui.chip(chips[k], this, p, Calc.PRESET_NIGHTS[k] == n);
+        Ui.rateChips(chips, this, p, Calc.rate(p), picked -> {
+            rate.setText(Calc.plain(picked));
+            Rates.use(this, picked);
+            rateAtResume = picked;
+        });
     }
 
     // ---- Look tab ----
