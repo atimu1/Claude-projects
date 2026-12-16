@@ -84,12 +84,16 @@ final class Ui {
 
     interface RatePick { void pick(float rate); }
 
-    /** Fill rate buttons with your most-used rates; highlight the one matching current. */
+    /** Fill 6 rate buttons: 3 most used, then 3 most recent. Highlight the current rate. */
     static void rateChips(TextView[] chips, Context c, SharedPreferences p, float current, RatePick pick) {
-        float[] rates = Rates.top(c);
+        float[] rates = Rates.slots(c);
         for (int k = 0; k < chips.length; k++) {
             TextView t = chips[k];
-            if (k >= rates.length) { t.setVisibility(View.INVISIBLE); t.setOnClickListener(null); continue; }
+            if (k >= rates.length || rates[k] <= 0) {
+                t.setVisibility(View.INVISIBLE);
+                t.setOnClickListener(null);
+                continue;
+            }
             final float r = rates[k];
             t.setVisibility(View.VISIBLE);
             t.setText("$" + Calc.plain(r));

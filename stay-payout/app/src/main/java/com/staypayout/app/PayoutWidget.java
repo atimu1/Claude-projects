@@ -22,7 +22,7 @@ public class PayoutWidget extends AppWidgetProvider {
 
     static final String ACTION_SET_RATE = "com.staypayout.app.SET_RATE";
     static final String EXTRA_RATE = "rate";
-    private static final int[] RATE_IDS = {R.id.q0, R.id.q1, R.id.q2, R.id.q3};
+    private static final int[] RATE_IDS = {R.id.q0, R.id.q1, R.id.q2, R.id.q3, R.id.q4, R.id.q5};
 
     @Override
     public void onUpdate(Context c, AppWidgetManager m, int[] ids) {
@@ -37,6 +37,7 @@ public class PayoutWidget extends AppWidgetProvider {
         if (ACTION_RATE.equals(a)) {
             float r = Math.max(0f, Calc.rate(p) + i.getFloatExtra(EXTRA_DELTA, 0f));
             p.edit().putFloat("rate", r).apply();
+            Rates.use(c, r);
             updateAll(c);
         } else if (ACTION_SET_RATE.equals(a)) {
             float r = i.getFloatExtra(EXTRA_RATE, Calc.rate(p));
@@ -92,13 +93,13 @@ public class PayoutWidget extends AppWidgetProvider {
         rateButton(c, v, R.id.r_plus, 1f, 2);
         v.setOnClickPendingIntent(R.id.w_rate, editor(c, "rate", 20));
 
-        // Buttons: your most-used recent nightly rates.
-        float[] rates = Rates.top(c);
+        // Buttons: 3 most-used rates, then 3 most recent.
+        float[] rates = Rates.slots(c);
         float cur = Calc.rate(p);
         for (int k = 0; k < RATE_IDS.length; k++) {
             int id = RATE_IDS[k];
-            if (k >= rates.length) {
-                v.setViewVisibility(id, android.view.View.GONE);
+            if (k >= rates.length || rates[k] <= 0) {
+                v.setViewVisibility(id, android.view.View.INVISIBLE);
                 continue;
             }
             v.setViewVisibility(id, android.view.View.VISIBLE);

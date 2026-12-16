@@ -37,8 +37,8 @@ public class EditActivity extends Activity {
         nights = findViewById(R.id.e_nights);
         net = findViewById(R.id.e_net);
         chips = new TextView[]{
-                findViewById(R.id.e_q0), findViewById(R.id.e_q1),
-                findViewById(R.id.e_q2), findViewById(R.id.e_q3)
+                findViewById(R.id.e_q0), findViewById(R.id.e_q1), findViewById(R.id.e_q2),
+                findViewById(R.id.e_q3), findViewById(R.id.e_q4), findViewById(R.id.e_q5)
         };
 
         rate.setText(Calc.plain(Calc.rate(p)));

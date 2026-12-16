@@ -10,6 +10,8 @@ import android.content.res.ColorStateList;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
 import android.text.Editable;
 import android.text.TextWatcher;
 import android.view.Gravity;
@@ -34,7 +36,18 @@ public class MainActivity extends Activity {
     private boolean lookTab;
     private TextView updateBar, versionText, checkUpdate;
     private boolean checkedThisOpen, busy;
-    private float rateAtResume;
+    private float lastRecorded;
+    private final Handler handler = new Handler(Looper.getMainLooper());
+    /** Counts the rate as "used" once you stop typing for a moment. */
+    private final Runnable recordRate = () -> {
+        float r = Calc.rate(p);
+        if (r > 0 && r != lastRecorded) {
+            lastRecorded = r;
+            Rates.use(this, r);
+            refresh();
+            PayoutWidget.updateAll(this);
+        }
+    };
 
     @Override
     protected void onCreate(Bundle b) {
@@ -60,8 +73,8 @@ public class MainActivity extends Activity {
         opacity = findViewById(R.id.opacity);
         opacityVal = findViewById(R.id.opacity_val);
         chips = new TextView[]{
-                findViewById(R.id.a0), findViewById(R.id.a1),
-                findViewById(R.id.a2), findViewById(R.id.a3)
+                findViewById(R.id.a0), findViewById(R.id.a1), findViewById(R.id.a2),
+                findViewById(R.id.a3), findViewById(R.id.a4), findViewById(R.id.a5)
         };
 
         TextWatcher w = new TextWatcher() {
@@ -70,6 +83,15 @@ public class MainActivity extends Activity {
             @Override public void afterTextChanged(Editable s) { if (!loading) save(); }
         };
         rate.addTextChangedListener(w);
+        rate.addTextChangedListener(new TextWatcher() {
+            @Override public void beforeTextChanged(CharSequence s, int a, int b2, int c) {}
+            @Override public void onTextChanged(CharSequence s, int a, int b2, int c) {}
+            @Override public void afterTextChanged(Editable s) {
+                if (loading) return;
+                handler.removeCallbacks(recordRate);
+                handler.postDelayed(recordRate, 1200);
+            }
+        });
         nights.addTextChangedListener(w);
         fee.addTextChangedListener(w);
         clean.addTextChangedListener(w);
@@ -111,7 +133,7 @@ public class MainActivity extends Activity {
         fee.setText(Calc.plain(Calc.fee(p)));
         clean.setText(Calc.plain(Calc.clean(p)));
         loading = false;
-        rateAtResume = Calc.rate(p);
+        lastRecorded = Calc.rate(p);
         refresh();
         updatePreview();
         if (!checkedThisOpen) { checkedThisOpen = true; check(false); }
@@ -120,13 +142,9 @@ public class MainActivity extends Activity {
     @Override
     protected void onPause() {
         super.onPause();
-        // A rate typed in the app counts as "used" once you leave it.
-        float r = Calc.rate(p);
-        if (r != rateAtResume) {
-            Rates.use(this, r);
-            rateAtResume = r;
-            PayoutWidget.updateAll(this);
-        }
+        // Leaving mid-typing still counts the rate.
+        handler.removeCallbacks(recordRate);
+        recordRate.run();
     }
 
     // ---- Updates ----
@@ -218,11 +236,7 @@ public class MainActivity extends Activity {
         detail.setText("Guest pays " + Calc.money(Calc.gross(p))
                 + "  ·  Airbnb fee −" + Calc.money(Calc.feeAmount(p))
                 + "\n" + n + (n == 1 ? " night" : " nights"));
-        Ui.rateChips(chips, this, p, Calc.rate(p), picked -> {
-            rate.setText(Calc.plain(picked));
-            Rates.use(this, picked);
-            rateAtResume = picked;
-        });
+        Ui.rateChips(chips, this, p, Calc.rate(p), picked -> rate.setText(Calc.plain(picked)));
     }
 
     // ---- Look tab ----

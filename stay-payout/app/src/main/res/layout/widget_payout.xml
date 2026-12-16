@@ -104,9 +104,11 @@
             android:layout_marginTop="6dp"
             android:orientation="horizontal">
             <TextView android:id="@+id/q0" style="@style/WChip" android:text="$45" />
-            <TextView android:id="@+id/q1" style="@style/WChip" android:text="$44" />
-            <TextView android:id="@+id/q2" style="@style/WChip" android:text="$35" />
-            <TextView android:id="@+id/q3" style="@style/WChip" android:text="$34" />
+            <TextView android:id="@+id/q1" style="@style/WChip" android:text="$45" />
+            <TextView android:id="@+id/q2" style="@style/WChip" android:text="$45" />
+            <TextView android:id="@+id/q3" style="@style/WChip" android:layout_marginStart="8dp" android:text="$45" />
+            <TextView android:id="@+id/q4" style="@style/WChip" android:text="$45" />
+            <TextView android:id="@+id/q5" style="@style/WChip" android:text="$45" />
         </LinearLayout>
 
         <TextView
