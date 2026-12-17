@@ -8,6 +8,7 @@ Android app that covers the Instagram and Facebook feeds and caps stories per da
 - Stories: default 6 per day (one person's story = 1, however many slides). After the limit,
   a new person's story is covered and Feed Guard presses Back. Resets at midnight.
 - Mutes media while something is covered, and restores it after.
+- Appearance tab: app background and accent colors, cover color, cover see-through level (0–100%), and whether the cover shows its message and buttons.
 
 It's an Accessibility service: it reads only what's on screen in those two apps, on the phone.
 Nothing is sent anywhere. Instagram and Facebook change their screens often; when a screen

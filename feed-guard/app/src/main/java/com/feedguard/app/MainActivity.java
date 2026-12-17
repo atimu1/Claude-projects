@@ -16,6 +16,8 @@ import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.View;
 import android.widget.Button;
+import android.widget.FrameLayout;
+import android.widget.SeekBar;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.Switch;
@@ -24,10 +26,16 @@ import android.widget.Toast;
 
 /** Setup and settings: turn the guard on, set the story limit, choose what to hide. */
 public class MainActivity extends Activity {
-    private static final int INK = 0xFF1F2933, PAPER = 0xFFF5F1E8, MUTED = 0xFF5B6670, ACCENT = 0xFFE4572E;
+    private int INK, PAPER, MUTED, ACCENT;
 
     private Prefs prefs;
-    private LinearLayout col;
+    private Look look;
+    private LinearLayout col, pageMain, pageLook;
+    private Button tabMain, tabLook;
+    private boolean lookTab;
+    private FrameLayout preview;
+    private View previewCover;
+    private TextView previewText, opacityLabel;
     private TextView status, limitValue, watched, updateText;
     private Button turnOn;
     private boolean checkedThisOpen, busy;
@@ -35,8 +43,15 @@ public class MainActivity extends Activity {
     @Override protected void onCreate(Bundle b) {
         super.onCreate(b);
         prefs = new Prefs(this);
+        look = new Look(this);
+        PAPER = look.appBg();
+        INK = Look.ink(PAPER);
+        MUTED = Look.muted(PAPER);
+        ACCENT = look.accent();
         getWindow().setStatusBarColor(PAPER);
-        getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR);
+        getWindow().setNavigationBarColor(PAPER);
+        getWindow().getDecorView().setSystemUiVisibility(
+                Look.light(PAPER) ? View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR : 0);
 
         ScrollView sv = new ScrollView(this);
         sv.setBackgroundColor(PAPER);
@@ -51,6 +66,23 @@ public class MainActivity extends Activity {
         col.addView(h);
         col.addView(text("Hides the Instagram and Facebook feeds and stops stories after your daily limit.",
                 15, MUTED, false));
+
+        LinearLayout tabs = new LinearLayout(this);
+        tabs.setPadding(0, dp(12), 0, 0);
+        tabMain = tabButton("Settings", v -> showTab(false));
+        tabLook = tabButton("Appearance", v -> showTab(true));
+        tabs.addView(tabMain);
+        tabs.addView(tabLook);
+        col.addView(tabs);
+
+        LinearLayout outer = col;
+        pageMain = new LinearLayout(this);
+        pageMain.setOrientation(LinearLayout.VERTICAL);
+        pageLook = new LinearLayout(this);
+        pageLook.setOrientation(LinearLayout.VERTICAL);
+        outer.addView(pageMain);
+        outer.addView(pageLook);
+        col = pageMain;
 
         // ---- On / off
         status = text("", 17, INK, true);
@@ -111,6 +143,159 @@ public class MainActivity extends Activity {
         Button upd = button("Check for update", v -> check(true));
         updateText = upd;
         col.addView(upd);
+
+        col = pageLook;
+        buildLook();
+        col = outer;
+        showTab(b != null && b.getBoolean("look"));
+    }
+
+    @Override protected void onSaveInstanceState(Bundle out) {
+        super.onSaveInstanceState(out);
+        out.putBoolean("look", lookTab);
+    }
+
+    private void showTab(boolean look) {
+        lookTab = look;
+        pageMain.setVisibility(look ? View.GONE : View.VISIBLE);
+        pageLook.setVisibility(look ? View.VISIBLE : View.GONE);
+        styleTab(tabMain, !look);
+        styleTab(tabLook, look);
+    }
+
+    // ---- Appearance tab
+
+    private void buildLook() {
+        section("Cover preview");
+        preview = new FrameLayout(this);
+        LinearLayout fake = new LinearLayout(this);   // stand-in for a feed under the cover
+        fake.setOrientation(LinearLayout.VERTICAL);
+        fake.setBackgroundColor(0xFFFFFFFF);
+        int[] stripes = {0xFFFFB4A2, 0xFFB5E2FA, 0xFFFFE08A, 0xFFB9E4C9};
+        for (int c : stripes) {
+            View v = new View(this);
+            v.setBackgroundColor(c);
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, dp(38));
+            lp.setMargins(dp(12), dp(8), dp(12), 0);
+            fake.addView(v, lp);
+        }
+        preview.addView(fake, new FrameLayout.LayoutParams(-1, dp(190)));
+        previewCover = new View(this);
+        preview.addView(previewCover, new FrameLayout.LayoutParams(-1, dp(190)));
+        previewText = text("Feed hidden", 18, INK, true);
+        previewText.setGravity(Gravity.CENTER);
+        preview.addView(previewText, new FrameLayout.LayoutParams(-1, dp(190)));
+        GradientDrawable clip = new GradientDrawable();
+        clip.setCornerRadius(dp(14));
+        preview.setBackground(clip);
+        preview.setClipToOutline(true);
+        col.addView(preview);
+
+        section("Cover color");
+        col.addView(swatches(Look.COVER, look.cover(), c -> { look.set("cover", c); updatePreview(); }));
+
+        section("Cover see-through");
+        opacityLabel = text("", 15, INK, false);
+        col.addView(opacityLabel);
+        SeekBar sb = new SeekBar(this);
+        sb.setMax(20);                                  // steps of 5%
+        sb.setProgress(look.coverOpacity() / 5);
+        sb.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+            @Override public void onProgressChanged(SeekBar s, int v, boolean user) {
+                look.set("cover_opacity", v * 5);
+                updatePreview();
+            }
+            @Override public void onStartTrackingTouch(SeekBar s) { }
+            @Override public void onStopTrackingTouch(SeekBar s) { }
+        });
+        col.addView(sb);
+        col.addView(text("Lower means you can see more of the feed through it. At 0% the cover is invisible "
+                + "but still stops taps and scrolling on the feed.", 13, MUTED, false));
+
+        Switch words = new Switch(this);
+        words.setText("Show the message and buttons on the cover");
+        words.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16);
+        words.setTextColor(INK);
+        words.setChecked(look.coverText());
+        words.setPadding(0, dp(10), 0, dp(10));
+        words.setOnCheckedChangeListener((v, on) -> { look.setCoverText(on); updatePreview(); });
+        col.addView(words);
+
+        section("App background");
+        col.addView(swatches(Look.APP_BG, look.appBg(), c -> { look.set("app_bg", c); recreate(); }));
+        section("App accent");
+        col.addView(swatches(Look.ACCENT, look.accent(), c -> { look.set("accent", c); recreate(); }));
+
+        col.addView(button("Reset to default colors", v -> {
+            look.set("app_bg", Look.APP_BG[0]);
+            look.set("accent", Look.ACCENT[0]);
+            look.set("cover", Look.COVER[0]);
+            look.set("cover_opacity", 100);
+            look.setCoverText(true);
+            recreate();
+        }));
+        updatePreview();
+    }
+
+    private void updatePreview() {
+        int c = look.cover();
+        previewCover.setBackgroundColor(look.coverWithAlpha());
+        previewText.setTextColor(Look.ink(c));
+        previewText.setVisibility(look.coverText() ? View.VISIBLE : View.GONE);
+        int o = look.coverOpacity();
+        opacityLabel.setText(o == 100 ? "Solid" : o == 0 ? "Invisible (0%)" : o + "% solid");
+    }
+
+    interface Pick { void pick(int color); }
+
+    /** A row of round color buttons; the current one has a ring. */
+    private LinearLayout swatches(int[] colors, int current, Pick pick) {
+        LinearLayout row = new LinearLayout(this);
+        row.setPadding(0, dp(4), 0, dp(4));
+        View[] dots = new View[colors.length];
+        for (int i = 0; i < colors.length; i++) {
+            int c = colors[i];
+            View d = new View(this);
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, dp(36), 1);
+            lp.setMargins(dp(3), 0, dp(3), 0);
+            d.setLayoutParams(lp);
+            dots[i] = d;
+            d.setOnClickListener(v -> {
+                for (int j = 0; j < dots.length; j++) ring(dots[j], colors[j], colors[j] == c);
+                pick.pick(c);
+            });
+            ring(d, c, c == current);
+        }
+        for (View d : dots) row.addView(d);
+        return row;
+    }
+
+    private void ring(View d, int c, boolean on) {
+        GradientDrawable g = new GradientDrawable();
+        g.setShape(GradientDrawable.OVAL);
+        g.setColor(c);
+        g.setStroke(dp(on ? 3 : 1), on ? ACCENT : (Look.light(PAPER) ? 0x33000000 : 0x55FFFFFF));
+        d.setBackground(g);
+    }
+
+    private Button tabButton(String label, View.OnClickListener l) {
+        Button b = new Button(this);
+        b.setText(label);
+        b.setAllCaps(false);
+        b.setOnClickListener(l);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, dp(42), 1);
+        lp.setMargins(dp(4), 0, dp(4), 0);
+        b.setLayoutParams(lp);
+        return b;
+    }
+
+    private void styleTab(Button b, boolean on) {
+        GradientDrawable g = new GradientDrawable();
+        g.setCornerRadius(dp(21));
+        g.setColor(on ? ACCENT : 0x00000000);
+        g.setStroke(dp(1), on ? ACCENT : MUTED);
+        b.setBackground(g);
+        b.setTextColor(on ? Look.ink(ACCENT) : INK);
     }
 
     @Override protected void onResume() {
@@ -122,7 +307,7 @@ public class MainActivity extends Activity {
     private void refresh() {
         boolean on = serviceEnabled();
         status.setText(on ? "● Guard is on" : "● Guard is off");
-        status.setTextColor(on ? 0xFF2E7D4F : ACCENT);
+        status.setTextColor(on ? (Look.light(PAPER) ? 0xFF2E7D4F : 0xFF7BD389) : ACCENT);
         turnOn.setText(on ? "Accessibility settings" : "Turn on in Accessibility settings");
         limitValue.setText(String.valueOf(prefs.limit()));
         watched.setText("Watched today: " + prefs.watchedToday() + " · left: " + prefs.leftToday());
