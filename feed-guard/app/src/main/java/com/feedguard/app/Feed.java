@@ -131,6 +131,17 @@ final class Feed {
         return h + ".daily";
     }
 
+    /** "real.estate.daily" -> "Real Estate Daily", "you" -> "You", for the Facebook look. */
+    static String displayName(String handle) {
+        StringBuilder b = new StringBuilder();
+        for (String part : handle.split("[._\\s]+")) {
+            if (part.isEmpty()) continue;
+            if (b.length() > 0) b.append(' ');
+            b.append(Character.toUpperCase(part.charAt(0))).append(part.substring(1));
+        }
+        return b.length() == 0 ? "Future You" : b.toString();
+    }
+
     private static String cap(String s) {
         return s.isEmpty() ? s : Character.toUpperCase(s.charAt(0)) + s.substring(1);
     }

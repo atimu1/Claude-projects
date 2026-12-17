@@ -23,7 +23,7 @@ public class GuardService extends AccessibilityService {
     private Overlay overlay;
     private Prefs prefs;
     private AudioManager audio;
-    private boolean pending, muted;
+    private boolean pending, muted, onFacebook;
 
     private boolean inViewer;
     private String candidateKey;          // story owner seen once, counted when seen again
@@ -87,6 +87,7 @@ public class GuardService extends AccessibilityService {
 
         long now = SystemClock.uptimeMillis();
         String app = pkg.equals(Rules.IG) ? Prefs.IG : Prefs.FB;
+        onFacebook = pkg.equals(Rules.FB);
         switch (d.kind) {
             case ALLOW:
                 release();
@@ -169,7 +170,7 @@ public class GuardService extends AccessibilityService {
 
     /** head null = your motivational message; feed = the motivational feed may be used. */
     private void cover(Rect r, String head, String line, boolean feed) {
-        overlay.show(r, head, line, feed);
+        overlay.show(r, head, line, feed, onFacebook);
         if (!muted && audio != null && overlay.isShown()) {
             try {
                 if (!audio.isStreamMute(AudioManager.STREAM_MUSIC)) {

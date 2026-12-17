@@ -313,7 +313,7 @@ public class MainActivity extends Activity {
         java.util.List<Feed.Post> posts = Feed.build(this);
         for (int i = 0; i < Math.min(3, posts.size()); i++) {
             PostView pv = new PostView(this);
-            pv.bind(posts.get(i), look.cover());
+            pv.bind(posts.get(i), look.cover(), i == 1);   // middle one in the Facebook look
             LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
             lp.setMargins(0, dp(10), 0, 0);
             previewPosts.addView(pv, lp);

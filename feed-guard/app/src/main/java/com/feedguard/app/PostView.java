@@ -41,19 +41,27 @@ final class PostView extends View {
         d = c.getResources().getDisplayMetrics().density;
     }
 
-    void bind(Feed.Post post, int bg) {
+    private boolean fb;
+
+    /** fb: draw it like a Facebook post instead of an Instagram one. */
+    void bind(Feed.Post post, int bg, boolean fb) {
+        boolean relayout = this.fb != fb;
         this.post = post;
         this.bg = bg;
+        this.fb = fb;
+        if (relayout) requestLayout();
         invalidate();
     }
 
     @Override protected void onMeasure(int wSpec, int hSpec) {
         int w = MeasureSpec.getSize(wSpec);
-        setMeasuredDimension(w, (int) (d * 56 + w * 1.15f + d * 78));
+        if (fb) setMeasuredDimension(w, (int) (d * 92 + w * 1.05f + d * 82));
+        else setMeasuredDimension(w, (int) (d * 56 + w * 1.15f + d * 78));
     }
 
     @Override protected void onDraw(Canvas c) {
         if (post == null) return;
+        if (fb) { drawFacebook(c); return; }
         int w = getWidth();
         float head = d * 56, img = w * 1.15f;
         c.drawColor(bg | 0xFF000000);
@@ -77,24 +85,7 @@ final class PostView extends View {
         p.setColor(muted);
         for (int i = 0; i < 3; i++) c.drawCircle(w - d * 20, cy - d * 6 + i * d * 6, d * 1.8f, p);
 
-        // Picture.
-        c.save();
-        c.clipRect(0, head, w, head + img);
-        c.translate(0, head);
-        android.graphics.Bitmap bmp = post.image == null ? null : bitmap(post.image);
-        if (bmp != null) {
-            // Center-crop the AI picture into the frame.
-            float scale = Math.max(w / (float) bmp.getWidth(), img / bmp.getHeight());
-            float bw = bmp.getWidth() * scale, bh = bmp.getHeight() * scale;
-            android.graphics.RectF dst = new android.graphics.RectF((w - bw) / 2, (img - bh) / 2,
-                    (w + bw) / 2, (img + bh) / 2);
-            p.setFilterBitmap(true);
-            c.drawBitmap(bmp, null, dst, p);
-        } else {
-            drawScene(c, w, img);
-        }
-        drawWords(c, w, img);
-        c.restore();
+        drawPicture(c, w, head, img);
 
         // Icons: heart, comment, send, bookmark.
         float iy = head + img + d * 22;
@@ -137,6 +128,104 @@ final class PostView extends View {
         while (cap.length() > 3 && tp.measureText(cap) > w - hw - d * 24)
             cap = cap.substring(0, cap.length() - 4) + "…";
         c.drawText(cap, d * 12 + hw, ty, tp);
+    }
+
+    /** The picture (AI image or drawn scene) with the words on it, at y = top. */
+    private void drawPicture(Canvas c, int w, float top, float img) {
+        c.save();
+        c.clipRect(0, top, w, top + img);
+        c.translate(0, top);
+        android.graphics.Bitmap bmp = post.image == null ? null : bitmap(post.image);
+        if (bmp != null) {
+            // Center-crop the AI picture into the frame.
+            float scale = Math.max(w / (float) bmp.getWidth(), img / bmp.getHeight());
+            float bw = bmp.getWidth() * scale, bh = bmp.getHeight() * scale;
+            RectF dst = new RectF((w - bw) / 2, (img - bh) / 2, (w + bw) / 2, (img + bh) / 2);
+            p.setFilterBitmap(true);
+            c.drawBitmap(bmp, null, dst, p);
+        } else {
+            drawScene(c, w, img);
+        }
+        drawWords(c, w, img);
+        c.restore();
+    }
+
+    /** Facebook look: page name and time, post text above the picture, reactions, Like / Comment / Share. */
+    private void drawFacebook(Canvas c) {
+        int w = getWidth();
+        c.drawColor(bg | 0xFF000000);
+        int ink = Look.ink(bg), muted = Look.muted(bg);
+        tp.setShadowLayer(0, 0, 0, 0);
+        String name = Feed.displayName(post.handle);
+
+        // Header: round avatar with an initial, name, "time · globe", menu and close.
+        float cx = d * 32, cy = d * 32, rad = d * 20;
+        p.setColor(skies()[1]);
+        c.drawCircle(cx, cy, rad, p);
+        tp.setTypeface(Typeface.DEFAULT_BOLD);
+        tp.setTextSize(d * 18);
+        tp.setColor(0xFFFFFFFF);
+        String initial = name.substring(0, 1).toUpperCase();
+        c.drawText(initial, cx - tp.measureText(initial) / 2, cy + d * 6.5f, tp);
+        tp.setTextSize(d * 15);
+        tp.setColor(ink);
+        c.drawText(fit(name, w - d * 130), d * 62, d * 28, tp);
+        tp.setTypeface(Typeface.DEFAULT);
+        tp.setTextSize(d * 12.5f);
+        tp.setColor(muted);
+        long h = Math.abs(post.seed);
+        String when = (h % 5 == 0) ? "Just now" : (1 + h % 11) + "h";
+        c.drawText(when + " · 🌐", d * 62, d * 47, tp);
+        tp.setTextSize(d * 18);
+        c.drawText("⋯", w - d * 64, d * 36, tp);
+        c.drawText("✕", w - d * 30, d * 36, tp);
+
+        // Post text above the picture.
+        tp.setTextSize(d * 15);
+        tp.setColor(ink);
+        c.drawText(fit(post.caption, w - d * 24), d * 12, d * 78, tp);
+
+        float top = d * 92, img = w * 1.05f;
+        drawPicture(c, w, top, img);
+
+        // Reactions and counts.
+        float ry = top + img + d * 20;
+        p.setColor(0xFF1877F2);
+        c.drawCircle(d * 20, ry, d * 9, p);
+        p.setColor(0xFFF33E58);
+        c.drawCircle(d * 34, ry, d * 9, p);
+        tp.setTextSize(d * 10);
+        c.drawText("👍", d * 20 - tp.measureText("👍") / 2, ry + d * 3.5f, tp);
+        c.drawText("❤️", d * 34 - tp.measureText("❤️") / 2, ry + d * 3.5f, tp);
+        tp.setTextSize(d * 13);
+        tp.setColor(muted);
+        c.drawText(count(100 + h % 4900), d * 50, ry + d * 4.5f, tp);
+        String right = (5 + (h / 7) % 300) + " comments · " + (1 + (h / 11) % 90) + " shares";
+        c.drawText(right, w - d * 12 - tp.measureText(right), ry + d * 4.5f, tp);
+
+        // Divider, then the action row.
+        float dy = top + img + d * 38;
+        p.setColor((muted & 0x00FFFFFF) | 0x44000000);
+        c.drawRect(d * 12, dy, w - d * 12, dy + Math.max(1, d * 0.8f), p);
+        tp.setTypeface(Typeface.DEFAULT_BOLD);
+        tp.setTextSize(d * 14);
+        tp.setColor(muted);
+        String[] acts = {"👍  Like", "💬  Comment", "↗  Share"};
+        for (int i = 0; i < 3; i++) {
+            float colX = w * (i + 0.5f) / 3f;
+            c.drawText(acts[i], colX - tp.measureText(acts[i]) / 2, dy + d * 28, tp);
+        }
+        tp.setTypeface(Typeface.DEFAULT);
+    }
+
+    private String fit(String s, float max) {
+        if (tp.measureText(s) <= max) return s;
+        while (s.length() > 2 && tp.measureText(s + "…") > max) s = s.substring(0, s.length() - 1);
+        return s + "…";
+    }
+
+    private static String count(long n) {
+        return n >= 1000 ? String.format(java.util.Locale.US, "%.1fK", n / 1000.0) : String.valueOf(n);
     }
 
     private static final android.util.LruCache<String, android.graphics.Bitmap> CACHE =

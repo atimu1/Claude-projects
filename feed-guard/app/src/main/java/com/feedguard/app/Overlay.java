@@ -106,7 +106,7 @@ final class Overlay {
      * Covers r. A null head means "use the motivational message", which is picked fresh each
      * time the cover appears. feedOk lets the motivational feed replace the plain panel.
      */
-    void show(Rect r, String head, String line, boolean feedOk) {
+    void show(Rect r, String head, String line, boolean feedOk, boolean facebook) {
         if (r.height() < dp(24)) { hide(); return; }
         if (!shown) {
             message = Feed.message(svc, rnd);
@@ -119,6 +119,7 @@ final class Overlay {
                 && r.height() > dp(220);
         frame.setBackgroundColor(look.coverWithAlpha());
         adapter.bg = look.cover();
+        if (adapter.fb != facebook) { adapter.fb = facebook; adapter.notifyDataSetChanged(); }
         if (feed) {
             feedTop.set(h, line, true, true);
             panel.box.setVisibility(View.GONE);
@@ -162,6 +163,7 @@ final class Overlay {
     private final class PostAdapter extends BaseAdapter {
         private List<Feed.Post> posts = new ArrayList<>();
         int bg = 0xFFFFFFFF;
+        boolean fb;
 
         void load(List<Feed.Post> p) {
             posts = p;
@@ -176,7 +178,7 @@ final class Overlay {
             PostView pv = v instanceof PostView ? (PostView) v : new PostView(svc);
             if (pv.getLayoutParams() == null)
                 pv.setLayoutParams(new AbsListView.LayoutParams(-1, -2));
-            pv.bind(posts.get(i % posts.size()), bg);
+            pv.bind(posts.get(i % posts.size()), bg, fb);
             return pv;
         }
     }
