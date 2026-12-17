@@ -34,9 +34,11 @@ public class MainActivity extends Activity {
 
     private Prefs prefs;
     private Look look;
-    private LinearLayout col, pageMain, pageLook;
-    private Button tabMain, tabLook;
-    private boolean lookTab;
+    private LinearLayout col, pageMain, pageLook, pageFeed, previewPosts;
+    private Button tabMain, tabLook, tabFeed;
+    private int tab;
+    private final android.os.Handler ui = new android.os.Handler(android.os.Looper.getMainLooper());
+    private final Runnable rebuildPreview = this::fillPreview;
     private FrameLayout preview;
     private View previewCover;
     private TextView previewText, opacityLabel, appOpacityLabel;
@@ -78,9 +80,11 @@ public class MainActivity extends Activity {
 
         LinearLayout tabs = new LinearLayout(this);
         tabs.setPadding(0, dp(12), 0, 0);
-        tabMain = tabButton("Settings", v -> showTab(false));
-        tabLook = tabButton("Appearance", v -> showTab(true));
+        tabMain = tabButton("Settings", v -> showTab(0));
+        tabFeed = tabButton("My feed", v -> showTab(1));
+        tabLook = tabButton("Appearance", v -> showTab(2));
         tabs.addView(tabMain);
+        tabs.addView(tabFeed);
         tabs.addView(tabLook);
         col.addView(tabs);
 
@@ -89,7 +93,10 @@ public class MainActivity extends Activity {
         pageMain.setOrientation(LinearLayout.VERTICAL);
         pageLook = new LinearLayout(this);
         pageLook.setOrientation(LinearLayout.VERTICAL);
+        pageFeed = new LinearLayout(this);
+        pageFeed.setOrientation(LinearLayout.VERTICAL);
         outer.addView(pageMain);
+        outer.addView(pageFeed);
         outer.addView(pageLook);
         col = pageMain;
 
@@ -188,21 +195,115 @@ public class MainActivity extends Activity {
 
         col = pageLook;
         buildLook();
+        col = pageFeed;
+        buildFeed();
         col = outer;
-        showTab(b != null && b.getBoolean("look"));
+        showTab(b != null ? b.getInt("tab") : 0);
     }
 
     @Override protected void onSaveInstanceState(Bundle out) {
         super.onSaveInstanceState(out);
-        out.putBoolean("look", lookTab);
+        out.putInt("tab", tab);
     }
 
-    private void showTab(boolean look) {
-        lookTab = look;
-        pageMain.setVisibility(look ? View.GONE : View.VISIBLE);
-        pageLook.setVisibility(look ? View.VISIBLE : View.GONE);
-        styleTab(tabMain, !look);
-        styleTab(tabLook, look);
+    private void showTab(int t) {
+        tab = t;
+        pageMain.setVisibility(t == 0 ? View.VISIBLE : View.GONE);
+        pageFeed.setVisibility(t == 1 ? View.VISIBLE : View.GONE);
+        pageLook.setVisibility(t == 2 ? View.VISIBLE : View.GONE);
+        styleTab(tabMain, t == 0);
+        styleTab(tabFeed, t == 1);
+        styleTab(tabLook, t == 2);
+    }
+
+    // ---- My feed tab
+
+    private void buildFeed() {
+        android.content.SharedPreferences sp = getSharedPreferences("guard", MODE_PRIVATE);
+
+        section("Cover message");
+        col.addView(text("Shown at the top of the cover. Leave it blank for a different built-in "
+                + "motivational line each time. Several lines take turns.", 13, MUTED, false));
+        col.addView(field("cover_msg", "e.g. Go call one new lead.\nYour family is the real feed.", 3));
+
+        section("Motivational feed");
+        feedSwitch("Show a feed of motivational posts on the cover", "faux_feed");
+        col.addView(text("Scroll it like Instagram. If it's off, the cover shows just your message.",
+                13, MUTED, false));
+
+        section("Themes and ideas");
+        col.addView(text("What you want to focus on, separated by commas or new lines. Feed Guard writes "
+                + "posts about each one and picks a picture that fits.", 13, MUTED, false));
+        col.addView(field("themes", "e.g. real estate, family, health, learning Chinese", 3));
+
+        section("Your own posts");
+        col.addView(text("One post per line. Each goes over a picture that matches its words "
+                + "(money and work: city; health: mountains; family: sunrise; learning: night sky…).",
+                13, MUTED, false));
+        col.addView(field("own_posts", "e.g. Every deal starts with one call.", 5));
+        feedSwitch("Also include built-in motivational posts", "builtin_posts");
+
+        section("Preview");
+        col.addView(button("Shuffle", v -> {
+            sp.edit().putInt("shuffle", sp.getInt("shuffle", 0) + 1).apply();
+            fillPreview();
+        }));
+        previewPosts = new LinearLayout(this);
+        previewPosts.setOrientation(LinearLayout.VERTICAL);
+        col.addView(previewPosts);
+        fillPreview();
+    }
+
+    private void fillPreview() {
+        previewPosts.removeAllViews();
+        java.util.List<Feed.Post> posts = Feed.build(this);
+        for (int i = 0; i < Math.min(3, posts.size()); i++) {
+            PostView pv = new PostView(this);
+            pv.bind(posts.get(i), look.cover());
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
+            lp.setMargins(0, dp(10), 0, 0);
+            previewPosts.addView(pv, lp);
+        }
+    }
+
+    private EditText field(String key, String hint, int lines) {
+        android.content.SharedPreferences sp = getSharedPreferences("guard", MODE_PRIVATE);
+        EditText e = new EditText(this);
+        e.setText(sp.getString(key, ""));
+        e.setHint(hint.replace("\\n", "\n"));
+        e.setHintTextColor(MUTED);
+        e.setTextColor(INK);
+        e.setMinLines(lines);
+        e.setGravity(Gravity.TOP | Gravity.START);
+        e.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE
+                | InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);
+        e.addTextChangedListener(new TextWatcher() {
+            @Override public void beforeTextChanged(CharSequence a, int b, int c, int d) { }
+            @Override public void onTextChanged(CharSequence a, int b, int c, int d) { }
+            @Override public void afterTextChanged(Editable ed) {
+                sp.edit().putString(key, ed.toString()).apply();
+                ui.removeCallbacks(rebuildPreview);
+                ui.postDelayed(rebuildPreview, 700);
+            }
+        });
+        return e;
+    }
+
+    private void feedSwitch(String label, String key) {
+        android.content.SharedPreferences sp = getSharedPreferences("guard", MODE_PRIVATE);
+        Switch s = new Switch(this);
+        s.setText(label);
+        s.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16);
+        s.setTextColor(INK);
+        s.setChecked(sp.getBoolean(key, true));
+        s.setPadding(0, dp(10), 0, dp(10));
+        if (shadow) s.setShadowLayer(dp(3), 0, dp(1), Look.light(INK) ? 0xDD000000 : 0xDDFFFFFF);
+        s.setOnCheckedChangeListener((v, on) -> {
+            sp.edit().putBoolean(key, on).apply();
+            ui.removeCallbacks(rebuildPreview);
+            ui.postDelayed(rebuildPreview, 100);
+        });
+        col.addView(s);
     }
 
     // ---- Appearance tab

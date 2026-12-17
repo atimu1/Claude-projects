@@ -97,7 +97,7 @@ public class GuardService extends AccessibilityService {
             case BLOCK:
                 inViewer = false;
                 inReel = false;
-                cover(d.rect, "Feed hidden", storiesLine(app));
+                cover(d.rect, null, storiesLine(app), true);
                 break;
 
             case REEL:
@@ -108,7 +108,7 @@ public class GuardService extends AccessibilityService {
                     reelGrace = prefs.on(Prefs.IG_DM_REELS) && prevWhy.startsWith("ig dm");
                 }
                 if (reelGrace) release();
-                else cover(d.rect, "Reels hidden", "Reels sent to you in messages still open.");
+                else cover(d.rect, null, "Reels sent to you in messages still open.", true);
                 break;
 
             case STORY:
@@ -139,7 +139,8 @@ public class GuardService extends AccessibilityService {
     private void limitReached(String app, DisplayMetrics dm, long now) {
         int n = prefs.limit(app);
         cover(new Rect(0, 0, dm.widthPixels, dm.heightPixels), "Story limit reached",
-                n == 0 ? "Stories are turned off." : "That's your " + n + ". More at " + prefs.nextResetText() + ".");
+                n == 0 ? "Stories are turned off." : "That's your " + n + ". More at " + prefs.nextResetText() + ".",
+                false);
         if (now - lastBackAt > 1500) {
             lastBackAt = now;
             h.postDelayed(() -> performGlobalAction(GLOBAL_ACTION_BACK), 400);
@@ -154,8 +155,9 @@ public class GuardService extends AccessibilityService {
                 : left + " of " + limit + " stories left until " + prefs.nextResetText() + ".";
     }
 
-    private void cover(Rect r, String head, String line) {
-        overlay.show(r, head, line);
+    /** head null = your motivational message; feed = the motivational feed may be used. */
+    private void cover(Rect r, String head, String line, boolean feed) {
+        overlay.show(r, head, line, feed);
         if (!muted && audio != null && overlay.isShown()) {
             try {
                 if (!audio.isStreamMute(AudioManager.STREAM_MUSIC)) {
