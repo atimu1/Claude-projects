@@ -569,7 +569,7 @@ public class MainActivity extends Activity {
         super.onResume();
         refresh();
         pollAi();
-        if (!checkedThisOpen { checkedThisOpen = true; check(false); }
+        if (!checkedThisOpen) { checkedThisOpen = true; check(false); }
     }
 
     private void refresh() {
