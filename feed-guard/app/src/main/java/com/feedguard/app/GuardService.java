@@ -1,0 +1,187 @@
+package com.feedguard.app;
+
+import android.accessibilityservice.AccessibilityService;
+import android.content.Context;
+import android.graphics.Rect;
+import android.media.AudioManager;
+import android.os.Handler;
+import android.os.Looper;
+import android.os.SystemClock;
+import android.util.DisplayMetrics;
+import android.view.WindowManager;
+import android.view.accessibility.AccessibilityEvent;
+import android.view.accessibility.AccessibilityNodeInfo;
+
+/** Watches Instagram and Facebook and covers what should not be seen. */
+public class GuardService extends AccessibilityService {
+    /** Last screen seen in each app, for the screen report in the app. */
+    static volatile Snap lastIg, lastFb;
+    static volatile String lastIgVerdict = "", lastFbVerdict = "";
+    static volatile boolean running;
+
+    private final Handler h = new Handler(Looper.getMainLooper());
+    private Overlay overlay;
+    private Prefs prefs;
+    private AudioManager audio;
+    private boolean pending, muted;
+
+    private boolean inViewer;
+    private String candidateKey;          // story owner seen once, counted when seen again
+    private long lastBackAt;
+
+    private boolean inReel, reelGrace;
+    private long reelSince;
+    private String prevWhy = "";
+
+    private final Runnable eval = this::evaluate;
+
+    @Override protected void onServiceConnected() {
+        overlay = new Overlay(this);
+        prefs = new Prefs(this);
+        audio = (AudioManager) getSystemService(Context.AUDIO_SERVICE);
+        running = true;
+    }
+
+    @Override public void onAccessibilityEvent(AccessibilityEvent e) {
+        if (overlay == null) return;
+        CharSequence pkg = e.getPackageName();
+        if (pkg != null && getPackageName().contentEquals(pkg)) return;
+        int type = e.getEventType();
+        if (type == AccessibilityEvent.TYPE_VIEW_SCROLLED && inReel && reelGrace
+                && SystemClock.uptimeMillis() - reelSince > 1200) {
+            reelGrace = false; // swiped past the reel that was sent in a message
+        }
+        if (!pending) {
+            pending = true;
+            h.postDelayed(eval, type == AccessibilityEvent.TYPE_VIEW_SCROLLED ? 16 : 60);
+        }
+    }
+
+    private void evaluate() {
+        pending = false;
+        AccessibilityNodeInfo root;
+        try {
+            root = getRootInActiveWindow();
+        } catch (RuntimeException ex) {
+            return;
+        }
+        if (root == null) return;
+        CharSequence p = root.getPackageName();
+        String pkg = p == null ? "" : p.toString();
+        if (pkg.equals("com.android.systemui")) return;   // shade pulled down: keep as is
+        if (!pkg.equals(Rules.IG) && !pkg.equals(Rules.FB)) {
+            release();
+            inViewer = false;
+            inReel = false;
+            candidateKey = null;
+            prevWhy = "";
+            return;
+        }
+
+        DisplayMetrics dm = new DisplayMetrics();
+        ((WindowManager) getSystemService(WINDOW_SERVICE)).getDefaultDisplay().getRealMetrics(dm);
+        Snap s = new Snap(root, dm.widthPixels, dm.heightPixels);
+        Rules.Decision d = Rules.decide(s, prefs);
+        if (pkg.equals(Rules.IG)) { lastIg = s; lastIgVerdict = d.toString(); }
+        else { lastFb = s; lastFbVerdict = d.toString(); }
+
+        long now = SystemClock.uptimeMillis();
+        switch (d.kind) {
+            case ALLOW:
+                release();
+                inViewer = false;
+                inReel = false;
+                break;
+
+            case BLOCK:
+                inViewer = false;
+                inReel = false;
+                cover(d.rect, "Feed hidden", storiesLine());
+                break;
+
+            case REEL:
+                inViewer = false;
+                if (!inReel) {
+                    inReel = true;
+                    reelSince = now;
+                    reelGrace = prefs.on(Prefs.IG_DM_REELS) && prevWhy.startsWith("ig dm");
+                }
+                if (reelGrace) release();
+                else cover(d.rect, "Reels hidden", "Reels sent to you in messages still open.");
+                break;
+
+            case STORY:
+                inReel = false;
+                boolean fresh = !inViewer;
+                inViewer = true;
+                if (fresh) candidateKey = null;
+                String key = d.key;
+                if (d.ad) { release(); break; }
+                if (key == null) {
+                    // No name readable: count each time the viewer opens instead.
+                    if (!fresh) { release(); break; }
+                    key = "open:" + System.currentTimeMillis();
+                } else if (!key.equals(candidateKey)) {
+                    candidateKey = key;  // wait for a second look so a passing frame doesn't count
+                    if (!prefs.seenToday().contains(key) && prefs.leftToday() == 0) {
+                        limitReached(dm, now);
+                    } else release();
+                    break;
+                }
+                if (prefs.allowStory(key)) release();
+                else limitReached(dm, now);
+                break;
+        }
+        prevWhy = d.why;
+    }
+
+    private void limitReached(DisplayMetrics dm, long now) {
+        int n = prefs.limit();
+        cover(new Rect(0, 0, dm.widthPixels, dm.heightPixels), "Story limit reached",
+                n == 0 ? "Stories are turned off." : "That's your " + n + " for today. More tomorrow.");
+        if (now - lastBackAt > 1500) {
+            lastBackAt = now;
+            h.postDelayed(() -> performGlobalAction(GLOBAL_ACTION_BACK), 400);
+        }
+    }
+
+    private String storiesLine() {
+        int limit = prefs.limit();
+        if (limit == 0) return "";
+        int left = prefs.leftToday();
+        return left == 0 ? "No stories left today." : left + " of " + limit + " stories left today.";
+    }
+
+    private void cover(Rect r, String head, String line) {
+        overlay.show(r, head, line);
+        if (!muted && audio != null && overlay.isShown()) {
+            try {
+                if (!audio.isStreamMute(AudioManager.STREAM_MUSIC)) {
+                    audio.adjustStreamVolume(AudioManager.STREAM_MUSIC, AudioManager.ADJUST_MUTE, 0);
+                    muted = true;
+                }
+            } catch (RuntimeException ignored) { }
+        }
+    }
+
+    private void release() {
+        overlay.hide();
+        if (muted && audio != null) {
+            try {
+                audio.adjustStreamVolume(AudioManager.STREAM_MUSIC, AudioManager.ADJUST_UNMUTE, 0);
+            } catch (RuntimeException ignored) { }
+            muted = false;
+        }
+    }
+
+    @Override public void onInterrupt() {
+        if (overlay != null) release();
+    }
+
+    @Override public void onDestroy() {
+        running = false;
+        h.removeCallbacksAndMessages(null);
+        if (overlay != null) release();
+        super.onDestroy();
+    }
+}

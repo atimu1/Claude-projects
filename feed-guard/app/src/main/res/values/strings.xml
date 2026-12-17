@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Feed Guard</string>
+    <string name="service_desc">Covers the Instagram and Facebook feeds, Reels and Explore, and stops stories after your daily limit. It reads only those two apps\' screens, on your phone, and sends nothing anywhere.</string>
+</resources>
