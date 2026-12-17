@@ -35,7 +35,9 @@ public class MainActivity extends Activity {
     private boolean lookTab;
     private FrameLayout preview;
     private View previewCover;
-    private TextView previewText, opacityLabel;
+    private TextView previewText, opacityLabel, appOpacityLabel;
+    private ScrollView sv;
+    private boolean shadow;
     private TextView status, limitValue, watched, updateText;
     private Button turnOn;
     private boolean checkedThisOpen, busy;
@@ -48,13 +50,14 @@ public class MainActivity extends Activity {
         INK = Look.ink(PAPER);
         MUTED = Look.muted(PAPER);
         ACCENT = look.accent();
-        getWindow().setStatusBarColor(PAPER);
-        getWindow().setNavigationBarColor(PAPER);
+        shadow = look.appOpacity() < 70;   // keep text readable over the wallpaper
+        getWindow().setStatusBarColor(look.appBgWithAlpha());
+        getWindow().setNavigationBarColor(look.appBgWithAlpha());
         getWindow().getDecorView().setSystemUiVisibility(
                 Look.light(PAPER) ? View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR : 0);
 
-        ScrollView sv = new ScrollView(this);
-        sv.setBackgroundColor(PAPER);
+        sv = new ScrollView(this);
+        sv.setBackgroundColor(look.appBgWithAlpha());
         sv.setFitsSystemWindows(true);
         col = new LinearLayout(this);
         col.setOrientation(LinearLayout.VERTICAL);
@@ -193,6 +196,7 @@ public class MainActivity extends Activity {
 
         section("Cover color");
         col.addView(swatches(Look.COVER, look.cover(), c -> { look.set("cover", c); updatePreview(); }));
+        col.addView(hueSlider("cover_hue", c -> { look.set("cover", c); updatePreview(); }, false));
 
         section("Cover see-through");
         opacityLabel = text("", 15, INK, false);
@@ -223,14 +227,39 @@ public class MainActivity extends Activity {
 
         section("App background");
         col.addView(swatches(Look.APP_BG, look.appBg(), c -> { look.set("app_bg", c); recreate(); }));
+        col.addView(hueSlider("app_hue", c -> look.set("app_bg", c), true));
+
+        section("App see-through");
+        appOpacityLabel = text("", 15, INK, false);
+        col.addView(appOpacityLabel);
+        SeekBar ab = new SeekBar(this);
+        ab.setMax(20);
+        ab.setProgress(look.appOpacity() / 5);
+        ab.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+            @Override public void onProgressChanged(SeekBar s, int v, boolean user) {
+                look.set("app_opacity", v * 5);
+                sv.setBackgroundColor(look.appBgWithAlpha());
+                getWindow().setStatusBarColor(look.appBgWithAlpha());
+                getWindow().setNavigationBarColor(look.appBgWithAlpha());
+                labelAppOpacity();
+            }
+            @Override public void onStartTrackingTouch(SeekBar s) { }
+            @Override public void onStopTrackingTouch(SeekBar s) { recreate(); }
+        });
+        col.addView(ab);
+        labelAppOpacity();
+        col.addView(text("Lower lets your wallpaper show through this screen.", 13, MUTED, false));
+
         section("App accent");
         col.addView(swatches(Look.ACCENT, look.accent(), c -> { look.set("accent", c); recreate(); }));
+        col.addView(hueSlider("accent_hue", c -> look.set("accent", c), true));
 
         col.addView(button("Reset to default colors", v -> {
             look.set("app_bg", Look.APP_BG[0]);
             look.set("accent", Look.ACCENT[0]);
             look.set("cover", Look.COVER[0]);
             look.set("cover_opacity", 100);
+            look.set("app_opacity", 100);
             look.setCoverText(true);
             recreate();
         }));
@@ -266,8 +295,52 @@ public class MainActivity extends Activity {
             });
             ring(d, c, c == current);
         }
-        for (View d : dots) row.addView(d);
-        return row;
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        for (int i = 0; i < dots.length; i++) {
+            if (i % 8 == 0) {
+                row = new LinearLayout(this);
+                row.setPadding(0, dp(4), 0, dp(4));
+                box.addView(row);
+            }
+            row.addView(dots[i]);
+        }
+        return box;
+    }
+
+    private void labelAppOpacity() {
+        int o = look.appOpacity();
+        appOpacityLabel.setText(o == 100 ? "Solid" : o == 0 ? "Fully see-through (0%)" : o + "% solid");
+    }
+
+    /** A rainbow slider for any color outside the swatches. */
+    private View hueSlider(String key, Pick pick, boolean recreateWhenDone) {
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.addView(text("Custom color", 13, MUTED, false));
+        SeekBar sb = new SeekBar(this);
+        sb.setMax(360);
+        sb.setProgress(look.hue(key));
+        int[] rainbow = new int[7];
+        for (int i = 0; i < 7; i++) rainbow[i] = Look.fromHue(i * 60);
+        GradientDrawable g = new GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT, rainbow);
+        g.setCornerRadius(dp(8));
+        sb.setProgressDrawable(g);
+        sb.setMinimumHeight(dp(16));
+        sb.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+            @Override public void onProgressChanged(SeekBar s, int v, boolean user) {
+                if (!user) return;
+                look.set(key, v);
+                pick.pick(Look.fromHue(v));
+            }
+            @Override public void onStartTrackingTouch(SeekBar s) { }
+            @Override public void onStopTrackingTouch(SeekBar s) {
+                if (recreateWhenDone) recreate();
+            }
+        });
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, dp(32));
+        box.addView(sb, lp);
+        return box;
     }
 
     private void ring(View d, int c, boolean on) {
@@ -405,6 +478,7 @@ public class MainActivity extends Activity {
         s.setTextColor(INK);
         s.setChecked(prefs.on(key));
         s.setPadding(0, dp(10), 0, dp(10));
+        if (shadow) s.setShadowLayer(dp(3), 0, dp(1), Look.light(INK) ? 0xDD000000 : 0xDDFFFFFF);
         s.setOnCheckedChangeListener((v, on) -> prefs.set(key, on));
         col.addView(s);
     }
@@ -416,6 +490,7 @@ public class MainActivity extends Activity {
         t.setTextColor(color);
         if (bold) t.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
         t.setPadding(0, dp(4), 0, dp(4));
+        if (shadow) t.setShadowLayer(dp(3), 0, dp(1), Look.light(INK) ? 0xDD000000 : 0xDDFFFFFF);
         return t;
     }
 
