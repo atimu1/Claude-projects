@@ -81,7 +81,18 @@ final class PostView extends View {
         c.save();
         c.clipRect(0, head, w, head + img);
         c.translate(0, head);
-        drawScene(c, w, img);
+        android.graphics.Bitmap bmp = post.image == null ? null : bitmap(post.image);
+        if (bmp != null) {
+            // Center-crop the AI picture into the frame.
+            float scale = Math.max(w / (float) bmp.getWidth(), img / bmp.getHeight());
+            float bw = bmp.getWidth() * scale, bh = bmp.getHeight() * scale;
+            android.graphics.RectF dst = new android.graphics.RectF((w - bw) / 2, (img - bh) / 2,
+                    (w + bw) / 2, (img + bh) / 2);
+            p.setFilterBitmap(true);
+            c.drawBitmap(bmp, null, dst, p);
+        } else {
+            drawScene(c, w, img);
+        }
         drawWords(c, w, img);
         c.restore();
 
@@ -126,6 +137,20 @@ final class PostView extends View {
         while (cap.length() > 3 && tp.measureText(cap) > w - hw - d * 24)
             cap = cap.substring(0, cap.length() - 4) + "…";
         c.drawText(cap, d * 12 + hw, ty, tp);
+    }
+
+    private static final android.util.LruCache<String, android.graphics.Bitmap> CACHE =
+            new android.util.LruCache<String, android.graphics.Bitmap>(24 * 1024 * 1024) {
+                @Override protected int sizeOf(String k, android.graphics.Bitmap b) { return b.getByteCount(); }
+            };
+
+    private static android.graphics.Bitmap bitmap(String path) {
+        android.graphics.Bitmap b = CACHE.get(path);
+        if (b == null) {
+            b = android.graphics.BitmapFactory.decodeFile(path);
+            if (b != null) CACHE.put(path, b);
+        }
+        return b;
     }
 
     private int[] skies() {

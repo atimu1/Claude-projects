@@ -15,9 +15,15 @@ final class Feed {
         final String text, handle, caption;
         final int scene;
         final long seed;
+        final String image;   // AI picture on the phone, or null to draw a scene
 
         Post(String text, String handle, String caption, int scene, long seed) {
+            this(text, handle, caption, scene, seed, null);
+        }
+
+        Post(String text, String handle, String caption, int scene, long seed, String image) {
             this.text = text; this.handle = handle; this.caption = caption; this.scene = scene; this.seed = seed;
+            this.image = image;
         }
     }
 
@@ -106,6 +112,8 @@ final class Feed {
         return out;
     }
 
+    static List<String> paragraphsOf(String raw) { return paragraphs(raw); }
+
     private static List<String> paragraphs(String raw) {
         List<String> out = new ArrayList<>();
         if (raw == null) return out;
@@ -137,9 +145,35 @@ final class Feed {
         Random r = new Random(day * 31 + p.getInt("shuffle", 0));
         List<Post> out = new ArrayList<>();
 
+        // AI posts and AI pictures for your own lines, when they've been made.
+        List<Post> ai = new ArrayList<>();
+        java.util.Map<String, String> ownPics = new java.util.HashMap<>();
+        java.io.File dir = p.getBoolean("ai_on", true) ? AiGen.currentDir(c) : null;
+        if (dir != null) {
+            try {
+                java.io.File f = new java.io.File(dir, "posts.json");
+                byte[] b = new byte[(int) f.length()];
+                try (java.io.FileInputStream in = new java.io.FileInputStream(f)) {
+                    int off = 0, n;
+                    while (off < b.length && (n = in.read(b, off, b.length - off)) > 0) off += n;
+                }
+                org.json.JSONArray arr = new org.json.JSONArray(new String(b, "UTF-8"));
+                for (int i = 0; i < arr.length(); i++) {
+                    org.json.JSONObject o = arr.getJSONObject(i);
+                    String file = o.optString("file");
+                    if (file.isEmpty() || !new java.io.File(file).exists()) continue;
+                    if (o.optBoolean("own")) { ownPics.put(o.optString("text"), file); continue; }
+                    long seed = r.nextLong();
+                    ai.add(new Post(o.optString("text"), o.optString("handle", "future.you"),
+                            o.optString("caption"), sceneFor(o.optString("text"), seed), seed, file));
+                }
+            } catch (Exception ignored) { }
+        }
+
         for (String line : own) {
             long seed = r.nextLong();
-            out.add(new Post(line, "you", "Your words. Your reminder.", sceneFor(line, seed), seed));
+            out.add(new Post(line, "you", "Your words. Your reminder.", sceneFor(line, seed), seed,
+                    ownPics.get(line)));
         }
         for (String t : themes) {
             List<String> tpl = new ArrayList<>();
@@ -153,7 +187,7 @@ final class Feed {
                         sceneFor(t, seed), seed));
             }
         }
-        if (builtIn || out.isEmpty()) {
+        if (builtIn || (out.isEmpty() && ai.isEmpty())) {
             for (String line : DEFAULT_LINES) {
                 long seed = r.nextLong();
                 out.add(new Post(line, "future.you", CAPTIONS[r.nextInt(CAPTIONS.length)],
@@ -161,7 +195,10 @@ final class Feed {
             }
         }
         Collections.shuffle(out, r);
-        return out;
+        // AI posts lead; the rest follow.
+        Collections.shuffle(ai, r);
+        ai.addAll(out);
+        return ai;
     }
 
     /** The cover's headline: your message, or a motivational line that changes each time. */

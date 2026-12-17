@@ -98,6 +98,7 @@ public class GuardService extends AccessibilityService {
                 inViewer = false;
                 inReel = false;
                 cover(d.rect, null, storiesLine(app), true);
+                refreshAiIfDue();
                 break;
 
             case REEL:
@@ -145,6 +146,17 @@ public class GuardService extends AccessibilityService {
             lastBackAt = now;
             h.postDelayed(() -> performGlobalAction(GLOBAL_ACTION_BACK), 400);
         }
+    }
+
+    /** Makes a fresh batch of AI posts about once a day, in the background. */
+    private void refreshAiIfDue() {
+        android.content.SharedPreferences sp = getSharedPreferences("guard", MODE_PRIVATE);
+        if (AiGen.running || !sp.getBoolean("ai_on", true) || !sp.getBoolean("ai_daily", true)) return;
+        long last = sp.getLong("ai_last", 0), tried = sp.getLong("ai_tried", 0);
+        long now = System.currentTimeMillis();
+        if (now - last < 24 * 3600000L || now - tried < 3 * 3600000L) return;
+        sp.edit().putLong("ai_tried", now).apply();
+        AiGen.start(this);
     }
 
     private String storiesLine(String app) {

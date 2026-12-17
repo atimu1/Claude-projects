@@ -9,6 +9,7 @@ Android app that covers the Instagram and Facebook feeds and caps stories per da
 - Stories: separate limit and count for Instagram and Facebook, default 6 each (one person's story = 1, however many slides). After the limit,
   a new person's story is covered and Feed Guard presses Back. Resets at midnight, or every N hours/minutes you set.
 - My feed tab: custom cover message (default: rotating motivational lines), and a scrollable feed of motivational posts on the cover built from your themes and your own lines, drawn over scenes the app paints itself.
+- AI posts: written by Pollinations.ai (free) or Claude (your API key), with pictures from Pollinations.ai, made in the background and refreshed daily.
 - Mutes media while something is covered, and restores it after.
 - Appearance tab: app background (calm + vibrant swatches, custom rainbow slider, see-through over the wallpaper) and accent colors, cover color, cover see-through level (0–100%), and whether the cover shows its message and buttons.
 

@@ -243,6 +243,41 @@ public class MainActivity extends Activity {
         col.addView(field("own_posts", "e.g. Every deal starts with one call.", 5));
         feedSwitch("Also include built-in motivational posts", "builtin_posts");
 
+        section("AI posts and pictures");
+        feedSwitch("Use AI-written posts with AI pictures", "ai_on");
+        feedSwitch("Make a fresh batch every day", "ai_daily");
+        LinearLayout cnt = new LinearLayout(this);
+        cnt.setGravity(Gravity.CENTER_VERTICAL);
+        cnt.addView(text("Posts per batch", 16, INK, false), new LinearLayout.LayoutParams(0, -2, 1));
+        TextView cv = text(String.valueOf(sp.getInt("ai_count", 10)), 20, INK, true);
+        cv.setGravity(Gravity.CENTER);
+        cnt.addView(small("−", v -> {
+            int n = Math.max(3, sp.getInt("ai_count", 10) - 1);
+            sp.edit().putInt("ai_count", n).apply();
+            cv.setText(String.valueOf(n));
+        }));
+        cnt.addView(cv, new LinearLayout.LayoutParams(dp(52), -2));
+        cnt.addView(small("+", v -> {
+            int n = Math.min(30, sp.getInt("ai_count", 10) + 1);
+            sp.edit().putInt("ai_count", n).apply();
+            cv.setText(String.valueOf(n));
+        }));
+        col.addView(cnt);
+        aiStatus = text("", 14, MUTED, false);
+        col.addView(button("Make AI posts now", v -> { AiGen.start(this); pollAi(); }));
+        col.addView(aiStatus);
+        col.addView(text("Free AI from Pollinations.ai writes the posts and paints the pictures: your themes "
+                + "and your own lines are sent to it. It allows one picture about every 45 seconds, so 10 posts "
+                + "take around 8 minutes. They keep coming while the guard is on, even with this app closed. "
+                + "Free pictures carry a small Pollinations logo.", 13, MUTED, false));
+        col.addView(text("Optional: paste a Claude API key (from console.anthropic.com) for better-written "
+                + "posts. That's billed to your Anthropic account, a fraction of a cent per batch. The key "
+                + "stays on this phone; pictures still come from Pollinations.", 13, MUTED, false));
+        EditText key = field("claude_key", "Claude API key (optional)", 1);
+        key.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
+        col.addView(key);
+        pollAi();
+
         section("Preview");
         col.addView(button("Shuffle", v -> {
             sp.edit().putInt("shuffle", sp.getInt("shuffle", 0) + 1).apply();
@@ -252,6 +287,25 @@ public class MainActivity extends Activity {
         previewPosts.setOrientation(LinearLayout.VERTICAL);
         col.addView(previewPosts);
         fillPreview();
+    }
+
+    private TextView aiStatus;
+    private final Runnable aiTick = this::pollAi;
+
+    /** Shows the AI batch's progress, and refreshes the preview as posts arrive. */
+    private void pollAi() {
+        if (aiStatus == null) return;
+        String st = AiGen.status;
+        if (st.isEmpty()) {
+            long last = getSharedPreferences("guard", MODE_PRIVATE).getLong("ai_last", 0);
+            st = last == 0 ? "No AI posts yet." : "Last batch: " + android.text.format.DateUtils
+                    .getRelativeTimeSpanString(last, System.currentTimeMillis(), 60000);
+        }
+        boolean changed = !st.equals(aiStatus.getText().toString());
+        aiStatus.setText(st);
+        if (changed && previewPosts != null) fillPreview();
+        ui.removeCallbacks(aiTick);
+        if (AiGen.running) ui.postDelayed(aiTick, 3000);
     }
 
     private void fillPreview() {
@@ -514,7 +568,8 @@ public class MainActivity extends Activity {
     @Override protected void onResume() {
         super.onResume();
         refresh();
-        if (!checkedThisOpen) { checkedThisOpen = true; check(false); }
+        pollAi();
+        if (!checkedThisOpen { checkedThisOpen = true; check(false); }
     }
 
     private void refresh() {
