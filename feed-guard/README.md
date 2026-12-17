@@ -5,7 +5,8 @@ Android app that covers the Instagram and Facebook feeds and caps stories per da
 - Instagram: covers Home feed, Reels and Explore. DMs, profiles, search and the stories row stay usable.
   A reel someone sends you in a message plays; swiping on to the next one gets covered.
 - Facebook: covers the Home and Video/Reels tabs, leaving the tab bar, header and stories row.
-- Stories: default 6 per day (one person's story = 1, however many slides). After the limit,
+- On/off switch for each app (Instagram, Facebook).
+- Stories: separate limit and count for Instagram and Facebook, default 6 each (one person's story = 1, however many slides). After the limit,
   a new person's story is covered and Feed Guard presses Back. Resets at midnight, or every N hours/minutes you set.
 - Mutes media while something is covered, and restores it after.
 - Appearance tab: app background (calm + vibrant swatches, custom rainbow slider, see-through over the wallpaper) and accent colors, cover color, cover see-through level (0–100%), and whether the cover shows its message and buttons.

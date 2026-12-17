@@ -42,7 +42,9 @@ public class MainActivity extends Activity {
     private TextView previewText, opacityLabel, appOpacityLabel;
     private ScrollView sv;
     private boolean shadow;
-    private TextView status, limitValue, watched, updateText;
+    private TextView status, updateText;
+    private final TextView[] limitValue = new TextView[2], watched = new TextView[2];
+    private static final String[] APPS = {Prefs.IG, Prefs.FB};
     private Button turnOn;
     private boolean checkedThisOpen, busy;
 
@@ -105,20 +107,30 @@ public class MainActivity extends Activity {
         col.addView(button("Open Feed Guard's App info", v -> startActivity(
                 new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + getPackageName())))));
 
+        // ---- Master switches
+        section("Blocking");
+        toggle("Instagram blocking", Prefs.IG_ON);
+        toggle("Facebook blocking", Prefs.FB_ON);
+        col.addView(text("Off means that app is left completely alone: no covers and no story limit.",
+                13, MUTED, false));
+
         // ---- Stories
         section("Stories");
-        LinearLayout row = new LinearLayout(this);
-        row.setGravity(Gravity.CENTER_VERTICAL);
-        TextView lbl = text("Stories per day", 16, INK, false);
-        row.addView(lbl, new LinearLayout.LayoutParams(0, -2, 1));
-        row.addView(small("−", v -> { prefs.setLimit(prefs.limit() - 1); refresh(); }));
-        limitValue = text("", 20, INK, true);
-        limitValue.setGravity(Gravity.CENTER);
-        row.addView(limitValue, new LinearLayout.LayoutParams(dp(52), -2));
-        row.addView(small("+", v -> { prefs.setLimit(prefs.limit() + 1); refresh(); }));
-        col.addView(row);
-        watched = text("", 14, MUTED, false);
-        col.addView(watched);
+        for (int i = 0; i < 2; i++) {
+            String app = APPS[i];
+            LinearLayout row = new LinearLayout(this);
+            row.setGravity(Gravity.CENTER_VERTICAL);
+            row.addView(text(i == 0 ? "Instagram stories" : "Facebook stories", 16, INK, false),
+                    new LinearLayout.LayoutParams(0, -2, 1));
+            row.addView(small("−", v -> { prefs.setLimit(app, prefs.limit(app) - 1); refresh(); }));
+            limitValue[i] = text("", 20, INK, true);
+            limitValue[i].setGravity(Gravity.CENTER);
+            row.addView(limitValue[i], new LinearLayout.LayoutParams(dp(52), -2));
+            row.addView(small("+", v -> { prefs.setLimit(app, prefs.limit(app) + 1); refresh(); }));
+            col.addView(row);
+            watched[i] = text("", 14, MUTED, false);
+            col.addView(watched[i]);
+        }
 
         LinearLayout rr = new LinearLayout(this);
         rr.setGravity(Gravity.CENTER_VERTICAL);
@@ -140,7 +152,7 @@ public class MainActivity extends Activity {
         };
         hrs.addTextChangedListener(tw);
         mins.addTextChangedListener(tw);
-        col.addView(text("Leave both at 0 to reset once a day at midnight. Intervals count from midnight, "
+        col.addView(text("Applies to both apps. Leave both at 0 to reset once a day at midnight. Intervals count from midnight, "
                 + "so 1 h resets on the hour.", 13, MUTED, false));
         col.addView(text("A story here means one person's or page's story, however many slides it has. "
                 + "Ads don't count. Rewatching someone you already saw this period doesn't count again.",
@@ -409,9 +421,12 @@ public class MainActivity extends Activity {
         status.setText(on ? "● Guard is on" : "● Guard is off");
         status.setTextColor(on ? (Look.light(PAPER) ? 0xFF2E7D4F : 0xFF7BD389) : ACCENT);
         turnOn.setText(on ? "Accessibility settings" : "Turn on in Accessibility settings");
-        limitValue.setText(String.valueOf(prefs.limit()));
-        watched.setText("Watched: " + prefs.watchedToday() + " · left: " + prefs.leftToday()
-                + " · resets at " + prefs.nextResetText());
+        for (int i = 0; i < 2; i++) {
+            String app = APPS[i];
+            limitValue[i].setText(String.valueOf(prefs.limit(app)));
+            watched[i].setText("Watched: " + prefs.watchedToday(app) + " · left: " + prefs.leftToday(app)
+                    + " · resets at " + prefs.nextResetText());
+        }
     }
 
     private boolean serviceEnabled() {

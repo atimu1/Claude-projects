@@ -12,6 +12,11 @@ import java.util.Set;
 
 /** Settings and today's story count. */
 final class Prefs {
+    /** Which app a story count belongs to. */
+    static final String IG = "ig", FB = "fb";
+    /** Master switches: all blocking and story limits for that app. */
+    static final String IG_ON = "ig_on", FB_ON = "fb_on";
+
     static final String IG_HOME = "ig_home", IG_REELS = "ig_reels", IG_EXPLORE = "ig_explore",
             IG_DM_REELS = "ig_dm_reels", FB_HOME = "fb_home", FB_VIDEO = "fb_video";
 
@@ -25,9 +30,13 @@ final class Prefs {
 
     void set(String key, boolean v) { p.edit().putBoolean(key, v).apply(); }
 
-    int limit() { return p.getInt("limit", 6); }
+    int limit(String app) {
+        return p.getInt("limit_" + app, IG.equals(app) ? p.getInt("limit", 6) : 6);
+    }
 
-    void setLimit(int n) { p.edit().putInt("limit", Math.max(0, Math.min(50, n))).apply(); }
+    void setLimit(String app, int n) {
+        p.edit().putInt("limit_" + app, Math.max(0, Math.min(50, n))).apply();
+    }
 
     /** Minutes between story-count resets; 0 means once a day at midnight. */
     int resetMinutes() { return p.getInt("reset_min", 0); }
@@ -79,25 +88,25 @@ final class Prefs {
     }
 
     /** Accounts whose stories were opened in this period (a new period starts empty). */
-    Set<String> seenToday() {
-        if (!period().equals(p.getString("day", ""))) return new HashSet<>();
-        return new HashSet<>(p.getStringSet("seen", new HashSet<>()));
+    Set<String> seenToday(String app) {
+        if (!period().equals(p.getString("day_" + app, ""))) return new HashSet<>();
+        return new HashSet<>(p.getStringSet("seen_" + app, new HashSet<>()));
     }
 
-    int watchedToday() { return seenToday().size(); }
+    int watchedToday(String app) { return seenToday(app).size(); }
 
-    int leftToday() { return Math.max(0, limit() - watchedToday()); }
+    int leftToday(String app) { return Math.max(0, limit(app) - watchedToday(app)); }
 
     /**
      * Records that this account's story is on screen. Returns false when it is a new
      * account and today's limit is already used up.
      */
-    boolean allowStory(String key) {
-        Set<String> seen = seenToday();
+    boolean allowStory(String app, String key) {
+        Set<String> seen = seenToday(app);
         if (seen.contains(key)) return true;
-        if (seen.size() >= limit()) return false;
+        if (seen.size() >= limit(app)) return false;
         seen.add(key);
-        p.edit().putString("day", period()).putStringSet("seen", seen).apply();
+        p.edit().putString("day_" + app, period()).putStringSet("seen_" + app, seen).apply();
         return true;
     }
 }

@@ -40,8 +40,10 @@ final class Rules {
     private Rules() {}
 
     static Decision decide(Snap s, Prefs p) {
-        if (IG.equals(s.pkg)) return instagram(s, p);
-        if (FB.equals(s.pkg)) return facebook(s, p);
+        if (IG.equals(s.pkg))
+            return p.on(Prefs.IG_ON) ? instagram(s, p) : Decision.allow("instagram blocking off");
+        if (FB.equals(s.pkg))
+            return p.on(Prefs.FB_ON) ? facebook(s, p) : Decision.allow("facebook blocking off");
         return Decision.allow("other app");
     }
 
@@ -128,7 +130,7 @@ final class Rules {
             Snap.Node tray = s.first("reels_tray_container");
             int top = ab != null ? ab.r.bottom : 0;
             // Leave the stories row uncovered while there are stories left today.
-            if (tray != null && p.leftToday() > 0) top = Math.max(top, tray.r.bottom);
+            if (tray != null && p.leftToday(Prefs.IG) > 0) top = Math.max(top, tray.r.bottom);
             return Decision.block(top, tabTop, s, "ig home feed");
         }
 
@@ -181,7 +183,7 @@ final class Rules {
             }
         }
 
-        if (home && p.leftToday() > 0) {
+        if (home && p.leftToday(Prefs.FB) > 0) {
             // Leave the stories row uncovered while there are stories left today.
             Rect row = null;
             for (Snap.Node n : s.nodes) {

@@ -86,6 +86,7 @@ public class GuardService extends AccessibilityService {
         else { lastFb = s; lastFbVerdict = d.toString(); }
 
         long now = SystemClock.uptimeMillis();
+        String app = pkg.equals(Rules.IG) ? Prefs.IG : Prefs.FB;
         switch (d.kind) {
             case ALLOW:
                 release();
@@ -96,7 +97,7 @@ public class GuardService extends AccessibilityService {
             case BLOCK:
                 inViewer = false;
                 inReel = false;
-                cover(d.rect, "Feed hidden", storiesLine());
+                cover(d.rect, "Feed hidden", storiesLine(app));
                 break;
 
             case REEL:
@@ -123,20 +124,20 @@ public class GuardService extends AccessibilityService {
                     key = "open:" + System.currentTimeMillis();
                 } else if (!key.equals(candidateKey)) {
                     candidateKey = key;  // wait for a second look so a passing frame doesn't count
-                    if (!prefs.seenToday().contains(key) && prefs.leftToday() == 0) {
-                        limitReached(dm, now);
+                    if (!prefs.seenToday(app).contains(key) && prefs.leftToday(app) == 0) {
+                        limitReached(app, dm, now);
                     } else release();
                     break;
                 }
-                if (prefs.allowStory(key)) release();
-                else limitReached(dm, now);
+                if (prefs.allowStory(app, key)) release();
+                else limitReached(app, dm, now);
                 break;
         }
         prevWhy = d.why;
     }
 
-    private void limitReached(DisplayMetrics dm, long now) {
-        int n = prefs.limit();
+    private void limitReached(String app, DisplayMetrics dm, long now) {
+        int n = prefs.limit(app);
         cover(new Rect(0, 0, dm.widthPixels, dm.heightPixels), "Story limit reached",
                 n == 0 ? "Stories are turned off." : "That's your " + n + ". More at " + prefs.nextResetText() + ".");
         if (now - lastBackAt > 1500) {
@@ -145,10 +146,10 @@ public class GuardService extends AccessibilityService {
         }
     }
 
-    private String storiesLine() {
-        int limit = prefs.limit();
+    private String storiesLine(String app) {
+        int limit = prefs.limit(app);
         if (limit == 0) return "";
-        int left = prefs.leftToday();
+        int left = prefs.leftToday(app);
         return left == 0 ? "No stories left until " + prefs.nextResetText() + "."
                 : left + " of " + limit + " stories left until " + prefs.nextResetText() + ".";
     }
