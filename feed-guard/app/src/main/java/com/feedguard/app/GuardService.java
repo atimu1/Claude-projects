@@ -138,7 +138,7 @@ public class GuardService extends AccessibilityService {
     private void limitReached(DisplayMetrics dm, long now) {
         int n = prefs.limit();
         cover(new Rect(0, 0, dm.widthPixels, dm.heightPixels), "Story limit reached",
-                n == 0 ? "Stories are turned off." : "That's your " + n + " for today. More tomorrow.");
+                n == 0 ? "Stories are turned off." : "That's your " + n + ". More at " + prefs.nextResetText() + ".");
         if (now - lastBackAt > 1500) {
             lastBackAt = now;
             h.postDelayed(() -> performGlobalAction(GLOBAL_ACTION_BACK), 400);
@@ -149,7 +149,8 @@ public class GuardService extends AccessibilityService {
         int limit = prefs.limit();
         if (limit == 0) return "";
         int left = prefs.leftToday();
-        return left == 0 ? "No stories left today." : left + " of " + limit + " stories left today.";
+        return left == 0 ? "No stories left until " + prefs.nextResetText() + "."
+                : left + " of " + limit + " stories left until " + prefs.nextResetText() + ".";
     }
 
     private void cover(Rect r, String head, String line) {

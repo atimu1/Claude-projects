@@ -15,7 +15,11 @@ import android.text.TextUtils;
 import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.View;
+import android.text.Editable;
+import android.text.InputType;
+import android.text.TextWatcher;
 import android.widget.Button;
+import android.widget.EditText;
 import android.widget.FrameLayout;
 import android.widget.SeekBar;
 import android.widget.LinearLayout;
@@ -115,9 +119,32 @@ public class MainActivity extends Activity {
         col.addView(row);
         watched = text("", 14, MUTED, false);
         col.addView(watched);
+
+        LinearLayout rr = new LinearLayout(this);
+        rr.setGravity(Gravity.CENTER_VERTICAL);
+        rr.addView(text("Reset every", 16, INK, false), new LinearLayout.LayoutParams(0, -2, 1));
+        int rm = prefs.resetMinutes();
+        EditText hrs = number(rm / 60), mins = number(rm % 60);
+        rr.addView(hrs, new LinearLayout.LayoutParams(dp(56), -2));
+        rr.addView(text(" h  ", 15, INK, false));
+        rr.addView(mins, new LinearLayout.LayoutParams(dp(56), -2));
+        rr.addView(text(" min", 15, INK, false));
+        col.addView(rr);
+        TextWatcher tw = new TextWatcher() {
+            @Override public void beforeTextChanged(CharSequence a, int b, int c, int d) { }
+            @Override public void onTextChanged(CharSequence a, int b, int c, int d) { }
+            @Override public void afterTextChanged(Editable e) {
+                prefs.setResetMinutes(parse(hrs) * 60 + parse(mins));
+                refresh();
+            }
+        };
+        hrs.addTextChangedListener(tw);
+        mins.addTextChangedListener(tw);
+        col.addView(text("Leave both at 0 to reset once a day at midnight. Intervals count from midnight, "
+                + "so 1 h resets on the hour.", 13, MUTED, false));
         col.addView(text("A story here means one person's or page's story, however many slides it has. "
-                + "Ads don't count. Rewatching someone you already saw today doesn't count again. "
-                + "Resets at midnight.", 13, MUTED, false));
+                + "Ads don't count. Rewatching someone you already saw this period doesn't count again.",
+                13, MUTED, false));
 
         // ---- What to hide
         section("Instagram");
@@ -383,7 +410,8 @@ public class MainActivity extends Activity {
         status.setTextColor(on ? (Look.light(PAPER) ? 0xFF2E7D4F : 0xFF7BD389) : ACCENT);
         turnOn.setText(on ? "Accessibility settings" : "Turn on in Accessibility settings");
         limitValue.setText(String.valueOf(prefs.limit()));
-        watched.setText("Watched today: " + prefs.watchedToday() + " · left: " + prefs.leftToday());
+        watched.setText("Watched: " + prefs.watchedToday() + " · left: " + prefs.leftToday()
+                + " · resets at " + prefs.nextResetText());
     }
 
     private boolean serviceEnabled() {
@@ -515,6 +543,21 @@ public class MainActivity extends Activity {
         b.setTextSize(TypedValue.COMPLEX_UNIT_SP, 20);
         b.setLayoutParams(new LinearLayout.LayoutParams(dp(48), dp(48)));
         return b;
+    }
+
+    private EditText number(int v) {
+        EditText e = new EditText(this);
+        e.setInputType(InputType.TYPE_CLASS_NUMBER);
+        e.setText(String.valueOf(v));
+        e.setTextColor(INK);
+        e.setGravity(Gravity.CENTER);
+        e.setSelectAllOnFocus(true);
+        return e;
+    }
+
+    private static int parse(EditText e) {
+        try { return Integer.parseInt(e.getText().toString().trim()); }
+        catch (NumberFormatException x) { return 0; }
     }
 
     private int dp(int v) {
