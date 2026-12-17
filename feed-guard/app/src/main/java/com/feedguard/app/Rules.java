@@ -185,9 +185,12 @@ final class Rules {
 
         if (home && p.leftToday(Prefs.FB) > 0) {
             // Leave the stories row uncovered while there are stories left today.
+            // Only the tall story cards count: a poster's round profile picture can also say
+            // "story" (when it has a story ring) and must not widen the gap.
             Rect row = null;
             for (Snap.Node n : s.nodes) {
                 if (n.r.top < top || n.r.bottom > bottom) continue;
+                if (n.r.height() < s.h * 0.12f || n.r.height() <= n.r.width()) continue;
                 String d = (n.desc + " " + n.text).toLowerCase(Locale.US);
                 if (!d.contains("story") || d.contains("create") || d.contains("add to")) continue;
                 if (row == null) row = new Rect(n.r); else row.union(n.r);

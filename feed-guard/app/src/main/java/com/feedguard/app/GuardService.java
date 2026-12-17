@@ -24,6 +24,9 @@ public class GuardService extends AccessibilityService {
     private Prefs prefs;
     private AudioManager audio;
     private boolean pending, muted, onFacebook;
+    /** Facebook hides its bars while you scroll; this keeps the feed covered meanwhile. */
+    private boolean fbFeedSticky;
+    private String fbActivity = "";
 
     private boolean inViewer;
     private String candidateKey;          // story owner seen once, counted when seen again
@@ -47,6 +50,14 @@ public class GuardService extends AccessibilityService {
         CharSequence pkg = e.getPackageName();
         if (pkg != null && getPackageName().contentEquals(pkg)) return;
         int type = e.getEventType();
+        if (type == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED && pkg != null
+                && Rules.FB.contentEquals(pkg) && e.getClassName() != null) {
+            String cls = e.getClassName().toString();
+            if (cls.startsWith("com.facebook") && cls.endsWith("Activity")) {
+                if (!cls.equals(fbActivity)) fbFeedSticky = false;   // a different screen opened
+                fbActivity = cls;
+            }
+        }
         if (type == AccessibilityEvent.TYPE_VIEW_SCROLLED && inReel && reelGrace
                 && SystemClock.uptimeMillis() - reelSince > 1200) {
             reelGrace = false; // swiped past the reel that was sent in a message
@@ -82,6 +93,7 @@ public class GuardService extends AccessibilityService {
         ((WindowManager) getSystemService(WINDOW_SERVICE)).getDefaultDisplay().getRealMetrics(dm);
         Snap s = new Snap(root, dm.widthPixels, dm.heightPixels);
         Rules.Decision d = Rules.decide(s, prefs);
+        if (pkg.equals(Rules.FB)) d = facebookSticky(s, d);
         if (pkg.equals(Rules.IG)) { lastIg = s; lastIgVerdict = d.toString(); }
         else { lastFb = s; lastFbVerdict = d.toString(); }
 
@@ -147,6 +159,29 @@ public class GuardService extends AccessibilityService {
             lastBackAt = now;
             h.postDelayed(() -> performGlobalAction(GLOBAL_ACTION_BACK), 400);
         }
+    }
+
+    /**
+     * Facebook hides its tab bar while the feed scrolls, which would look like leaving the feed.
+     * After the feed was covered, keep covering the whole screen until a real other screen shows:
+     * the tab bar comes back, a story opens, a search box appears, or another screen opens.
+     */
+    private Rules.Decision facebookSticky(Snap s, Rules.Decision d) {
+        if (d.kind == Rules.Kind.BLOCK && d.why.startsWith("fb home")) {
+            fbFeedSticky = true;
+            return d;
+        }
+        if (!fbFeedSticky) return d;
+        boolean barsHidden = d.kind == Rules.Kind.ALLOW && d.why.equals("fb screen without tab bar");
+        boolean mainScreen = fbActivity.isEmpty() || fbActivity.endsWith("FbMainTabActivity");
+        boolean searching = false;
+        for (Snap.Node n : s.nodes) if (n.cls.endsWith("EditText")) { searching = true; break; }
+        if (barsHidden && mainScreen && !searching && prefs.on(Prefs.FB_HOME))
+            return new Rules.Decision(Rules.Kind.BLOCK, new Rect(0, 0, s.w, s.h), null, false,
+                    "fb home (bars hidden while scrolling)");
+        if (d.kind != Rules.Kind.ALLOW || !barsHidden) fbFeedSticky = false;
+        else if (searching || !mainScreen) fbFeedSticky = false;
+        return d;
     }
 
     /** Makes a fresh batch of AI posts about once a day, in the background. */
