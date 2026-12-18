@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Overlay Switch</string>
+    <string name="tile_name">Overlays</string>
+    <string name="shortcut_toggle">Toggle overlays</string>
+</resources>
