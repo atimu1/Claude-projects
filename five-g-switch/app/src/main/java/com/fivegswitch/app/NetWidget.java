@@ -24,10 +24,8 @@ public class NetWidget extends AppWidgetProvider {
         v.setInt(R.id.bg, "setColorFilter", bg | 0xFF000000);
         v.setInt(R.id.bg, "setImageAlpha", Math.round(look.widgetOpacity() * 255 / 100f));
         int ink = look.widgetOpacity() < 40 ? 0xFFFFFFFF : Look.ink(bg);
-        v.setTextViewText(R.id.big, mode.isEmpty() ? "5G" : on ? "5G" : "4G");
+        v.setTextViewText(R.id.big, mode.isEmpty() ? "5G/4G" : on ? "5G" : "4G");
         v.setTextColor(R.id.big, on ? look.widgetAccent() : ink);
-        v.setTextViewText(R.id.small, mode.isEmpty() ? "set up" : on ? "tap for 4G" : "tap for 5G");
-        v.setTextColor(R.id.small, ink);
         PendingIntent tap = PendingIntent.getActivity(c, 2, Net.toggleIntent(c),
                 PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
         v.setOnClickPendingIntent(R.id.root, tap);
