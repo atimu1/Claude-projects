@@ -71,6 +71,7 @@ public class MainActivity extends Activity {
         col.addView(status);
         note = text("", 13, muted, false);
         note.setPadding(0, dp(4), 0, 0);
+        note.setTextIsSelectable(true);
         col.addView(note);
         mainButton = new Button(this);
         mainButton.setTextSize(TypedValue.COMPLEX_UNIT_SP, 17);
@@ -158,6 +159,7 @@ public class MainActivity extends Activity {
         boolean on = "5g".equals(mode);
         status.setText(mode.isEmpty() ? "Not read yet" : on ? "5G is ON" : "4G only (5G off)");
         status.setTextColor(on ? accent : ink);
+        if (problem == null && !Net.lastError(this).isEmpty()) problem = Net.lastError(this);
         if (problem != null) {
             note.setText(problem);
             note.setTextColor(RED);

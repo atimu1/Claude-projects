@@ -126,6 +126,7 @@ final class Net {
         if (user < 0) return;
         boolean on = (user & NR) != 0;
         prefs(c).edit()
+                .putLong("user", user)
                 .putString("mode", on ? "5g" : "4g")
                 .putBoolean("blocked", on && eff >= 0 && (eff & NR) == 0)
                 .putLong("checked", System.currentTimeMillis())
@@ -146,6 +147,25 @@ final class Net {
         }
     }
 
+    /** The last problem in full (toasts cut it short), shown in the app. */
+    static String lastError(Context c) { return prefs(c).getString("error", ""); }
+
+    private static String fail(Context c, String msg) {
+        prefs(c).edit().putString("error", msg).commit();
+        return msg;
+    }
+
+    /** Backup way: the phone's own shell command. Returns what it printed. */
+    private static String cmdPhone(Context c, boolean to5g) throws Exception {
+        int sub = SubscriptionManager.getDefaultDataSubscriptionId();
+        int slot = SubscriptionManager.getSlotIndex(sub);
+        long user = prefs(c).getLong("user", -1);
+        if (slot < 0 || user < 0) throw new Exception("SIM slot not found");
+        long want = to5g ? (user | NR) : (user & ~NR);
+        return sh("cmd phone set-allowed-network-types-for-users -s " + slot + " "
+                + Long.toBinaryString(want) + " 2>&1").trim();
+    }
+
     /** Blocking: flips 5G and 4G. Returns a short message for the user. */
     static synchronized String toggle(Context c) {
         State st = state(c, 3000);
@@ -153,14 +173,25 @@ final class Net {
         try {
             save(c, root(c, "get"));
             boolean to5g = !is5g(c);
-            save(c, root(c, to5g ? "set5g" : "set4g"));
-            if (is5g(c) != to5g) return "The phone didn't take the change";
+            String backup = "";
+            try {
+                save(c, root(c, to5g ? "set5g" : "set4g"));
+            } catch (Exception first) {
+                backup = "Way 1: " + first.getMessage();
+                String out = cmdPhone(c, to5g);
+                backup += " · Way 2 (cmd phone): " + (out.isEmpty() ? "no output" : out);
+                save(c, root(c, "get"));
+            }
+            if (is5g(c) != to5g) {
+                return fail(c, "The phone didn't take the change. " + backup);
+            }
+            prefs(c).edit().remove("error").commit();
             if (to5g && blocked(c)) {
                 return "5G allowed here, but another setting blocks it (check Enable 5G in Settings)";
             }
             return to5g ? "5G on" : "4G only · 5G off";
         } catch (Exception e) {
-            return "Didn't work: " + e.getMessage();
+            return fail(c, "Didn't work: " + e.getMessage());
         } finally {
             refresh(c);
         }

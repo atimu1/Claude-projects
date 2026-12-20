@@ -30,24 +30,26 @@ public final class Root {
             if (b == null) throw new Exception("phone service not found");
             Object tel = Class.forName("com.android.internal.telephony.ITelephony$Stub")
                     .getMethod("asInterface", IBinder.class).invoke(null, b);
-            Method get = tel.getClass().getMethod("getAllowedNetworkTypesForReason", int.class, int.class);
+            Method get = findGet(tel);
+            if (get == null) throw new Exception("no get method. Has: " + list(tel));
 
-            long user = (Long) get.invoke(tel, sub, REASON_USER);
+            long user = read(tel, get, sub, REASON_USER);
             if ("set5g".equals(what) || "set4g".equals(what)) {
                 long want = "set5g".equals(what) ? (user | NR) : (user & ~NR);
                 if (want != user) {
-                    Method set = tel.getClass().getMethod("setAllowedNetworkTypesForReason",
-                            int.class, int.class, long.class);
-                    Object ok = set.invoke(tel, sub, REASON_USER, want);
+                    Method set = find(tel, "setAllowedNetworkTypesForReason");
+                    if (set == null) set = find(tel, "setAllowedNetworkTypes");
+                    if (set == null) throw new Exception("no set method. Has: " + list(tel));
+                    Object ok = set.invoke(tel, fill(set, sub, want));
                     if (Boolean.FALSE.equals(ok)) throw new Exception("the phone refused the change");
                 }
-                user = (Long) get.invoke(tel, sub, REASON_USER);
+                user = read(tel, get, sub, REASON_USER);
             }
 
             // What actually applies: every reason (power, carrier, 2G setting) must allow a type.
             long effective = user;
             for (int r = 1; r <= 3; r++) {
-                try { effective &= (Long) get.invoke(tel, sub, r); } catch (Exception ignored) { }
+                try { effective &= read(tel, get, sub, r); } catch (Exception ignored) { }
             }
             System.out.println("OK user=" + user + " effective=" + effective);
         } catch (InvocationTargetException e) {
@@ -58,6 +60,64 @@ public final class Root {
         }
         System.out.flush();
         System.exit(0);
+    }
+
+    /** The phone service's method with this name, whatever extra parameters this phone adds. */
+    private static Method find(Object tel, String name) {
+        for (Method m : tel.getClass().getMethods()) {
+            if (!m.getName().equals(name)) continue;
+            boolean hasLong = false;
+            for (Class<?> p : m.getParameterTypes()) if (p == long.class) hasLong = true;
+            if (hasLong) return m;
+        }
+        return null;
+    }
+
+    private static Method findGet(Object tel) {
+        for (Method m : tel.getClass().getMethods()) {
+            if (m.getName().equals("getAllowedNetworkTypesForReason") && m.getReturnType() == long.class) return m;
+        }
+        return null;
+    }
+
+    private static long read(Object tel, Method get, int sub, int reason) throws Exception {
+        Class<?>[] ps = get.getParameterTypes();
+        Object[] a = new Object[ps.length];
+        int ints = 0;
+        for (int i = 0; i < ps.length; i++) {
+            if (ps[i] == int.class) a[i] = ints++ == 0 ? sub : reason;
+            else if (ps[i] == String.class) a[i] = "com.android.shell";
+            else if (ps[i] == boolean.class) a[i] = false;
+            else throw new Exception("unexpected parameter in " + get);
+        }
+        return (Long) get.invoke(tel, a);
+    }
+
+    /** ints get the SIM id then the reason, the long gets the mask, a String the caller's package. */
+    private static Object[] fill(Method m, int sub, long mask) throws Exception {
+        Class<?>[] ps = m.getParameterTypes();
+        Object[] a = new Object[ps.length];
+        int ints = 0;
+        for (int i = 0; i < ps.length; i++) {
+            if (ps[i] == int.class) a[i] = ints++ == 0 ? sub : REASON_USER;
+            else if (ps[i] == long.class) a[i] = mask;
+            else if (ps[i] == String.class) a[i] = "com.android.shell";
+            else if (ps[i] == boolean.class) a[i] = false;
+            else throw new Exception("unexpected parameter in " + m);
+        }
+        return a;
+    }
+
+    /** Network-type methods this phone has, to report back if none fits. */
+    private static String list(Object tel) {
+        StringBuilder sb = new StringBuilder();
+        for (Method m : tel.getClass().getMethods()) {
+            if (!m.getName().contains("NetworkType")) continue;
+            sb.append(m.getName()).append('(');
+            for (Class<?> p : m.getParameterTypes()) sb.append(p.getSimpleName()).append(',');
+            sb.append(") ");
+        }
+        return sb.toString().trim();
     }
 
     private static String describe(Throwable t) {
