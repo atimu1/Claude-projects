@@ -71,6 +71,7 @@ public class DictateService extends AccessibilityService implements Panel.Listen
     private long recStart;
     private int peak;
     private boolean recording;
+    private boolean dragging;
     private int recMode;
     private AccessibilityNodeInfo target;
     private String targetApp = "";
@@ -279,8 +280,6 @@ public class DictateService extends AccessibilityService implements Panel.Listen
     }
 
     // ---- dragging, tapping, holding
-
-    private boolean dragging;
 
     private final class Drag implements View.OnTouchListener {
         private float downX, downY;
