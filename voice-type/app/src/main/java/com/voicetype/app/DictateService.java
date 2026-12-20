@@ -2,21 +2,30 @@ package com.voicetype.app;
 
 import android.Manifest;
 import android.accessibilityservice.AccessibilityService;
+import android.annotation.SuppressLint;
 import android.content.ClipData;
 import android.content.ClipboardManager;
+import android.content.ContentResolver;
+import android.content.ContentValues;
 import android.content.Intent;
+import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
 import android.graphics.PixelFormat;
 import android.graphics.Rect;
 import android.media.MediaRecorder;
+import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
+import android.os.Environment;
 import android.os.Handler;
 import android.os.Looper;
 import android.os.SystemClock;
+import android.provider.MediaStore;
 import android.view.Gravity;
 import android.view.HapticFeedbackConstants;
+import android.view.MotionEvent;
 import android.view.View;
+import android.view.ViewConfiguration;
 import android.view.WindowManager;
 import android.view.accessibility.AccessibilityEvent;
 import android.view.accessibility.AccessibilityNodeInfo;
@@ -24,38 +33,56 @@ import android.view.accessibility.AccessibilityWindowInfo;
 import android.widget.Toast;
 
 import java.io.File;
+import java.io.FileInputStream;
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.text.SimpleDateFormat;
+import java.util.Date;
 import java.util.List;
+import java.util.Locale;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
 /**
- * Shows the mic tab on the right edge while a keyboard is open, records when tapped,
- * and types the words into the text box you were in.
+ * The mic bubble. Shows on the screen edge while a keyboard is open (or always, if chosen),
+ * can be dragged anywhere, and on tap pops out a panel: cancel, mode, live dots, stop.
+ * Depending on the mode the words are typed as spoken, cleaned up as a message, an email
+ * or notes, or the recording is kept as a voice memo.
  */
-public class DictateService extends AccessibilityService {
-    private static final long MAX_RECORD_MS = 10 * 60 * 1000;
+public class DictateService extends AccessibilityService implements Panel.Listener {
+    private static final long MAX_DICTATION_MS = 10 * 60 * 1000;
+    private static final long MAX_MEMO_MS = 60 * 60 * 1000;
+    private static final long MAX_UPLOAD_BYTES = 24L * 1024 * 1024; // Groq free plan: 25 MB
     private static final int QUIET_PEAK = 500;
 
     private final Handler main = new Handler(Looper.getMainLooper());
     private final ExecutorService net = Executors.newSingleThreadExecutor();
     private WindowManager wm;
-    private WindowManager.LayoutParams lp;
+    private WindowManager.LayoutParams lp, panelLp;
     private BubbleView bubble;
-    private boolean shown;
+    private Panel panel;
+    private boolean shown, panelShown;
     private Prefs prefs;
     private Look look;
-    private final android.content.SharedPreferences.OnSharedPreferenceChangeListener lookChanged =
-            (sp, key) -> applyLook();
+    private History history;
 
     private MediaRecorder rec;
     private File file;
     private long recStart;
     private int peak;
+    private boolean recording;
+    private int recMode;
     private AccessibilityNodeInfo target;
     private String targetApp = "";
-    private History history;
 
+    private final SharedPreferences.OnSharedPreferenceChangeListener lookChanged = (sp, key) -> applyLook();
     private final Runnable reposition = this::reposition;
+    private final SharedPreferences.OnSharedPreferenceChangeListener prefsChanged = (sp, key) -> {
+        if ("bubble_left".equals(key) || "bubble_y".equals(key) || key == null) {
+            if (!dragging) applySide();
+        }
+        main.post(reposition);
+    };
 
     private final Runnable meter = new Runnable() {
         @Override public void run() {
@@ -63,15 +90,20 @@ public class DictateService extends AccessibilityService {
             try {
                 int amp = rec.getMaxAmplitude();
                 if (amp > peak) peak = amp;
-                bubble.setLevel(Math.min(1f, amp / 12000f));
+                float lvl = Math.min(1f, amp / 12000f);
+                bubble.setLevel(lvl);
+                panel.setLevel(lvl);
             } catch (RuntimeException ignored) { }
-            if (SystemClock.uptimeMillis() - recStart > MAX_RECORD_MS) {
-                stopAndSend();
+            long max = recMode == Modes.MEMO ? MAX_MEMO_MS : MAX_DICTATION_MS;
+            if (SystemClock.uptimeMillis() - recStart > max) {
+                onStop();
                 return;
             }
             main.postDelayed(this, 50);
         }
     };
+
+    // ---- set up
 
     @Override
     protected void onServiceConnected() {
@@ -79,40 +111,57 @@ public class DictateService extends AccessibilityService {
         look = new Look(this);
         history = new History(this);
         wm = (WindowManager) getSystemService(WINDOW_SERVICE);
-        float d = getResources().getDisplayMetrics().density;
 
         bubble = new BubbleView(this);
-        bubble.setOnClickListener(v -> onTap());
-        bubble.setContentDescription("Voice Type: tap to talk");
+        bubble.setContentDescription("Voice Type: tap to talk, hold to pick a mode, drag to move");
+        bubble.setOnTouchListener(new Drag());
+        lp = overlayParams(size(46), size(50));
+        bubble.setVisibility(View.GONE);
 
-        lp = new WindowManager.LayoutParams(
-                size(46), size(50),
+        panel = new Panel(this, this);
+        panelLp = overlayParams(WindowManager.LayoutParams.WRAP_CONTENT, dp(56));
+        panel.setVisibility(View.GONE);
+
+        try {
+            wm.addView(bubble, lp);
+            wm.addView(panel, panelLp);
+        } catch (RuntimeException e) {
+            bubble = null;
+            return;
+        }
+        applySide();
+        look.prefs().registerOnSharedPreferenceChangeListener(lookChanged);
+        prefs.raw().registerOnSharedPreferenceChangeListener(prefsChanged);
+    }
+
+    private WindowManager.LayoutParams overlayParams(int w, int h) {
+        WindowManager.LayoutParams p = new WindowManager.LayoutParams(w, h,
                 WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
                 WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
                         | WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL
                         | WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN
                         | WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
                 PixelFormat.TRANSLUCENT);
-        lp.gravity = Gravity.TOP | Gravity.END;
-        lp.x = 0;
-        lp.y = 0;
-        if (Build.VERSION.SDK_INT >= 30) lp.setFitInsetsTypes(0);
+        p.gravity = Gravity.TOP | Gravity.END;
+        if (Build.VERSION.SDK_INT >= 30) p.setFitInsetsTypes(0);
         if (Build.VERSION.SDK_INT >= 28) {
-            lp.layoutInDisplayCutoutMode =
-                    WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES;
+            p.layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES;
         }
-        bubble.setVisibility(View.GONE);
-        try {
-            wm.addView(bubble, lp);
-        } catch (RuntimeException e) {
-            bubble = null;
-        }
-        look.prefs().registerOnSharedPreferenceChangeListener(lookChanged);
+        return p;
     }
 
-    private int size(int dp) {
-        float d = getResources().getDisplayMetrics().density;
-        return Math.round(dp * d * look.bubbleSize() / 100f);
+    private int size(int v) { return Math.round(dp(v) * look.bubbleSize() / 100f); }
+
+    private int dp(float v) { return Math.round(v * getResources().getDisplayMetrics().density); }
+
+    private int screenW() {
+        if (Build.VERSION.SDK_INT >= 30) return wm.getCurrentWindowMetrics().getBounds().width();
+        return getResources().getDisplayMetrics().widthPixels;
+    }
+
+    private int screenH() {
+        if (Build.VERSION.SDK_INT >= 30) return wm.getCurrentWindowMetrics().getBounds().height();
+        return getResources().getDisplayMetrics().heightPixels;
     }
 
     /** Colors or size changed in the app: redraw right away. */
@@ -122,10 +171,25 @@ public class DictateService extends AccessibilityService {
         if (lp.width != w || lp.height != h) {
             lp.width = w;
             lp.height = h;
-            try { wm.updateViewLayout(bubble, lp); } catch (RuntimeException ignored) { }
+            update(bubble, lp);
             main.post(reposition);
         }
         bubble.invalidate();
+        if (panelShown) panel.restyle();
+    }
+
+    private void applySide() {
+        boolean left = prefs.bubbleLeft();
+        lp.gravity = Gravity.TOP | (left ? Gravity.START : Gravity.END);
+        lp.x = 0;
+        panelLp.gravity = lp.gravity;
+        bubble.setLeftSide(left);
+        update(bubble, lp);
+        placePanel();
+    }
+
+    private void update(View v, WindowManager.LayoutParams p) {
+        try { wm.updateViewLayout(v, p); } catch (RuntimeException ignored) { }
     }
 
     @Override
@@ -141,47 +205,55 @@ public class DictateService extends AccessibilityService {
     public void onDestroy() {
         main.removeCallbacksAndMessages(null);
         if (look != null) look.prefs().unregisterOnSharedPreferenceChangeListener(lookChanged);
+        if (prefs != null) prefs.raw().unregisterOnSharedPreferenceChangeListener(prefsChanged);
         releaseRecorder();
         MicService.stop(this);
         if (bubble != null) {
             try { wm.removeView(bubble); } catch (RuntimeException ignored) { }
+            try { wm.removeView(panel); } catch (RuntimeException ignored) { }
         }
-        net.shutdownNow();
+        net.shutdown();
         super.onDestroy();
     }
 
     // ---- where the bubble sits
 
     private void reposition() {
-        if (bubble == null) return;
-        if (bubble.state() != BubbleView.IDLE) { show(true); return; }
+        if (bubble == null || dragging) return;
+        if (recording || panelShown || bubble.state() != BubbleView.IDLE) { show(true); return; }
         if (!prefs.bubbleOn()) { show(false); return; }
 
         Rect ime = keyboardBounds();
-        if (ime == null) { show(false); return; }
+        if (ime == null && !prefs.alwaysShow()) { show(false); return; }
 
         AccessibilityNodeInfo focus = null;
-        try { focus = findFocus(AccessibilityNodeInfo.FOCUS_INPUT); } catch (RuntimeException ignored) { }
-        if (focus != null && focus.isPassword()) { show(false); return; }
-
-        float d = getResources().getDisplayMetrics().density;
-        int h = lp.height;
-        int margin = Math.round(10 * d);
-        int lowest = ime.top - h - margin;            // just above the keyboard
-        int highest = ime.top - h - Math.round(170 * d); // never float too far up
-        int y = lowest;
-        if (focus != null) {
-            Rect f = new Rect();
-            focus.getBoundsInScreen(f);
-            if (f.top > 0 && f.top < ime.top) y = f.top - h - margin; // just above the text box
+        if (ime != null) {
+            try { focus = findFocus(AccessibilityNodeInfo.FOCUS_INPUT); } catch (RuntimeException ignored) { }
+            if (focus != null && focus.isPassword()) { show(false); return; }
         }
-        y = Math.max(y, highest);
-        y = Math.min(y, lowest);
-        y = Math.max(y, Math.round(40 * d));
+
+        int h = lp.height;
+        int bottom = (ime != null ? ime.top : screenH() - dp(90)) - h - dp(10);
+        int y;
+        if (prefs.bubbleY() >= 0) {
+            y = prefs.bubbleY();                 // where you dragged it
+        } else if (ime == null) {
+            y = Math.round(screenH() * 0.55f);
+        } else {
+            y = bottom;                          // just above the keyboard…
+            if (focus != null) {
+                Rect f = new Rect();
+                focus.getBoundsInScreen(f);
+                if (f.top > 0 && f.top < ime.top) y = f.top - h - dp(10); // …or just above the text box
+            }
+            y = Math.max(y, ime.top - h - dp(170));
+        }
+        y = Math.min(y, bottom);
+        y = Math.max(y, dp(40));
 
         if (lp.y != y) {
             lp.y = y;
-            try { wm.updateViewLayout(bubble, lp); } catch (RuntimeException ignored) { }
+            update(bubble, lp);
         }
         show(true);
     }
@@ -206,12 +278,127 @@ public class DictateService extends AccessibilityService {
         bubble.setVisibility(on ? View.VISIBLE : View.GONE);
     }
 
+    // ---- dragging, tapping, holding
+
+    private boolean dragging;
+
+    private final class Drag implements View.OnTouchListener {
+        private float downX, downY;
+        private int startY;
+        private boolean moved, held;
+        private final int slop = ViewConfiguration.get(DictateService.this).getScaledTouchSlop();
+        private final Runnable hold = () -> {
+            held = true;
+            bubble.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS);
+            onHold();
+        };
+
+        @SuppressLint("ClickableViewAccessibility")
+        @Override
+        public boolean onTouch(View v, MotionEvent e) {
+            switch (e.getActionMasked()) {
+                case MotionEvent.ACTION_DOWN:
+                    downX = e.getRawX();
+                    downY = e.getRawY();
+                    startY = lp.y;
+                    moved = held = false;
+                    main.postDelayed(hold, 450);
+                    return true;
+                case MotionEvent.ACTION_MOVE: {
+                    float dx = e.getRawX() - downX, dy = e.getRawY() - downY;
+                    if (!moved && !held && Math.hypot(dx, dy) > slop) {
+                        moved = true;
+                        dragging = true;
+                        main.removeCallbacks(hold);
+                    }
+                    if (moved) {
+                        lp.y = Math.max(0, Math.min(screenH() - lp.height, startY + Math.round(dy)));
+                        // follow the finger sideways too; snaps to an edge on release
+                        boolean fromLeft = (lp.gravity & Gravity.HORIZONTAL_GRAVITY_MASK) == Gravity.START;
+                        int fx = Math.round(e.getRawX() - lp.width / 2f);
+                        lp.x = Math.max(0, fromLeft ? fx : screenW() - fx - lp.width);
+                        update(bubble, lp);
+                        placePanel();
+                    }
+                    return true;
+                }
+                case MotionEvent.ACTION_UP:
+                case MotionEvent.ACTION_CANCEL:
+                    main.removeCallbacks(hold);
+                    if (moved) {
+                        dragging = false;
+                        boolean left = e.getRawX() < screenW() / 2f;
+                        prefs.setBubblePlace(lp.y, left);
+                        applySide();
+                    } else if (!held && e.getActionMasked() == MotionEvent.ACTION_UP) {
+                        onTap();
+                    }
+                    return true;
+            }
+            return false;
+        }
+    }
+
+    // ---- the pop-out panel
+
+    private void placePanel() {
+        if (panel == null) return;
+        int ph = dp(56);
+        panelLp.gravity = lp.gravity;
+        panelLp.x = lp.x + lp.width + dp(6);
+        panelLp.y = lp.y + (lp.height - ph) / 2;
+        if (panelShown) update(panel, panelLp);
+    }
+
+    private void showPanel(boolean on) {
+        panelShown = on;
+        if (on) placePanel();
+        panel.setVisibility(on ? View.VISIBLE : View.GONE);
+        if (on) update(panel, panelLp);
+    }
+
+    /** Hold the bubble: choose the mode for next time without recording. */
+    private void onHold() {
+        if (recording || bubble.state() != BubbleView.IDLE) return;
+        panel.showPicker(prefs.mode());
+        showPanel(true);
+    }
+
+    @Override
+    public void onModePicked(int mode) {
+        prefs.setMode(mode);
+        if (recording) recMode = mode;
+    }
+
+    @Override
+    public void onPickerClosed() {
+        if (recording) panel.showRecording(recMode);
+        else showPanel(false);
+        main.post(reposition);
+    }
+
+    @Override
+    public void onCancel() {
+        main.removeCallbacks(meter);
+        if (rec != null) {
+            try { rec.stop(); } catch (RuntimeException ignored) { }
+        }
+        releaseRecorder();
+        MicService.stop(this);
+        recording = false;
+        if (file != null) file.delete();
+        bubble.setState(BubbleView.IDLE);
+        showPanel(false);
+        bubble.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY);
+        main.post(reposition);
+    }
+
     // ---- recording
 
     private void onTap() {
-        int s = bubble.state();
-        if (s == BubbleView.IDLE) startRecording();
-        else if (s == BubbleView.LISTENING) stopAndSend();
+        if (panelShown && panel.state() == Panel.PICKING && !recording) { onPickerClosed(); return; }
+        if (recording) { onStop(); return; }
+        if (bubble.state() == BubbleView.IDLE) startRecording();
     }
 
     private void startRecording() {
@@ -220,7 +407,8 @@ public class DictateService extends AccessibilityService {
             openApp();
             return;
         }
-        if (prefs.apiKey().isEmpty()) {
+        recMode = prefs.mode();
+        if (prefs.apiKey().isEmpty() && recMode != Modes.MEMO) {
             toast("Open Voice Type and paste your Groq key");
             openApp();
             return;
@@ -228,8 +416,11 @@ public class DictateService extends AccessibilityService {
         try { target = findFocus(AccessibilityNodeInfo.FOCUS_INPUT); } catch (RuntimeException e) { target = null; }
         targetApp = appName(target);
 
+        recording = true;
         bubble.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY);
         bubble.setState(BubbleView.LISTENING);
+        panel.showRecording(recMode);
+        showPanel(true);
         MicService.start(this);
         // Give the "listening" notification a moment to come up so Android allows the mic.
         main.postDelayed(this::beginRecorder, 150);
@@ -237,23 +428,33 @@ public class DictateService extends AccessibilityService {
 
     @SuppressWarnings("deprecation")
     private void beginRecorder() {
-        if (bubble.state() != BubbleView.LISTENING) return;
-        file = new File(getCacheDir(), "speech.m4a");
+        if (!recording) return;
+        boolean memo = recMode == Modes.MEMO;
+        if (memo) {
+            File dir = new File(getFilesDir(), "memos");
+            dir.mkdirs();
+            String stamp = new SimpleDateFormat("yyyy-MM-dd_HH-mm-ss", Locale.US).format(new Date());
+            file = new File(dir, "Voice memo " + stamp + ".m4a");
+        } else {
+            file = new File(getCacheDir(), "speech.m4a");
+        }
         try {
             rec = Build.VERSION.SDK_INT >= 31 ? new MediaRecorder(this) : new MediaRecorder();
             rec.setAudioSource(MediaRecorder.AudioSource.MIC);
             rec.setOutputFormat(MediaRecorder.OutputFormat.MPEG_4);
             rec.setAudioEncoder(MediaRecorder.AudioEncoder.AAC);
             rec.setAudioChannels(1);
-            rec.setAudioSamplingRate(16000);
-            rec.setAudioEncodingBitRate(32000);
+            rec.setAudioSamplingRate(memo ? 44100 : 16000);
+            rec.setAudioEncodingBitRate(memo ? 64000 : 32000);
             rec.setOutputFile(file.getAbsolutePath());
             rec.prepare();
             rec.start();
         } catch (Exception e) {
             releaseRecorder();
             MicService.stop(this);
+            recording = false;
             bubble.setState(BubbleView.IDLE);
+            showPanel(false);
             toast("Couldn't start the microphone");
             return;
         }
@@ -262,7 +463,9 @@ public class DictateService extends AccessibilityService {
         main.post(meter);
     }
 
-    private void stopAndSend() {
+    @Override
+    public void onStop() {
+        if (!recording) return;
         main.removeCallbacks(meter);
         long len = SystemClock.uptimeMillis() - recStart;
         boolean ok = rec != null;
@@ -271,54 +474,132 @@ public class DictateService extends AccessibilityService {
         }
         releaseRecorder();
         MicService.stop(this);
+        recording = false;
+        showPanel(false);
 
-        if (!ok || len < 500 || peak < QUIET_PEAK) {
+        int mode = recMode;
+        if (!ok || len < 500 || (mode != Modes.MEMO && peak < QUIET_PEAK)) {
             bubble.setState(BubbleView.IDLE);
-            toast(peak == 0 && ok ? "No sound came through. Is the mic allowed?" : "Didn't catch that");
+            toast(ok && peak == 0 ? "No sound came through. Is the mic allowed?" : "Didn't catch that");
+            if (file != null) file.delete();
             main.post(reposition);
             return;
         }
-
         bubble.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY);
-        bubble.setState(BubbleView.WORKING);
-        File audio = file;
-        String key = prefs.apiKey();
-        boolean english = prefs.englishOnly();
-        String vocab = prefs.vocabulary();
-        net.execute(() -> {
-            String text = null, err = null;
-            try {
-                text = Groq.transcribe(audio, key, english, vocab);
-            } catch (Exception e) {
-                err = e.getMessage() == null ? "No connection" : e.getMessage();
-            } finally {
-                audio.delete();
-            }
-            String t = text, er = err;
-            main.post(() -> finish(t, er));
-        });
-    }
-
-    private void finish(String text, String err) {
-        if (bubble == null) return;
-        bubble.setState(BubbleView.IDLE);
-        if (err != null) toast(err);
-        else if (text == null || text.isEmpty()) toast("Didn't catch that");
-        else {
-            insert(text);
-            String app = targetApp;
-            net.execute(() -> {
-                try { history.add(text, app); } catch (RuntimeException ignored) { }
-            });
-        }
-        target = null;
-        main.post(reposition);
+        if (mode == Modes.MEMO) saveMemo(file, len);
+        else transcribe(file, mode);
     }
 
     private void releaseRecorder() {
         if (rec != null) {
             try { rec.release(); } catch (RuntimeException ignored) { }
             rec = null;
+        }
+    }
+
+    // ---- turning speech into text
+
+    private void transcribe(File audio, int mode) {
+        bubble.setState(BubbleView.WORKING);
+        String key = prefs.apiKey();
+        boolean english = prefs.englishOnly();
+        String vocab = prefs.vocabulary();
+        String app = targetApp;
+        net.execute(() -> {
+            String raw = null, text = null, err = null, warn = null;
+            try {
+                raw = Groq.transcribe(audio, key, english, vocab);
+                text = raw;
+                String prompt = Modes.prompt(mode);
+                if (prompt != null && !raw.isEmpty()) {
+                    try {
+                        String cleaned = Ai.rewrite(raw, prompt, key);
+                        if (!cleaned.isEmpty()) text = cleaned;
+                    } catch (Exception e) {
+                        warn = "Couldn't tidy it up, so it's typed as spoken";
+                    }
+                }
+            } catch (Exception e) {
+                err = e.getMessage() == null ? "No connection" : e.getMessage();
+            } finally {
+                audio.delete();
+            }
+            if (text != null && !text.isEmpty()) {
+                try {
+                    history.add(text, app, Modes.KEY[mode], text.equals(raw) ? null : raw, null, 0);
+                } catch (RuntimeException ignored) { }
+            }
+            String t = text, er = err, w = warn;
+            main.post(() -> finish(t, er, w));
+        });
+    }
+
+    private void finish(String text, String err, String warn) {
+        if (bubble == null) return;
+        bubble.setState(BubbleView.IDLE);
+        if (err != null) toast(err);
+        else if (text == null || text.isEmpty()) toast("Didn't catch that");
+        else {
+            insert(text);
+            if (warn != null) toast(warn);
+        }
+        target = null;
+        main.post(reposition);
+    }
+
+    // ---- voice memos
+
+    private void saveMemo(File audio, long len) {
+        bubble.setState(BubbleView.IDLE);
+        main.post(reposition);
+        String app = targetApp;
+        String key = prefs.apiKey();
+        boolean english = prefs.englishOnly();
+        String vocab = prefs.vocabulary();
+        net.execute(() -> {
+            String shared = exportMemo(audio);
+            String where = audio.getAbsolutePath() + (shared != null ? "\n" + shared : "");
+            long id = history.add("Voice memo", app, "memo", null, where, len);
+            main.post(() -> toast(shared != null ? "Voice memo saved (also in Recordings › Voice Type)"
+                    : "Voice memo saved in Voice Type › History"));
+            // Also write down what was said, so the memo is searchable.
+            if (!key.isEmpty() && audio.length() < MAX_UPLOAD_BYTES) {
+                try {
+                    String words = Groq.transcribe(audio, key, english, vocab);
+                    if (!words.isEmpty()) history.setText(id, words);
+                } catch (Exception ignored) { }
+            }
+        });
+    }
+
+    /** Puts a copy in the phone's Recordings folder so it shows up in Files and other apps. */
+    private String exportMemo(File audio) {
+        if (Build.VERSION.SDK_INT < 29) return null;
+        ContentResolver cr = getContentResolver();
+        Uri uri = null;
+        try {
+            ContentValues v = new ContentValues();
+            v.put(MediaStore.MediaColumns.DISPLAY_NAME, audio.getName());
+            v.put(MediaStore.MediaColumns.MIME_TYPE, "audio/mp4");
+            String dir = Build.VERSION.SDK_INT >= 31 ? Environment.DIRECTORY_RECORDINGS : Environment.DIRECTORY_MUSIC;
+            v.put(MediaStore.MediaColumns.RELATIVE_PATH, dir + "/Voice Type");
+            v.put(MediaStore.MediaColumns.IS_PENDING, 1);
+            uri = cr.insert(MediaStore.Audio.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY), v);
+            if (uri == null) return null;
+            try (InputStream in = new FileInputStream(audio); OutputStream out = cr.openOutputStream(uri)) {
+                byte[] buf = new byte[16384];
+                int n;
+                while ((n = in.read(buf)) > 0) out.write(buf, 0, n);
+            }
+            ContentValues done = new ContentValues();
+            done.put(MediaStore.MediaColumns.IS_PENDING, 0);
+            cr.update(uri, done, null, null);
+            return uri.toString();
+        } catch (Exception e) {
+            if (uri != null) {
+                try { cr.delete(uri, null, null); } catch (Exception ignored) { }
+            }
+            return null;
         }
     }
 
@@ -331,9 +612,10 @@ public class DictateService extends AccessibilityService {
             try { node = findFocus(AccessibilityNodeInfo.FOCUS_INPUT); } catch (RuntimeException ignored) { }
         }
         if (node != null && node.isEditable() && setText(node, text)) return;
-        if (node != null && paste(node, text)) return;
+        if (node != null && node.isEditable() && paste(node, text)) return;
         copy(text);
-        toast("Copied. Long-press the box and tap Paste.");
+        toast(node == null ? "Copied (no text box was open). It's also in History."
+                : "Copied. Long-press the box and tap Paste.");
     }
 
     private boolean setText(AccessibilityNodeInfo node, String text) {

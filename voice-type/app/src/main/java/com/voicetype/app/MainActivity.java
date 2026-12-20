@@ -157,8 +157,8 @@ public class MainActivity extends Activity {
     }
 
     private void buildMain() {
-        TextView sub = text("Tap the bubble on the right edge whenever your keyboard is open, "
-                + "talk, then tap again. Your words get typed into the box you're in.", 15, MUTED, false);
+        TextView sub = text("Tap the bubble on the screen edge, talk, then tap it again (or ■). "
+                + "Hold the bubble to switch modes. Drag it to move it out of the way.", 15, MUTED, false);
         col.addView(sub);
 
         // 1. Groq key
@@ -215,10 +215,23 @@ public class MainActivity extends Activity {
         test.setHintTextColor(FIELD_HINT);
         col.addView(test);
 
+        // Mode
+        section("Mode");
+        col.addView(text("What happens to your words. You can also switch from the bubble: "
+                + "tap the icon on the pop-out, or hold the bubble.", 13, MUTED, false));
+        col.addView(modeChooser());
+
         // Options
         section("Options");
         col.addView(toggle("Show the bubble when the keyboard is open", prefs.bubbleOn(),
                 prefs::setBubbleOn));
+        col.addView(toggle("Keep the bubble on screen even without a keyboard (for voice memos anytime)",
+                prefs.alwaysShow(), prefs::setAlwaysShow));
+        col.addView(button("Put the bubble back above the text box", false, v -> {
+            prefs.resetBubblePlace();
+            Toast.makeText(this, "The bubble will sit on the right, above the text box, again",
+                    Toast.LENGTH_LONG).show();
+        }));
         col.addView(toggle("I'm speaking English (more accurate; turn off for other languages)",
                 prefs.englishOnly(), prefs::setEnglishOnly));
         TextView vl = text("Names and words to spell your way (comma separated)", 14, MUTED, false);
@@ -372,6 +385,131 @@ public class MainActivity extends Activity {
         }
     }
 
+    // ---- modes
+
+    private View modeChooser() {
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        View[] rows = new View[Modes.COUNT];
+        String[] about = {
+                "Typed exactly as you said it, with punctuation.",
+                "Cleaned up for a text: no ums, fixes your corrections.",
+                "Turned into an email with a greeting, paragraphs and sign-off.",
+                "Organized into headings, bullets and a to-do list.",
+                "Keeps the recording as an audio file (plus a searchable transcript in History)."};
+        for (int i = 0; i < Modes.COUNT; i++) {
+            int m = i;
+            LinearLayout r = new LinearLayout(this);
+            r.setGravity(Gravity.CENTER_VERTICAL);
+            r.setPadding(dp(12), dp(10), dp(12), dp(10));
+            android.widget.ImageView ic = new android.widget.ImageView(this);
+            ic.setImageResource(Modes.ICON[i]);
+            ic.setImageTintList(android.content.res.ColorStateList.valueOf(INK));
+            r.addView(ic, new LinearLayout.LayoutParams(dp(22), dp(22)));
+            LinearLayout words = new LinearLayout(this);
+            words.setOrientation(LinearLayout.VERTICAL);
+            words.setPadding(dp(12), 0, 0, 0);
+            words.addView(text(Modes.LABEL[i], 15, INK, true));
+            words.addView(text(about[i], 13, MUTED, false));
+            r.addView(words, new LinearLayout.LayoutParams(0, -2, 1));
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
+            lp.setMargins(0, dp(3), 0, dp(3));
+            r.setLayoutParams(lp);
+            rows[i] = r;
+            r.setOnClickListener(v -> {
+                prefs.setMode(m);
+                for (int j = 0; j < rows.length; j++) markMode(rows[j], j == m);
+            });
+            markMode(r, i == prefs.mode());
+            box.addView(r);
+        }
+        return box;
+    }
+
+    private void markMode(View r, boolean on) {
+        GradientDrawable g = new GradientDrawable();
+        g.setCornerRadius(dp(12));
+        g.setColor(on ? Look.withAlpha(ACCENT, 28) : CARD);
+        if (on) g.setStroke(dp(2), ACCENT);
+        r.setBackground(g);
+    }
+
+    // ---- voice memo playback
+
+    private android.media.MediaPlayer player;
+    private long playingId = -1;
+    private TextView playingBtn;
+
+    private static String memoFile(History.Entry e) {
+        if (e.audio == null) return null;
+        return e.audio.split("\n")[0];
+    }
+
+    private static String memoShared(History.Entry e) {
+        if (e.audio == null) return null;
+        String[] parts = e.audio.split("\n");
+        return parts.length > 1 ? parts[1] : null;
+    }
+
+    private void togglePlay(History.Entry e, TextView btn) {
+        if (playingId == e.id) { stopPlayer(); return; }
+        stopPlayer();
+        String path = memoFile(e);
+        if (path == null || !new java.io.File(path).exists()) {
+            Toast.makeText(this, "The audio file is gone", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        try {
+            player = new android.media.MediaPlayer();
+            player.setDataSource(path);
+            player.setOnCompletionListener(mp -> stopPlayer());
+            player.prepare();
+            player.start();
+            playingId = e.id;
+            playingBtn = btn;
+            btn.setText("❚❚  Pause");
+        } catch (Exception ex) {
+            stopPlayer();
+            Toast.makeText(this, "Couldn't play this memo", Toast.LENGTH_SHORT).show();
+        }
+    }
+
+    private void stopPlayer() {
+        if (player != null) {
+            try { player.release(); } catch (RuntimeException ignored) { }
+            player = null;
+        }
+        if (playingBtn != null) playingBtn.setText("▶  Play");
+        playingBtn = null;
+        playingId = -1;
+    }
+
+    @Override
+    protected void onPause() {
+        super.onPause();
+        stopPlayer();
+    }
+
+    private static String duration(long ms) {
+        long s = ms / 1000;
+        return s >= 3600 ? String.format(java.util.Locale.US, "%d:%02d:%02d", s / 3600, s / 60 % 60, s % 60)
+                : String.format(java.util.Locale.US, "%d:%02d", s / 60, s % 60);
+    }
+
+    private void deleteEntry(History.Entry e) {
+        if (e.isMemo()) {
+            if (playingId == e.id) stopPlayer();
+            String path = memoFile(e);
+            if (path != null) new java.io.File(path).delete();
+            String shared = memoShared(e);
+            if (shared != null) {
+                try { getContentResolver().delete(Uri.parse(shared), null, null); } catch (Exception ignored) { }
+            }
+        }
+        history.delete(e.id);
+        loadHistory();
+    }
+
     // ---- history
 
     private static final int HISTORY_LIMIT = 300;
@@ -416,12 +554,20 @@ public class MainActivity extends Activity {
         }));
         col.addView(button("Delete all history", false, v -> new android.app.AlertDialog.Builder(this)
                 .setTitle("Delete all history?")
-                .setMessage("Everything you've said will be removed from this phone. This can't be undone.")
-                .setPositiveButton("Delete all", (d, w) -> { history.clear(); loadHistory(); })
+                .setMessage("Everything you've said, and all voice memos, will be removed from this phone. "
+                        + "This can't be undone.")
+                .setPositiveButton("Delete all", (d, w) -> {
+                    for (History.Entry e : history.search("", Integer.MAX_VALUE)) {
+                        if (e.isMemo()) deleteEntry(e);
+                    }
+                    history.clear();
+                    loadHistory();
+                })
                 .setNegativeButton("Cancel", null)
                 .show()));
         TextView note = text("History stays on this phone only. Tap an entry to copy it; "
-                + "long-press for more options.", 13, MUTED, false);
+                + "long-press for more (share, copy as spoken, delete). Search \"memo\" to see voice memos.",
+                13, MUTED, false);
         note.setPadding(0, dp(10), 0, 0);
         col.addView(note);
         loadHistory();
@@ -468,10 +614,21 @@ public class MainActivity extends Activity {
         lp.setMargins(0, dp(4), 0, dp(4));
         card.setLayoutParams(lp);
 
-        TextView t = text(e.text, 16, INK, false);
+        int mi = Modes.byKey(e.mode);
+        boolean memo = e.isMemo();
+        String shown = memo && "Voice memo".equals(e.text) ? "Voice memo (no transcript yet)" : e.text;
+        TextView t = text(shown, 16, INK, false);
         t.setTextIsSelectable(false);
         card.addView(t);
-        String meta = when + (e.app == null || e.app.isEmpty() ? "" : " · " + e.app);
+        if (memo) {
+            TextView play = text(playingId == e.id ? "❚❚  Pause" : "▶  Play", 14, ACCENT, true);
+            play.setPadding(0, dp(10), dp(16), dp(2));
+            play.setOnClickListener(v -> togglePlay(e, play));
+            card.addView(play);
+            if (playingId == e.id) playingBtn = play;
+        }
+        String meta = when + " · " + Modes.LABEL[mi] + (memo && e.duration > 0 ? " " + duration(e.duration) : "")
+                + (e.app == null || e.app.isEmpty() ? "" : " · " + e.app);
         TextView m = text(meta, 12, MUTED, false);
         m.setPadding(0, dp(6), 0, 0);
         card.addView(m);
@@ -480,18 +637,30 @@ public class MainActivity extends Activity {
         card.setOnLongClickListener(v -> {
             android.widget.PopupMenu pm = new android.widget.PopupMenu(this, v, Gravity.END);
             pm.getMenu().add(0, 1, 0, "Copy");
-            pm.getMenu().add(0, 2, 1, "Share");
-            pm.getMenu().add(0, 3, 2, "Delete");
+            pm.getMenu().add(0, 2, 1, "Share text");
+            if (memo && memoShared(e) != null) pm.getMenu().add(0, 4, 2, "Share audio");
+            if (e.raw != null && !e.raw.isEmpty()) pm.getMenu().add(0, 5, 3, "Copy as spoken");
+            pm.getMenu().add(0, 3, 4, "Delete");
             pm.setOnMenuItemClickListener(item -> {
-                if (item.getItemId() == 1) copy(e.text, "Copied");
-                else if (item.getItemId() == 2) {
+                int id = item.getItemId();
+                if (id == 1) copy(e.text, "Copied");
+                else if (id == 2) {
                     Intent share = new Intent(Intent.ACTION_SEND).setType("text/plain")
                             .putExtra(Intent.EXTRA_TEXT, e.text);
                     startActivity(Intent.createChooser(share, "Share"));
-                } else {
-                    history.delete(e.id);
-                    loadHistory();
-                }
+                } else if (id == 4) {
+                    Intent share = new Intent(Intent.ACTION_SEND).setType("audio/mp4")
+                            .putExtra(Intent.EXTRA_STREAM, Uri.parse(memoShared(e)))
+                            .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                    startActivity(Intent.createChooser(share, "Share voice memo"));
+                } else if (id == 5) copy(e.raw, "Copied as spoken");
+                else new android.app.AlertDialog.Builder(this)
+                        .setTitle(memo ? "Delete this voice memo?" : "Delete this entry?")
+                        .setMessage(memo ? "The recording is deleted too, including the copy in Recordings."
+                                : "It will be removed from History.")
+                        .setPositiveButton("Delete", (dd, w) -> deleteEntry(e))
+                        .setNegativeButton("Cancel", null)
+                        .show();
                 return true;
             });
             pm.show();
@@ -582,6 +751,19 @@ public class MainActivity extends Activity {
             sz.setText((70 + v * 5) + "%");
             sizePreviews();
         }, false));
+
+        sub("Pop-out panel");
+        col.addView(swatches(Look.PANEL, look.panel(), c -> look.set("panel", c)));
+        TextView po = text("", 15, INK, false);
+        sub("Panel see-through");
+        col.addView(po);
+        labelOpacity(po, look.panelOpacity(), "Invisible background (0%)");
+        col.addView(slider(20, look.panelOpacity() / 5, v -> {
+            look.set("panel_opacity", v * 5);
+            labelOpacity(po, v * 5, "Invisible background (0%)");
+        }, false));
+        col.addView(text("The panel with the mode, dots and stop button. Its buttons stay solid.",
+                13, MUTED, false));
 
         sub("App background");
         col.addView(swatches(Look.APP_BG, look.appBg(), c -> { look.set("app_bg", c); recreate(); }));

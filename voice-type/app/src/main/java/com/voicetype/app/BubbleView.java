@@ -21,7 +21,8 @@ final class BubbleView extends View {
     private int state = IDLE;
     private float level; // 0..1, loudness of the mic
     private final Look look;
-    private boolean demo; // preview in the app: pretend someone is talking
+    private boolean demo;
+    private boolean leftSide; // stuck to the left edge: flat side on the left
 
     BubbleView(Context c) {
         super(c);
@@ -39,6 +40,8 @@ final class BubbleView extends View {
     int state() { return state; }
 
     void setDemo(boolean d) { demo = d; invalidate(); }
+
+    void setLeftSide(boolean l) { leftSide = l; invalidate(); }
 
     /** Called often while listening with the loudest sound since the last call (0..1). */
     void setLevel(float l) {
@@ -61,6 +64,7 @@ final class BubbleView extends View {
         else fill = look.idle();
         bg.setColor(Look.withAlpha(fill, look.bubbleOpacity()));
         c.save();
+        if (leftSide) c.scale(-1, 1, w / 2f, h / 2f);
         c.clipRect(0, 0, w, h);
         c.drawPath(shape, bg);
         c.restore();

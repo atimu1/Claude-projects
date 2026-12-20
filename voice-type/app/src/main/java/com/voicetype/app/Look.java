@@ -23,6 +23,8 @@ final class Look {
             0xFFD500F9, 0xFF1DE9B6, 0xFFFF4081, 0xFF651FFF};
     static final int[] BARS = {0xFFFFFFFF, 0xFFDDDDE2, 0xFF000000, 0xFF1F2933,
             0xFFE53935, 0xFFFFD400, 0xFF00E676, 0xFF00B0FF};
+    static final int[] PANEL = {0xFF000000, 0xFF18181B, 0xFF3A3A3F, 0xFFFFFFFF,
+            0xFF1E3A5F, 0xFF0B3D2E, 0xFF2D1B4E, 0xFF7A1F1F};
     static final int[] APP_BG = {0xFF111113, 0xFF000000, 0xFF1F2933, 0xFF2D1B4E,
             0xFFF5F1E8, 0xFFFFFFFF, 0xFFE8F0FE, 0xFFFDE2E4,
             0xFFFF2D95, 0xFF0066FF, 0xFF7B2FF7, 0xFFFF6B00,
@@ -48,6 +50,9 @@ final class Look {
     int bubbleOpacity() { return p.getInt("bubble_opacity", 90); }
     /** Bubble size in percent of normal (70..150). */
     int bubbleSize() { return p.getInt("bubble_size", 100); }
+    /** The pop-out panel with the mode button and stop button. */
+    int panel() { return p.getInt("panel", PANEL[0]); }
+    int panelOpacity() { return p.getInt("panel_opacity", 92); }
     int appBg() { return p.getInt("app_bg", APP_BG[0]); }
     /** 0 = wallpaper shows fully, 100 = solid. */
     int appOpacity() { return p.getInt("app_opacity", 100); }

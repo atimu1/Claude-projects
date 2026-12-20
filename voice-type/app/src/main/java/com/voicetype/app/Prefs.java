@@ -11,6 +11,8 @@ final class Prefs {
         p = c.getSharedPreferences("voice", Context.MODE_PRIVATE);
     }
 
+    SharedPreferences raw() { return p; }
+
     String apiKey() { return p.getString("key", "").trim(); }
     void setApiKey(String k) { p.edit().putString("key", k == null ? "" : k.trim()).apply(); }
 
@@ -21,6 +23,21 @@ final class Prefs {
     /** Words the model should spell your way (names, places), comma separated. */
     String vocabulary() { return p.getString("vocab", ""); }
     void setVocabulary(String v) { p.edit().putString("vocab", v == null ? "" : v).apply(); }
+
+    int mode() { return Modes.byKey(p.getString("mode", "plain")); }
+    void setMode(int m) { p.edit().putString("mode", Modes.KEY[m]).apply(); }
+
+    /** Where you dragged the bubble (pixels from the top), or -1 to sit above the text box. */
+    int bubbleY() { return p.getInt("bubble_y", -1); }
+    boolean bubbleLeft() { return p.getBoolean("bubble_left", false); }
+    void setBubblePlace(int y, boolean left) {
+        p.edit().putInt("bubble_y", y).putBoolean("bubble_left", left).apply();
+    }
+    void resetBubblePlace() { p.edit().remove("bubble_y").remove("bubble_left").apply(); }
+
+    /** Keep the bubble on screen even without a keyboard (handy for voice memos). */
+    boolean alwaysShow() { return p.getBoolean("always", false); }
+    void setAlwaysShow(boolean b) { p.edit().putBoolean("always", b).apply(); }
 
     boolean bubbleOn() { return p.getBoolean("bubble", true); }
     void setBubbleOn(boolean b) { p.edit().putBoolean("bubble", b).apply(); }
