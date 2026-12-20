@@ -36,7 +36,14 @@ public class MainActivity extends Activity {
     private Look look;
     private ScrollView scroll;
     private LinearLayout col;
-    private TextView keyStatus, micStatus, svcStatus, updateText;
+    private static final int PAGE_MAIN = 0, PAGE_LOOK = 1, PAGE_HISTORY = 2;
+    private int page;
+    private LinearLayout root;
+    private TextView pageTitle, status;
+    private View dot;
+    private History history;
+    private boolean updateReady;
+    private TextView keyStatus, micStatus, svcStatus;
     private Button micBtn, svcBtn;
     private EditText keyField;
     private boolean busy;
@@ -54,35 +61,105 @@ public class MainActivity extends Activity {
         FIELD_HINT = Look.light(bg) ? 0x88000000 : 0x88FFFFFF;
         paintWindow();
 
+        history = new History(this);
+
+        root = new LinearLayout(this);
+        root.setOrientation(LinearLayout.VERTICAL);
+        root.addView(topBar());
+        status = text("", 14, INK, true);
+        status.setGravity(Gravity.CENTER);
+        status.setPadding(dp(16), dp(10), dp(16), dp(10));
+        status.setBackgroundColor(Look.withAlpha(ACCENT, 30));
+        status.setVisibility(View.GONE);
+        root.addView(status);
+
         scroll = new ScrollView(this);
         scroll.setFillViewport(true);
         col = new LinearLayout(this);
         col.setOrientation(LinearLayout.VERTICAL);
-        col.setPadding(dp(20), dp(28), dp(20), dp(40));
+        col.setPadding(dp(20), dp(8), dp(20), dp(40));
         scroll.addView(col);
-        setContentView(scroll);
+        root.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1));
+        setContentView(root);
         paintWindow();
 
-        TextView title = text("Voice Type", 30, INK, true);
-        col.addView(title);
+        showPage(b != null ? b.getInt("page", PAGE_MAIN) : PAGE_MAIN);
+        check(false);
+    }
+
+    @Override
+    protected void onSaveInstanceState(Bundle out) {
+        super.onSaveInstanceState(out);
+        out.putInt("page", page);
+    }
+
+    // ---- top bar with the ☰ menu on the right
+
+    private View topBar() {
+        LinearLayout bar = new LinearLayout(this);
+        bar.setOrientation(LinearLayout.HORIZONTAL);
+        bar.setGravity(Gravity.CENTER_VERTICAL);
+        bar.setPadding(dp(20), dp(18), dp(8), dp(6));
+        pageTitle = text("Voice Type", 26, INK, true);
+        bar.addView(pageTitle, new LinearLayout.LayoutParams(0, -2, 1));
+
+        android.widget.FrameLayout burger = new android.widget.FrameLayout(this);
+        TextView icon = text("☰", 24, INK, false);
+        icon.setGravity(Gravity.CENTER);
+        burger.addView(icon, new android.widget.FrameLayout.LayoutParams(dp(48), dp(48)));
+        dot = new View(this);
+        GradientDrawable dg = new GradientDrawable();
+        dg.setShape(GradientDrawable.OVAL);
+        dg.setColor(ACCENT);
+        dot.setBackground(dg);
+        android.widget.FrameLayout.LayoutParams dlp = new android.widget.FrameLayout.LayoutParams(dp(9), dp(9));
+        dlp.gravity = Gravity.TOP | Gravity.END;
+        dlp.setMargins(0, dp(10), dp(8), 0);
+        burger.addView(dot, dlp);
+        dot.setVisibility(View.GONE);
+        burger.setContentDescription("Menu");
+        burger.setOnClickListener(this::openMenu);
+        bar.addView(burger);
+        return bar;
+    }
+
+    private void openMenu(View anchor) {
+        android.widget.PopupMenu m = new android.widget.PopupMenu(this, anchor, Gravity.END);
+        m.getMenu().add(0, PAGE_MAIN, 0, (page == PAGE_MAIN ? "• " : "") + "Main");
+        m.getMenu().add(0, PAGE_LOOK, 1, (page == PAGE_LOOK ? "• " : "") + "Appearance");
+        m.getMenu().add(0, PAGE_HISTORY, 2, (page == PAGE_HISTORY ? "• " : "") + "History");
+        m.getMenu().add(0, 99, 3, updateReady ? "Update now (new version)" : "Update");
+        m.setOnMenuItemClickListener(item -> {
+            if (item.getItemId() == 99) updateNow();
+            else showPage(item.getItemId());
+            return true;
+        });
+        m.show();
+    }
+
+    private void showPage(int p) {
+        page = p;
+        col.removeAllViews();
+        keyStatus = micStatus = svcStatus = null;
+        historyList = null;
+        if (p == PAGE_LOOK) {
+            pageTitle.setText("Appearance");
+            buildAppearance();
+        } else if (p == PAGE_HISTORY) {
+            pageTitle.setText("History");
+            buildHistory();
+        } else {
+            pageTitle.setText("Voice Type");
+            buildMain();
+            refresh();
+        }
+        scroll.scrollTo(0, 0);
+    }
+
+    private void buildMain() {
         TextView sub = text("Tap the bubble on the right edge whenever your keyboard is open, "
                 + "talk, then tap again. Your words get typed into the box you're in.", 15, MUTED, false);
-        sub.setPadding(0, dp(6), 0, 0);
         col.addView(sub);
-
-        // Update button, always at the top.
-        updateText = text("Version " + Updater.versionName(this) + " · Check for update", 15, INK, true);
-        updateText.setGravity(Gravity.CENTER);
-        GradientDrawable ub = new GradientDrawable();
-        ub.setCornerRadius(dp(12));
-        ub.setColor(CARD);
-        ub.setStroke(dp(1), ACCENT);
-        updateText.setBackground(ub);
-        LinearLayout.LayoutParams ulp = new LinearLayout.LayoutParams(-1, dp(46));
-        ulp.setMargins(0, dp(14), 0, 0);
-        updateText.setLayoutParams(ulp);
-        updateText.setOnClickListener(v -> check(true));
-        col.addView(updateText);
 
         // 1. Groq key
         section("1 · Groq key (free)");
@@ -159,23 +236,21 @@ public class MainActivity extends Activity {
         });
         col.addView(vocab);
 
-        buildAppearance();
-
         TextView foot = text("Speech is turned into text by Groq (Whisper Large v3 Turbo). "
                 + "The free plan covers about 2,000 recordings or 8 hours of talking a day.", 13, MUTED, false);
         foot.setPadding(0, dp(10), 0, 0);
         col.addView(foot);
-
-        check(false);
     }
 
     @Override
     protected void onResume() {
         super.onResume();
         refresh();
+        if (page == PAGE_HISTORY) loadHistory();
     }
 
     private void refresh() {
+        if (keyStatus == null) return;
         boolean key = !prefs.apiKey().isEmpty();
         keyStatus.setText(key ? "✓ Key saved" : "Make a free account at Groq, create an API key, paste it here.");
         keyStatus.setTextColor(key ? OK : MUTED);
@@ -225,39 +300,59 @@ public class MainActivity extends Activity {
         }
     }
 
-    // ---- updates (same flow as the other apps)
+    // ---- updates: one press in the ☰ menu
 
+    /** Quiet check on launch: puts a dot on the menu when a new version is out. */
     private void check(boolean userAsked) {
+        new Thread(() -> {
+            int latest = Updater.latestVersion();
+            int mine = Updater.currentVersion(this);
+            runOnUiThread(() -> {
+                updateReady = latest > mine;
+                dot.setVisibility(updateReady ? View.VISIBLE : View.GONE);
+            });
+        }).start();
+    }
+
+    private void updateNow() {
         if (busy) return;
-        if (userAsked) updateText.setText("Checking…");
+        busy = true;
+        showStatus("Checking for update…");
         new Thread(() -> {
             int latest = Updater.latestVersion();
             int mine = Updater.currentVersion(this);
             runOnUiThread(() -> {
                 if (latest > mine) {
-                    updateText.setText("Update available · install now");
-                    updateText.setTextColor(ACCENT);
-                    updateText.setOnClickListener(v -> install());
-                } else if (userAsked) {
-                    updateText.setText(latest < 0 ? "Couldn't reach GitHub · try again"
-                            : "Version " + Updater.versionName(this) + " · Up to date");
+                    busy = false;
+                    install();
+                } else {
+                    busy = false;
+                    showStatus(latest < 0 ? "Couldn't reach GitHub. Try again."
+                            : "You're on the latest version (" + Updater.versionName(this) + ")");
+                    status.postDelayed(() -> { if (!busy) status.setVisibility(View.GONE); }, 3000);
                 }
             });
         }).start();
     }
 
+    private void showStatus(String msg) {
+        status.setText(msg);
+        status.setVisibility(View.VISIBLE);
+    }
+
     private void install() {
         if (busy) return;
         if (!Updater.ensurePermission(this)) {
-            updateText.setText("Allow Voice Type to install updates, then tap again");
+            showStatus("Allow Voice Type to install updates, then tap ☰ → Update again");
             return;
         }
         busy = true;
+        showStatus("Downloading…");
         new Thread(() -> {
             try {
-                Updater.downloadAndInstall(this, msg -> runOnUiThread(() -> updateText.setText(msg)));
+                Updater.downloadAndInstall(this, msg -> runOnUiThread(() -> showStatus(msg)));
             } catch (Exception e) {
-                runOnUiThread(() -> { busy = false; updateText.setText("Download failed · tap to try again"); });
+                runOnUiThread(() -> { busy = false; showStatus("Download failed. Tap ☰ → Update to try again."); });
             }
         }).start();
     }
@@ -273,15 +368,150 @@ public class MainActivity extends Activity {
             if (confirm != null) startActivity(confirm);
         } else if (st != PackageInstaller.STATUS_SUCCESS) {
             busy = false;
-            updateText.setText("Install didn't finish · tap to try again");
+            showStatus("Install didn't finish. Tap ☰ → Update to try again.");
         }
+    }
+
+    // ---- history
+
+    private static final int HISTORY_LIMIT = 300;
+    private LinearLayout historyList;
+    private TextView historyCount;
+    private String historyQuery = "";
+
+    private void buildHistory() {
+        EditText search = new EditText(this);
+        search.setHint("Search what you said, or an app name");
+        search.setSingleLine(true);
+        search.setText(historyQuery);
+        search.setTextColor(INK);
+        search.setHintTextColor(FIELD_HINT);
+        GradientDrawable sb = new GradientDrawable();
+        sb.setCornerRadius(dp(12));
+        sb.setColor(CARD);
+        search.setBackground(sb);
+        search.setPadding(dp(14), dp(12), dp(14), dp(12));
+        search.addTextChangedListener(new TextWatcher() {
+            public void beforeTextChanged(CharSequence s, int a, int b, int c) { }
+            public void onTextChanged(CharSequence s, int a, int b, int c) { }
+            public void afterTextChanged(Editable e) { historyQuery = e.toString(); loadHistory(); }
+        });
+        col.addView(search);
+
+        historyCount = text("", 13, MUTED, false);
+        historyCount.setPadding(0, dp(10), 0, dp(4));
+        col.addView(historyCount);
+
+        historyList = new LinearLayout(this);
+        historyList.setOrientation(LinearLayout.VERTICAL);
+        col.addView(historyList);
+
+        col.addView(button("Copy everything shown", false, v -> {
+            StringBuilder all = new StringBuilder();
+            for (History.Entry e : history.search(historyQuery, HISTORY_LIMIT)) {
+                if (all.length() > 0) all.append("\n\n");
+                all.append(e.text);
+            }
+            copy(all.toString(), "Copied");
+        }));
+        col.addView(button("Delete all history", false, v -> new android.app.AlertDialog.Builder(this)
+                .setTitle("Delete all history?")
+                .setMessage("Everything you've said will be removed from this phone. This can't be undone.")
+                .setPositiveButton("Delete all", (d, w) -> { history.clear(); loadHistory(); })
+                .setNegativeButton("Cancel", null)
+                .show()));
+        TextView note = text("History stays on this phone only. Tap an entry to copy it; "
+                + "long-press for more options.", 13, MUTED, false);
+        note.setPadding(0, dp(10), 0, 0);
+        col.addView(note);
+        loadHistory();
+    }
+
+    private void loadHistory() {
+        if (historyList == null) return;
+        historyList.removeAllViews();
+        java.util.List<History.Entry> list = history.search(historyQuery, HISTORY_LIMIT);
+        int total = history.count();
+        boolean searching = !historyQuery.trim().isEmpty();
+        if (total == 0) historyCount.setText("Nothing yet. What you dictate will show up here.");
+        else if (searching) historyCount.setText(list.size() + (list.size() == HISTORY_LIMIT ? "+" : "")
+                + " match" + (list.size() == 1 ? "" : "es") + " of " + total);
+        else historyCount.setText(total + " entr" + (total == 1 ? "y" : "ies")
+                + (total > HISTORY_LIMIT ? " · showing newest " + HISTORY_LIMIT + ", search to find older" : ""));
+
+        String lastDay = null;
+        java.text.DateFormat day = java.text.DateFormat.getDateInstance(java.text.DateFormat.MEDIUM);
+        java.text.DateFormat time = android.text.format.DateFormat.getTimeFormat(this);
+        for (History.Entry e : list) {
+            java.util.Date d = new java.util.Date(e.time);
+            String dayName = day.format(d);
+            if (!dayName.equals(lastDay)) {
+                lastDay = dayName;
+                TextView h = text(android.text.format.DateUtils.isToday(e.time) ? "Today" : dayName,
+                        13, ACCENT, true);
+                h.setPadding(0, dp(14), 0, dp(4));
+                historyList.addView(h);
+            }
+            historyList.addView(entryView(e, time.format(d)));
+        }
+    }
+
+    private View entryView(History.Entry e, String when) {
+        LinearLayout card = new LinearLayout(this);
+        card.setOrientation(LinearLayout.VERTICAL);
+        card.setPadding(dp(14), dp(12), dp(14), dp(12));
+        GradientDrawable g = new GradientDrawable();
+        g.setCornerRadius(dp(12));
+        g.setColor(CARD);
+        card.setBackground(g);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
+        lp.setMargins(0, dp(4), 0, dp(4));
+        card.setLayoutParams(lp);
+
+        TextView t = text(e.text, 16, INK, false);
+        t.setTextIsSelectable(false);
+        card.addView(t);
+        String meta = when + (e.app == null || e.app.isEmpty() ? "" : " · " + e.app);
+        TextView m = text(meta, 12, MUTED, false);
+        m.setPadding(0, dp(6), 0, 0);
+        card.addView(m);
+
+        card.setOnClickListener(v -> copy(e.text, "Copied"));
+        card.setOnLongClickListener(v -> {
+            android.widget.PopupMenu pm = new android.widget.PopupMenu(this, v, Gravity.END);
+            pm.getMenu().add(0, 1, 0, "Copy");
+            pm.getMenu().add(0, 2, 1, "Share");
+            pm.getMenu().add(0, 3, 2, "Delete");
+            pm.setOnMenuItemClickListener(item -> {
+                if (item.getItemId() == 1) copy(e.text, "Copied");
+                else if (item.getItemId() == 2) {
+                    Intent share = new Intent(Intent.ACTION_SEND).setType("text/plain")
+                            .putExtra(Intent.EXTRA_TEXT, e.text);
+                    startActivity(Intent.createChooser(share, "Share"));
+                } else {
+                    history.delete(e.id);
+                    loadHistory();
+                }
+                return true;
+            });
+            pm.show();
+            return true;
+        });
+        return card;
+    }
+
+    private void copy(String text, String toast) {
+        android.content.ClipboardManager cm =
+                (android.content.ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
+        cm.setPrimaryClip(android.content.ClipData.newPlainText("Voice Type", text));
+        Toast.makeText(this, toast, Toast.LENGTH_SHORT).show();
     }
 
     // ---- appearance (same style as Feed Guard)
 
     private void paintWindow() {
         int c = look.appBgWithAlpha();
-        if (scroll != null) scroll.setBackgroundColor(c);
+        if (root != null) root.setBackgroundColor(c);
         getWindow().setStatusBarColor(c);
         getWindow().setNavigationBarColor(c);
     }
@@ -289,7 +519,6 @@ public class MainActivity extends Activity {
     private BubbleView[] previews;
 
     private void buildAppearance() {
-        section("Appearance");
         TextView pl = text("Preview: idle · listening · typing", 14, MUTED, false);
         col.addView(pl);
         LinearLayout stage = new LinearLayout(this);

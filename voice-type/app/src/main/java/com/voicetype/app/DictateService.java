@@ -52,6 +52,8 @@ public class DictateService extends AccessibilityService {
     private long recStart;
     private int peak;
     private AccessibilityNodeInfo target;
+    private String targetApp = "";
+    private History history;
 
     private final Runnable reposition = this::reposition;
 
@@ -75,6 +77,7 @@ public class DictateService extends AccessibilityService {
     protected void onServiceConnected() {
         prefs = new Prefs(this);
         look = new Look(this);
+        history = new History(this);
         wm = (WindowManager) getSystemService(WINDOW_SERVICE);
         float d = getResources().getDisplayMetrics().density;
 
@@ -223,6 +226,7 @@ public class DictateService extends AccessibilityService {
             return;
         }
         try { target = findFocus(AccessibilityNodeInfo.FOCUS_INPUT); } catch (RuntimeException e) { target = null; }
+        targetApp = appName(target);
 
         bubble.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY);
         bubble.setState(BubbleView.LISTENING);
@@ -300,7 +304,13 @@ public class DictateService extends AccessibilityService {
         bubble.setState(BubbleView.IDLE);
         if (err != null) toast(err);
         else if (text == null || text.isEmpty()) toast("Didn't catch that");
-        else insert(text);
+        else {
+            insert(text);
+            String app = targetApp;
+            net.execute(() -> {
+                try { history.add(text, app); } catch (RuntimeException ignored) { }
+            });
+        }
         target = null;
         main.post(reposition);
     }
@@ -364,6 +374,17 @@ public class DictateService extends AccessibilityService {
             ClipboardManager cm = (ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
             cm.setPrimaryClip(ClipData.newPlainText("Voice Type", text));
         } catch (RuntimeException ignored) { }
+    }
+
+    private String appName(AccessibilityNodeInfo node) {
+        if (node == null || node.getPackageName() == null) return "";
+        String pkg = node.getPackageName().toString();
+        try {
+            PackageManager pm = getPackageManager();
+            return pm.getApplicationLabel(pm.getApplicationInfo(pkg, 0)).toString();
+        } catch (Exception e) {
+            return pkg;
+        }
     }
 
     private void toast(String msg) {
