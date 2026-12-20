@@ -11,35 +11,78 @@
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:orientation="horizontal"
-        android:paddingStart="16dp"
-        android:paddingTop="12dp"
-        android:paddingEnd="16dp">
+        android:paddingStart="12dp"
+        android:paddingTop="10dp"
+        android:paddingEnd="12dp">
         <TextView
-            android:id="@+id/tab_calc"
+            android:id="@+id/tab_0"
             android:layout_width="0dp"
-            android:layout_height="44dp"
-            android:layout_marginEnd="4dp"
+            android:layout_height="40dp"
+            android:layout_marginStart="2dp"
+            android:layout_marginEnd="2dp"
             android:layout_weight="1"
             android:clickable="true"
             android:focusable="true"
             android:gravity="center"
-            android:text="Calculator"
-            android:textSize="16sp" />
+            android:maxLines="1"
+            android:text="Calc"
+            android:textSize="14sp" />
         <TextView
-            android:id="@+id/tab_look"
+            android:id="@+id/tab_1"
             android:layout_width="0dp"
-            android:layout_height="44dp"
-            android:layout_marginStart="4dp"
+            android:layout_height="40dp"
+            android:layout_marginStart="2dp"
+            android:layout_marginEnd="2dp"
             android:layout_weight="1"
             android:clickable="true"
             android:focusable="true"
             android:gravity="center"
+            android:maxLines="1"
+            android:text="Stays"
+            android:textSize="14sp" />
+        <TextView
+            android:id="@+id/tab_2"
+            android:layout_width="0dp"
+            android:layout_height="40dp"
+            android:layout_marginStart="2dp"
+            android:layout_marginEnd="2dp"
+            android:layout_weight="1"
+            android:clickable="true"
+            android:focusable="true"
+            android:gravity="center"
+            android:maxLines="1"
+            android:text="Vacant"
+            android:textSize="14sp" />
+        <TextView
+            android:id="@+id/tab_3"
+            android:layout_width="0dp"
+            android:layout_height="40dp"
+            android:layout_marginStart="2dp"
+            android:layout_marginEnd="2dp"
+            android:layout_weight="1"
+            android:clickable="true"
+            android:focusable="true"
+            android:gravity="center"
+            android:maxLines="1"
+            android:text="Widget"
+            android:textSize="14sp" />
+        <TextView
+            android:id="@+id/tab_4"
+            android:layout_width="0dp"
+            android:layout_height="40dp"
+            android:layout_marginStart="2dp"
+            android:layout_marginEnd="2dp"
+            android:layout_weight="1"
+            android:clickable="true"
+            android:focusable="true"
+            android:gravity="center"
+            android:maxLines="1"
             android:text="Look"
-            android:textSize="16sp" />
+            android:textSize="14sp" />
     </LinearLayout>
 
     <ScrollView
-        android:id="@+id/page_calc"
+        android:id="@+id/page_0"
         android:layout_width="match_parent"
         android:layout_height="0dp"
         android:layout_weight="1">
@@ -164,7 +207,7 @@
     </ScrollView>
 
     <ScrollView
-        android:id="@+id/page_look"
+        android:id="@+id/page_1"
         android:layout_width="match_parent"
         android:layout_height="0dp"
         android:layout_weight="1"
@@ -174,20 +217,173 @@
             android:layout_height="wrap_content"
             android:orientation="vertical"
             android:padding="20dp">
-
             <TextView
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:layout_marginBottom="8dp"
+                android:layout_marginTop="4dp"
+                android:tag="title"
+                android:text="Check-ins &amp; check-outs"
+                android:textSize="20sp" />
+            <TextView
+                android:id="@+id/sync_status"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="8dp"
                 android:tag="mute"
-                android:text="Widget preview"
-                android:textSize="14sp" />
+                android:text="Not synced yet"
+                android:textSize="13sp" />
+            <TextView
+                android:id="@+id/sync_now"
+                android:layout_width="wrap_content"
+                android:layout_height="46dp"
+                android:layout_marginTop="10dp"
+                android:clickable="true"
+                android:focusable="true"
+                android:gravity="center"
+                android:paddingStart="16dp"
+                android:paddingEnd="16dp"
+                android:tag="btn2"
+                android:text="Refresh now"
+                android:textSize="15sp"
+                android:textStyle="bold" />
+            <LinearLayout
+                android:id="@+id/stay_list"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="8dp"
+                android:orientation="vertical" />
+            <TextView style="@style/Label" android:tag="mute" android:text="Show the next (days)" />
+            <EditText android:id="@+id/stay_days" style="@style/Field" android:inputType="number" android:tag="field" />
+            <View android:layout_width="match_parent" android:layout_height="24dp" />
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="4dp"
+                android:tag="title"
+                android:text="Airbnb calendars"
+                android:textSize="20sp" />
+            <LinearLayout
+                android:id="@+id/listing_list"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="8dp"
+                android:orientation="vertical" />
+            <TextView style="@style/Label" android:tag="mute" android:text="Room or listing name" />
+            <EditText android:id="@+id/new_name" style="@style/Field" android:inputType="textCapWords" android:tag="field" android:hint="e.g. Room A" />
+            <TextView style="@style/Label" android:tag="mute" android:text="Airbnb calendar export link" />
+            <EditText android:id="@+id/new_url" style="@style/Field" android:inputType="textUri" android:tag="field" android:hint="https://www.airbnb.com/calendar/ical/…" />
+            <TextView
+                android:id="@+id/add_listing"
+                android:layout_width="match_parent"
+                android:layout_height="46dp"
+                android:layout_marginTop="10dp"
+                android:clickable="true"
+                android:focusable="true"
+                android:gravity="center"
+                android:paddingStart="16dp"
+                android:paddingEnd="16dp"
+                android:tag="btn"
+                android:text="Add calendar"
+                android:textSize="15sp"
+                android:textStyle="bold" />
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="8dp"
+                android:tag="mute"
+                android:text="Where to find the link, in the Airbnb app: Profile → Switch to hosting → Calendar → pick the listing → Settings → Availability → Connect calendars → Airbnb calendar export → copy. Add one link per room or listing. Keep the link private: anyone with it can see that listing\'s booked dates."
+                android:textSize="13sp" />
+        </LinearLayout>
+    </ScrollView>
+    <ScrollView
+        android:id="@+id/page_2"
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1"
+        android:visibility="gone">
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical"
+            android:padding="20dp">
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="4dp"
+                android:tag="title"
+                android:text="Vacancies"
+                android:textSize="20sp" />
+            <TextView
+                android:id="@+id/vac_status"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="8dp"
+                android:tag="mute"
+                android:text="Not synced yet"
+                android:textSize="13sp" />
+            <LinearLayout
+                android:id="@+id/vac_list"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="8dp"
+                android:orientation="vertical" />
+            <TextView style="@style/Label" android:tag="mute" android:text="Look ahead (days)" />
+            <EditText android:id="@+id/vac_days" style="@style/Field" android:inputType="number" android:tag="field" />
+            <TextView style="@style/Label" android:tag="mute" android:text="Flash on the widget when vacant within (days)" />
+            <EditText android:id="@+id/vac_flash" style="@style/Field" android:inputType="number" android:tag="field" />
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="8dp"
+                android:tag="mute"
+                android:text="A night counts as vacant when it has no reservation and isn\'t blocked on the Airbnb calendar. Calendars refresh about every 2 hours, and Airbnb\'s export itself can lag behind new bookings."
+                android:textSize="13sp" />
+        </LinearLayout>
+    </ScrollView>
+    <ScrollView
+        android:id="@+id/page_3"
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1"
+        android:visibility="gone">
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical"
+            android:padding="20dp">
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="4dp"
+                android:tag="title"
+                android:text="Widget"
+                android:textSize="20sp" />
             <FrameLayout
                 android:id="@+id/preview_box"
                 android:layout_width="match_parent"
-                android:layout_height="210dp" />
-
-            <TextView style="@style/Label" android:tag="mute" android:text="Accent colour" />
+                android:layout_height="wrap_content"
+                android:layout_marginTop="10dp"
+                android:minHeight="200dp"
+                android:paddingTop="16dp"
+                android:paddingBottom="16dp" />
+            <TextView style="@style/Label" android:tag="mute" android:text="What shows on the widget, top to bottom" />
+            <LinearLayout
+                android:id="@+id/section_list"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="8dp"
+                android:orientation="vertical" />
+            <TextView style="@style/Label" android:tag="mute" android:text="Rows per list" />
+            <EditText android:id="@+id/max_rows" style="@style/Field" android:inputType="number" android:tag="field" />
+            <View android:layout_width="match_parent" android:layout_height="24dp" />
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="4dp"
+                android:tag="title"
+                android:text="Widget colours"
+                android:textSize="20sp" />
+            <TextView style="@style/Label" android:tag="mute" android:text="Accent" />
             <HorizontalScrollView
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
@@ -198,7 +394,6 @@
                     android:layout_height="wrap_content"
                     android:orientation="horizontal" />
             </HorizontalScrollView>
-
             <TextView style="@style/Label" android:tag="mute" android:text="Background" />
             <HorizontalScrollView
                 android:layout_width="match_parent"
@@ -210,7 +405,6 @@
                     android:layout_height="wrap_content"
                     android:orientation="horizontal" />
             </HorizontalScrollView>
-
             <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
@@ -221,65 +415,142 @@
                     android:layout_weight="1"
                     android:tag="mute"
                     android:text="Widget opacity" />
-                <TextView
-                    android:id="@+id/opacity_val"
-                    style="@style/Label"
-                    android:tag="ink" />
+                <TextView android:id="@+id/opacity_val" style="@style/Label" android:tag="ink" />
             </LinearLayout>
             <SeekBar
                 android:id="@+id/opacity"
                 android:layout_width="match_parent"
                 android:layout_height="40dp"
                 android:max="100" />
-
             <TextView style="@style/Label" android:tag="mute" android:text="Corners" />
             <LinearLayout
                 android:id="@+id/radius_row"
                 android:layout_width="match_parent"
                 android:layout_height="44dp"
                 android:orientation="horizontal" />
-
-            <TextView style="@style/Label" android:tag="mute" android:text="Updates" />
-            <TextView
-                android:id="@+id/version_text"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:tag="ink"
-                android:textSize="14sp" />
-            <TextView
-                android:id="@+id/check_update"
-                android:layout_width="match_parent"
-                android:layout_height="48dp"
-                android:layout_marginTop="10dp"
-                android:clickable="true"
-                android:focusable="true"
-                android:gravity="center"
-                android:tag="btn"
-                android:text="Check for updates"
-                android:textSize="15sp"
-                android:textStyle="bold" />
-
             <TextView
                 android:id="@+id/reset_look"
                 android:layout_width="wrap_content"
-                android:layout_height="40dp"
-                android:layout_marginTop="24dp"
+                android:layout_height="46dp"
+                android:layout_marginTop="10dp"
                 android:clickable="true"
                 android:focusable="true"
                 android:gravity="center"
                 android:paddingStart="16dp"
                 android:paddingEnd="16dp"
                 android:tag="btn2"
-                android:text="Reset look"
-                android:textSize="14sp" />
-
+                android:text="Reset widget colours"
+                android:textSize="15sp"
+                android:textStyle="bold" />
             <TextView
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="16dp"
+                android:layout_marginTop="8dp"
                 android:tag="mute"
-                android:text="Changes apply to the app and the widget. On the widget, tap the rate or the pencil to type numbers; tap the payout to open the app."
+                android:text="Tap a list heading on the widget to open that tab. Check-ins and check-outs today flash; tap ✓ when done."
                 android:textSize="13sp" />
+        </LinearLayout>
+    </ScrollView>
+    <ScrollView
+        android:id="@+id/page_4"
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1"
+        android:visibility="gone">
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical"
+            android:padding="20dp">
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="4dp"
+                android:tag="title"
+                android:text="App look"
+                android:textSize="20sp" />
+            <TextView style="@style/Label" android:tag="mute" android:text="Accent" />
+            <HorizontalScrollView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:scrollbars="none">
+                <LinearLayout
+                    android:id="@+id/app_accent_row"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:orientation="horizontal" />
+            </HorizontalScrollView>
+            <TextView style="@style/Label" android:tag="mute" android:text="Background" />
+            <HorizontalScrollView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:scrollbars="none">
+                <LinearLayout
+                    android:id="@+id/app_bg_row"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:orientation="horizontal" />
+            </HorizontalScrollView>
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="horizontal">
+                <TextView
+                    style="@style/Label"
+                    android:layout_width="0dp"
+                    android:layout_weight="1"
+                    android:tag="mute"
+                    android:text="App background (lower shows your wallpaper)" />
+                <TextView android:id="@+id/app_opacity_val" style="@style/Label" android:tag="ink" />
+            </LinearLayout>
+            <SeekBar
+                android:id="@+id/app_opacity"
+                android:layout_width="match_parent"
+                android:layout_height="40dp"
+                android:max="100" />
+            <TextView
+                android:id="@+id/reset_app_look"
+                android:layout_width="wrap_content"
+                android:layout_height="46dp"
+                android:layout_marginTop="10dp"
+                android:clickable="true"
+                android:focusable="true"
+                android:gravity="center"
+                android:paddingStart="16dp"
+                android:paddingEnd="16dp"
+                android:tag="btn2"
+                android:text="Reset app look"
+                android:textSize="15sp"
+                android:textStyle="bold" />
+            <View android:layout_width="match_parent" android:layout_height="24dp" />
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="4dp"
+                android:tag="title"
+                android:text="Updates"
+                android:textSize="20sp" />
+            <TextView
+                android:id="@+id/version_text"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="6dp"
+                android:tag="ink"
+                android:textSize="14sp" />
+            <TextView
+                android:id="@+id/check_update"
+                android:layout_width="match_parent"
+                android:layout_height="46dp"
+                android:layout_marginTop="10dp"
+                android:clickable="true"
+                android:focusable="true"
+                android:gravity="center"
+                android:paddingStart="16dp"
+                android:paddingEnd="16dp"
+                android:tag="btn"
+                android:text="Check for updates"
+                android:textSize="15sp"
+                android:textStyle="bold" />
         </LinearLayout>
     </ScrollView>
 </LinearLayout>

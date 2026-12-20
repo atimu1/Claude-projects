@@ -28,10 +28,12 @@ final class Ui {
     }
 
     @SuppressWarnings("deprecation")
-    static void window(Activity a, int bg) {
-        a.getWindow().setBackgroundDrawable(new ColorDrawable(bg));
-        a.getWindow().setStatusBarColor(bg);
-        a.getWindow().setNavigationBarColor(bg);
+    /** App background, see-through to the wallpaper by the chosen amount. */
+    static void window(Activity a, SharedPreferences p) {
+        int bg = Look.appBg(p);
+        a.getWindow().setBackgroundDrawable(new ColorDrawable(Look.appBgWithAlpha(p)));
+        a.getWindow().setStatusBarColor(0);
+        a.getWindow().setNavigationBarColor(0);
         View d = a.getWindow().getDecorView();
         int f = d.getSystemUiVisibility();
         int light = View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR;
@@ -41,8 +43,8 @@ final class Ui {
     }
 
     static void style(View root, Context c, SharedPreferences p) {
-        int bg = Look.bg(p);
-        walk(root, c, bg, Look.accentOn(Look.accent(p), bg));
+        int bg = Look.appBg(p);
+        walk(root, c, bg, Look.accentOn(Look.appAccent(p), bg));
     }
 
     private static void walk(View v, Context c, int bg, int acc) {
@@ -55,6 +57,10 @@ final class Ui {
                     break;
                 case "mute":
                     tv.setTextColor(Look.mute(bg));
+                    break;
+                case "title":
+                    tv.setTextColor(Look.ink(bg));
+                    tv.setTypeface(null, android.graphics.Typeface.BOLD);
                     break;
                 case "accent":
                     tv.setTextColor(acc);
@@ -104,8 +110,8 @@ final class Ui {
 
     /** Style a chip: filled with the accent when selected. */
     static void chip(TextView tv, Context c, SharedPreferences p, boolean on) {
-        int bg = Look.bg(p);
-        int acc = Look.accentOn(Look.accent(p), bg);
+        int bg = Look.appBg(p);
+        int acc = Look.accentOn(Look.appAccent(p), bg);
         tv.setBackground(round(c, on ? acc : Look.chip(bg), 16, 0));
         tv.setTextColor(on ? Look.onAccent(acc) : Look.ink(bg));
     }

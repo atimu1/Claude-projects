@@ -7,25 +7,63 @@ import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
+import android.view.View;
 import android.widget.RemoteViews;
 
+import java.time.LocalDate;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.List;
+
 /**
- * Home-screen widget. Widgets can't hold text fields, so tapping the rate or the
- * the nights line opens a small edit popup over the home screen; -/+ nudge the rate by $1
- * and the chips are your most-used recent rates. Tapping the payout opens the app.
+ * Home-screen widget built from sections you choose and order on the Widget tab:
+ * the payout calculator, upcoming check-ins/check-outs, and vacancies. Urgent rows
+ * flash; check-in/out rows have a check button to mark them done.
  */
 public class PayoutWidget extends AppWidgetProvider {
     static final String ACTION_RATE = "com.staypayout.app.RATE";
     static final String ACTION_NIGHTS = "com.staypayout.app.NIGHTS";
+    static final String ACTION_SET_RATE = "com.staypayout.app.SET_RATE";
+    static final String ACTION_DONE = "com.staypayout.app.DONE";
     static final String EXTRA_DELTA = "delta";
     static final String EXTRA_NIGHTS = "nights";
-
-    static final String ACTION_SET_RATE = "com.staypayout.app.SET_RATE";
     static final String EXTRA_RATE = "rate";
+    static final String EXTRA_KEY = "key";
+
+    // ---- Sections ----
+    static final String CALC = "calc", STAYS = "stays", VAC = "vac";
+    static final String[] ALL = {CALC, STAYS, VAC};
+
+    static String title(String id) {
+        switch (id) {
+            case STAYS: return "Check-ins & check-outs";
+            case VAC: return "Vacancies";
+            default: return "Payout calculator";
+        }
+    }
+
+    static List<String> order(SharedPreferences p) {
+        List<String> out = new ArrayList<>();
+        for (String s : p.getString("secOrder", "calc,stays,vac").split(",")) {
+            if (Arrays.asList(ALL).contains(s) && !out.contains(s)) out.add(s);
+        }
+        for (String s : ALL) if (!out.contains(s)) out.add(s);
+        return out;
+    }
+
+    static void saveOrder(SharedPreferences p, List<String> order) {
+        p.edit().putString("secOrder", String.join(",", order)).apply();
+    }
+
+    static boolean shown(SharedPreferences p, String id) { return p.getBoolean("sec_" + id, true); }
+    static void setShown(SharedPreferences p, String id, boolean on) { p.edit().putBoolean("sec_" + id, on).apply(); }
+    static int maxRows(SharedPreferences p) { return Math.max(1, Math.min(8, p.getInt("maxRows", 3))); }
+
     private static final int[] RATE_IDS = {R.id.q0, R.id.q1, R.id.q2, R.id.q3, R.id.q4, R.id.q5};
 
     @Override
     public void onUpdate(Context c, AppWidgetManager m, int[] ids) {
+        SyncJob.schedule(c);
         m.updateAppWidget(ids, build(c));
     }
 
@@ -47,6 +85,10 @@ public class PayoutWidget extends AppWidgetProvider {
         } else if (ACTION_NIGHTS.equals(a)) {
             p.edit().putInt("nights", i.getIntExtra(EXTRA_NIGHTS, 30)).apply();
             updateAll(c);
+        } else if (ACTION_DONE.equals(a)) {
+            String key = i.getStringExtra(EXTRA_KEY);
+            if (key != null) Cal.setDone(p, key, true);
+            updateAll(c);
         }
     }
 
@@ -57,54 +99,82 @@ public class PayoutWidget extends AppWidgetProvider {
         if (ids != null && ids.length > 0) m.updateAppWidget(ids, build(c));
     }
 
+    /** Colours used while building, from the widget's own look settings. */
+    private static final class Theme {
+        final int bg, ink, mute, acc, onAcc, accIdx, chipOff, row;
+        Theme(SharedPreferences p) {
+            bg = Look.bg(p);
+            ink = Look.ink(bg);
+            mute = Look.mute(bg);
+            accIdx = Look.accentIdx(p);
+            acc = Look.accentOn(Look.accent(p), bg);
+            onAcc = Look.onAccent(Look.accent(p));
+            chipOff = Look.chipOffRes(bg);
+            row = Look.dark(bg) ? R.drawable.row_d : R.drawable.row_l;
+        }
+    }
+
     static RemoteViews build(Context c) {
         SharedPreferences p = Calc.prefs(c);
-        RemoteViews v = new RemoteViews(c.getPackageName(), R.layout.widget_payout);
+        Theme t = new Theme(p);
+        RemoteViews v = new RemoteViews(c.getPackageName(), R.layout.widget_root);
+        v.setImageViewResource(R.id.w_bg, Look.BG_RES[Look.radiusIdx(p)]);
+        v.setInt(R.id.w_bg, "setColorFilter", t.bg);
+        v.setInt(R.id.w_bg, "setImageAlpha", Math.round(Look.opacity(p) * 2.55f));
+        v.removeAllViews(R.id.w_stack);
+
+        boolean any = false;
+        for (String s : order(p)) {
+            if (!shown(p, s)) continue;
+            any = true;
+            switch (s) {
+                case CALC: v.addView(R.id.w_stack, calc(c, p, t)); break;
+                case STAYS: v.addView(R.id.w_stack, stays(c, p, t)); break;
+                case VAC: v.addView(R.id.w_stack, vacancies(c, p, t)); break;
+                default: break;
+            }
+        }
+        if (!any) v.addView(R.id.w_stack, calc(c, p, t));
+        return v;
+    }
+
+    // ---- Calculator section ----
+
+    private static RemoteViews calc(Context c, SharedPreferences p, Theme t) {
+        RemoteViews v = new RemoteViews(c.getPackageName(), R.layout.widget_calc);
         int n = Calc.nights(p);
 
-        int bg = Look.bg(p);
-        int ink = Look.ink(bg);
-        int mute = Look.mute(bg);
-        int accIdx = Look.accentIdx(p);
-        int acc = Look.accentOn(Look.accent(p), bg);
-        int onAcc = Look.onAccent(Look.accent(p));
-        int chipOff = Look.chipOffRes(bg);
-
-        // Background: white shape at the chosen corner radius, tinted and faded.
-        v.setImageViewResource(R.id.w_bg, Look.BG_RES[Look.radiusIdx(p)]);
-        v.setInt(R.id.w_bg, "setColorFilter", bg);
-        v.setInt(R.id.w_bg, "setImageAlpha", Math.round(Look.opacity(p) * 2.55f));
-
         v.setTextViewText(R.id.w_net, Calc.money(Calc.net(p)));
-        v.setTextColor(R.id.w_net, acc);
-        v.setTextColor(R.id.w_label, mute);
+        v.setTextColor(R.id.w_net, t.acc);
+        v.setTextColor(R.id.w_label, t.mute);
         v.setTextViewText(R.id.w_detail, n + (n == 1 ? " night ✎" : " nights ✎")
                 + " · after " + Calc.plain(Calc.fee(p)) + "% fee");
-        v.setTextColor(R.id.w_detail, mute);
+        v.setTextColor(R.id.w_detail, t.mute);
         v.setTextViewText(R.id.w_fee, "Airbnb fee −" + Calc.money(Calc.feeAmount(p)));
-        v.setTextColor(R.id.w_fee, mute);
+        v.setTextColor(R.id.w_fee, t.mute);
 
         v.setTextViewText(R.id.w_rate, "$" + Calc.plain(Calc.rate(p)) + "/night ✎");
         for (int id : new int[]{R.id.r_minus, R.id.w_rate, R.id.r_plus}) {
-            v.setInt(id, "setBackgroundResource", chipOff);
-            v.setTextColor(id, ink);
+            v.setInt(id, "setBackgroundResource", t.chipOff);
+            v.setTextColor(id, t.ink);
         }
         rateButton(c, v, R.id.r_minus, -1f, 1);
         rateButton(c, v, R.id.r_plus, 1f, 2);
         v.setOnClickPendingIntent(R.id.w_rate, editor(c, "rate", 20));
 
-        // Buttons: 3 most-used rates, then 3 most recent.
         float[] rates = Rates.slots(c);
         float cur = Calc.rate(p);
         for (int k = 0; k < RATE_IDS.length; k++) {
             int id = RATE_IDS[k];
             if (k >= rates.length || rates[k] <= 0) {
-                v.setViewVisibility(id, android.view.View.INVISIBLE);
+                v.setViewVisibility(id, View.INVISIBLE);
                 continue;
             }
-            v.setViewVisibility(id, android.view.View.VISIBLE);
+            v.setViewVisibility(id, View.VISIBLE);
             v.setTextViewText(id, "$" + Calc.plain(rates[k]));
-            chip(v, id, rates[k] == cur, accIdx, chipOff, ink, onAcc);
+            boolean on = rates[k] == cur;
+            v.setInt(id, "setBackgroundResource", on ? Look.CHIP_ON[t.accIdx] : t.chipOff);
+            v.setTextColor(id, on ? t.onAcc : t.ink);
             Intent i = new Intent(c, PayoutWidget.class)
                     .setAction(ACTION_SET_RATE)
                     .putExtra(EXTRA_RATE, rates[k]);
@@ -112,17 +182,131 @@ public class PayoutWidget extends AppWidgetProvider {
                     PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE));
         }
 
-        PendingIntent open = PendingIntent.getActivity(c, 100, new Intent(c, MainActivity.class),
-                PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
-        v.setOnClickPendingIntent(R.id.w_label, open);
-        v.setOnClickPendingIntent(R.id.w_net, open);
+        v.setOnClickPendingIntent(R.id.w_label, openApp(c, 0));
+        v.setOnClickPendingIntent(R.id.w_net, openApp(c, 0));
         v.setOnClickPendingIntent(R.id.w_detail, editor(c, "nights", 21));
         return v;
     }
 
-    private static void chip(RemoteViews v, int id, boolean on, int accIdx, int chipOff, int ink, int onAcc) {
-        v.setInt(id, "setBackgroundResource", on ? Look.CHIP_ON[accIdx] : chipOff);
-        v.setTextColor(id, on ? onAcc : ink);
+    // ---- Check-ins / check-outs section ----
+
+    private static RemoteViews stays(Context c, SharedPreferences p, Theme t) {
+        RemoteViews v = list(c, t, "Check-ins & check-outs", 1);
+        if (Cal.listings(p).isEmpty()) {
+            empty(v, t, "Add your Airbnb calendar on the app's Stays tab");
+            return v;
+        }
+        int rows = 0;
+        LocalDate today = LocalDate.now();
+        for (Cal.Event e : Cal.upcoming(p, Cal.stayDays(p))) {
+            if (Cal.isDone(p, e.key())) continue;
+            if (rows >= maxRows(p)) break;
+            String tag = e.checkIn ? "IN" : "OUT";
+            String text = Cal.day(e.date) + " · " + e.listingName;
+            PendingIntent check = PendingIntent.getBroadcast(c, 2000 + (e.key().hashCode() & 0xFFFF),
+                    new Intent(c, PayoutWidget.class).setAction(ACTION_DONE).putExtra(EXTRA_KEY, e.key()),
+                    PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+            if (e.date.equals(today)) {
+                v.addView(R.id.l_rows, flashRow(c, tag, text,
+                        e.checkIn ? R.drawable.flash_in_a : R.drawable.flash_out_a,
+                        e.checkIn ? R.drawable.flash_in_b : R.drawable.flash_out_b, check));
+            } else {
+                v.addView(R.id.l_rows, row(c, t, tag,
+                        e.checkIn ? R.drawable.tag_in : R.drawable.tag_out, text, check));
+            }
+            rows++;
+        }
+        if (rows == 0) {
+            int d = Cal.stayDays(p);
+            empty(v, t, "Nothing in the next " + d + (d == 1 ? " day" : " days"));
+        }
+        return v;
+    }
+
+    // ---- Vacancies section ----
+
+    private static RemoteViews vacancies(Context c, SharedPreferences p, Theme t) {
+        RemoteViews v = list(c, t, "Vacancies", 2);
+        if (Cal.listings(p).isEmpty()) {
+            empty(v, t, "Add your Airbnb calendar on the app's Stays tab");
+            return v;
+        }
+        int rows = 0;
+        LocalDate flashBy = LocalDate.now().plusDays(Cal.vacFlashDays(p));
+        for (Cal.Vacancy vac : Cal.vacancies(p, Cal.vacDays(p))) {
+            if (rows >= maxRows(p)) break;
+            String text = Cal.vacancyText(vac);
+            if (!vac.from.isAfter(flashBy)) {
+                v.addView(R.id.l_rows, flashRow(c, "VACANT", text,
+                        R.drawable.flash_vac_a, R.drawable.flash_vac_b, null));
+            } else {
+                v.addView(R.id.l_rows, row(c, t, "VACANT", R.drawable.tag_vac, text, null));
+            }
+            rows++;
+        }
+        if (rows == 0) {
+            int d = Cal.vacDays(p);
+            empty(v, t, "All booked for the next " + d + (d == 1 ? " day" : " days"));
+        }
+        return v;
+    }
+
+    // ---- Row builders ----
+
+    private static RemoteViews list(Context c, Theme t, String head, int tab) {
+        RemoteViews v = new RemoteViews(c.getPackageName(), R.layout.widget_list);
+        v.setTextViewText(R.id.l_head, head);
+        v.setTextColor(R.id.l_head, t.mute);
+        v.setOnClickPendingIntent(R.id.l_head, openApp(c, tab));
+        v.removeAllViews(R.id.l_rows);
+        return v;
+    }
+
+    private static void empty(RemoteViews v, Theme t, String msg) {
+        v.setViewVisibility(R.id.l_empty, View.VISIBLE);
+        v.setTextViewText(R.id.l_empty, msg);
+        v.setTextColor(R.id.l_empty, t.mute);
+    }
+
+    private static RemoteViews row(Context c, Theme t, String tag, int tagBg, String text, PendingIntent check) {
+        RemoteViews r = new RemoteViews(c.getPackageName(), R.layout.widget_row);
+        r.setInt(R.id.r_row, "setBackgroundResource", t.row);
+        r.setTextViewText(R.id.r_tag, tag);
+        r.setInt(R.id.r_tag, "setBackgroundResource", tagBg);
+        r.setTextViewText(R.id.r_text, text);
+        r.setTextColor(R.id.r_text, t.ink);
+        r.setTextColor(R.id.r_check, t.ink);
+        if (check != null) r.setOnClickPendingIntent(R.id.r_check, check);
+        else r.setViewVisibility(R.id.r_check, View.GONE);
+        return r;
+    }
+
+    private static RemoteViews flashRow(Context c, String tag, String text, int bgA, int bgB, PendingIntent check) {
+        RemoteViews r = new RemoteViews(c.getPackageName(), R.layout.widget_row_flash);
+        int[][] ids = {
+                {R.id.r_a, R.id.r_tag_a, R.id.r_text_a, R.id.r_check_a},
+                {R.id.r_b, R.id.r_tag_b, R.id.r_text_b, R.id.r_check_b}
+        };
+        for (int k = 0; k < 2; k++) {
+            r.setInt(ids[k][0], "setBackgroundResource", k == 0 ? bgA : bgB);
+            r.setTextViewText(ids[k][1], tag);
+            r.setInt(ids[k][1], "setBackgroundResource", R.drawable.tag_glass);
+            r.setTextViewText(ids[k][2], text);
+            r.setTextColor(ids[k][2], 0xFFFFFFFF);
+            r.setTextColor(ids[k][3], 0xFFFFFFFF);
+            if (check != null) r.setOnClickPendingIntent(ids[k][3], check);
+            else r.setViewVisibility(ids[k][3], View.GONE);
+        }
+        return r;
+    }
+
+    // ---- Intents ----
+
+    static PendingIntent openApp(Context c, int tab) {
+        Intent i = new Intent(c, MainActivity.class).putExtra(MainActivity.EXTRA_TAB, tab)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP);
+        return PendingIntent.getActivity(c, 100 + tab, i,
+                PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
     }
 
     private static PendingIntent editor(Context c, String focus, int code) {

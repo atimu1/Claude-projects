@@ -26,7 +26,7 @@ public class EditActivity extends Activity {
         setContentView(R.layout.activity_edit);
         p = Calc.prefs(this);
 
-        int bg = Look.bg(p);
+        int bg = Look.appBg(p);
         getWindow().setBackgroundDrawable(Ui.round(this, bg, 24, 0));
         int w = Math.min(getResources().getDisplayMetrics().widthPixels - Ui.dp(this, 32), Ui.dp(this, 420));
         getWindow().setLayout(w, ViewGroup.LayoutParams.WRAP_CONTENT);
