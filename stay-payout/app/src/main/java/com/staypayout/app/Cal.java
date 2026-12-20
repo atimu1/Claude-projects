@@ -114,6 +114,49 @@ final class Cal {
         saveListings(p, ls);
     }
 
+    private static final Pattern LINK = Pattern.compile("(?:https?|webcal)://\\S+");
+
+    /**
+     * Adds every calendar link found in the text. A name written before a link on the
+     * same line is used ("Room A, https://…"); otherwise it becomes "Listing N".
+     * Links already added are skipped. Returns how many were added.
+     */
+    static int addMany(SharedPreferences p, String text) {
+        List<Listing> ls = listings(p);
+        Set<String> have = new HashSet<>();
+        for (Listing l : ls) have.add(l.url);
+        int added = 0;
+        int n = ls.size();
+        for (String line : text.split("\\r?\\n")) {
+            Matcher m = LINK.matcher(line);
+            int from = 0;
+            while (m.find()) {
+                String url = m.group().replaceAll("[,;)\\]>\"']+$", "");
+                if (url.startsWith("webcal://")) url = "https://" + url.substring(9);
+                String name = line.substring(from, m.start())
+                        .replaceAll("^[\\s,;:|\\-–—\\t]+|[\\s,;:|\\-–—\\t=]+$", "").trim();
+                from = m.end();
+                if (have.contains(url)) continue;
+                have.add(url);
+                n++;
+                Listing l = new Listing();
+                l.id = UUID.randomUUID().toString();
+                l.name = name.isEmpty() ? "Listing " + n : name;
+                l.url = url;
+                ls.add(l);
+                added++;
+            }
+        }
+        if (added > 0) saveListings(p, ls);
+        return added;
+    }
+
+    static void renameListing(SharedPreferences p, String id, String name) {
+        List<Listing> ls = listings(p);
+        for (Listing l : ls) if (l.id.equals(id)) l.name = name;
+        saveListings(p, ls);
+    }
+
     static void removeListing(SharedPreferences p, String id) {
         List<Listing> ls = listings(p);
         ls.removeIf(l -> l.id.equals(id));

@@ -1,6 +1,9 @@
 package com.staypayout.app;
 
 import android.app.Activity;
+import android.app.AlertDialog;
+import android.content.ClipData;
+import android.content.ClipboardManager;
 import android.appwidget.AppWidgetManager;
 import android.content.ComponentName;
 import android.content.Intent;
@@ -216,6 +219,31 @@ public class MainActivity extends Activity {
         vacDays.addTextChangedListener(watcher(() -> saveInt(vacDays, "vacDays", 0, 365)));
         vacFlash.addTextChangedListener(watcher(() -> saveInt(vacFlash, "vacFlashDays", 0, 365)));
 
+        EditText bulk = findViewById(R.id.bulk);
+        findViewById(R.id.bulk_paste).setOnClickListener(v -> {
+            ClipboardManager cm = getSystemService(ClipboardManager.class);
+            ClipData clip = cm == null ? null : cm.getPrimaryClip();
+            if (clip == null || clip.getItemCount() == 0) {
+                syncStatus.setText("Clipboard is empty");
+                return;
+            }
+            CharSequence t = clip.getItemAt(0).coerceToText(this);
+            String cur = bulk.getText().toString();
+            bulk.setText(cur.isEmpty() ? t : cur + "\n" + t);
+        });
+        findViewById(R.id.bulk_add).setOnClickListener(v -> {
+            int n = Cal.addMany(p, bulk.getText().toString());
+            if (n == 0) {
+                syncStatus.setText("No new calendar links found (they start with https://)");
+                return;
+            }
+            bulk.setText("");
+            renderCalendars();
+            syncStatus.setText("Added " + n + (n == 1 ? " calendar" : " calendars")
+                    + " · tap a name to rename it");
+            sync();
+        });
+
         findViewById(R.id.add_listing).setOnClickListener(v -> {
             String name = newName.getText().toString().trim();
             String url = newUrl.getText().toString().trim();
@@ -304,6 +332,7 @@ public class MainActivity extends Activity {
             boolean armed = l.id.equals(removeArmed);
             LinearLayout row = (LinearLayout) eventRow(null, 0, l.name, sub, false, ink,
                     l.error != null ? 0xFFE11D48 : mute, null);
+            row.getChildAt(0).setOnClickListener(v -> rename(l));
             TextView rm = text(armed ? "Tap again" : "Remove", armed ? 0xFFE11D48 : ink, 13);
             rm.setGravity(Gravity.CENTER);
             rm.setPadding(Ui.dp(this, 12), 0, Ui.dp(this, 12), 0);
@@ -338,6 +367,31 @@ public class MainActivity extends Activity {
                 vacList.addView(row);
             }
         }
+    }
+
+    private void rename(Cal.Listing l) {
+        EditText input = new EditText(this);
+        input.setText(l.name);
+        input.setSelectAllOnFocus(true);
+        input.setSingleLine();
+        int pad = Ui.dp(this, 20);
+        FrameLayout box = new FrameLayout(this);
+        box.setPadding(pad, Ui.dp(this, 8), pad, 0);
+        box.addView(input);
+        new AlertDialog.Builder(this)
+                .setTitle("Rename")
+                .setView(box)
+                .setPositiveButton("Save", (d, w) -> {
+                    String name = input.getText().toString().trim();
+                    if (!name.isEmpty()) {
+                        Cal.renameListing(p, l.id, name);
+                        renderCalendars();
+                        updatePreview();
+                        PayoutWidget.updateAll(this);
+                    }
+                })
+                .setNegativeButton("Cancel", null)
+                .show();
     }
 
     private static String shortUrl(String u) {

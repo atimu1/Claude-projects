@@ -286,6 +286,51 @@
                 android:text="Add calendar"
                 android:textSize="15sp"
                 android:textStyle="bold" />
+            <TextView style="@style/Label" android:tag="mute" android:text="Or add many at once: one link per line, with an optional name before it" />
+            <EditText
+                android:id="@+id/bulk"
+                style="@style/Field"
+                android:layout_height="wrap_content"
+                android:gravity="top|start"
+                android:hint="Room A, https://www.airbnb.com/calendar/ical/…&#10;https://www.airbnb.com/calendar/ical/…"
+                android:inputType="textMultiLine|textNoSuggestions"
+                android:minHeight="120dp"
+                android:paddingTop="12dp"
+                android:paddingBottom="12dp"
+                android:tag="field"
+                android:textSize="14sp" />
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="horizontal">
+                <TextView
+                    android:id="@+id/bulk_paste"
+                    android:layout_width="0dp"
+                    android:layout_height="46dp"
+                    android:layout_marginTop="10dp"
+                    android:layout_marginEnd="6dp"
+                    android:layout_weight="1"
+                    android:clickable="true"
+                    android:focusable="true"
+                    android:gravity="center"
+                    android:tag="btn2"
+                    android:text="Paste from clipboard"
+                    android:textSize="14sp" />
+                <TextView
+                    android:id="@+id/bulk_add"
+                    android:layout_width="0dp"
+                    android:layout_height="46dp"
+                    android:layout_marginStart="6dp"
+                    android:layout_marginTop="10dp"
+                    android:layout_weight="1"
+                    android:clickable="true"
+                    android:focusable="true"
+                    android:gravity="center"
+                    android:tag="btn"
+                    android:text="Add all"
+                    android:textSize="15sp"
+                    android:textStyle="bold" />
+            </LinearLayout>
             <TextView
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
