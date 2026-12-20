@@ -43,6 +43,9 @@ public class DictateService extends AccessibilityService {
     private BubbleView bubble;
     private boolean shown;
     private Prefs prefs;
+    private Look look;
+    private final android.content.SharedPreferences.OnSharedPreferenceChangeListener lookChanged =
+            (sp, key) -> applyLook();
 
     private MediaRecorder rec;
     private File file;
@@ -71,6 +74,7 @@ public class DictateService extends AccessibilityService {
     @Override
     protected void onServiceConnected() {
         prefs = new Prefs(this);
+        look = new Look(this);
         wm = (WindowManager) getSystemService(WINDOW_SERVICE);
         float d = getResources().getDisplayMetrics().density;
 
@@ -79,7 +83,7 @@ public class DictateService extends AccessibilityService {
         bubble.setContentDescription("Voice Type: tap to talk");
 
         lp = new WindowManager.LayoutParams(
-                Math.round(46 * d), Math.round(50 * d),
+                size(46), size(50),
                 WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
                 WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
                         | WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL
@@ -100,6 +104,25 @@ public class DictateService extends AccessibilityService {
         } catch (RuntimeException e) {
             bubble = null;
         }
+        look.prefs().registerOnSharedPreferenceChangeListener(lookChanged);
+    }
+
+    private int size(int dp) {
+        float d = getResources().getDisplayMetrics().density;
+        return Math.round(dp * d * look.bubbleSize() / 100f);
+    }
+
+    /** Colors or size changed in the app: redraw right away. */
+    private void applyLook() {
+        if (bubble == null) return;
+        int w = size(46), h = size(50);
+        if (lp.width != w || lp.height != h) {
+            lp.width = w;
+            lp.height = h;
+            try { wm.updateViewLayout(bubble, lp); } catch (RuntimeException ignored) { }
+            main.post(reposition);
+        }
+        bubble.invalidate();
     }
 
     @Override
@@ -114,6 +137,7 @@ public class DictateService extends AccessibilityService {
     @Override
     public void onDestroy() {
         main.removeCallbacksAndMessages(null);
+        if (look != null) look.prefs().unregisterOnSharedPreferenceChangeListener(lookChanged);
         releaseRecorder();
         MicService.stop(this);
         if (bubble != null) {

@@ -20,12 +20,14 @@ final class BubbleView extends View {
     private final float[] levels = new float[5];
     private int state = IDLE;
     private float level; // 0..1, loudness of the mic
+    private final Look look;
+    private boolean demo; // preview in the app: pretend someone is talking
 
     BubbleView(Context c) {
         super(c);
+        look = new Look(c);
         density = c.getResources().getDisplayMetrics().density;
         bar.setStyle(Paint.Style.FILL);
-        setElevation(6 * density);
     }
 
     void setState(int s) {
@@ -35,6 +37,8 @@ final class BubbleView extends View {
     }
 
     int state() { return state; }
+
+    void setDemo(boolean d) { demo = d; invalidate(); }
 
     /** Called often while listening with the loudest sound since the last call (0..1). */
     void setLevel(float l) {
@@ -52,16 +56,16 @@ final class BubbleView extends View {
         r.set(0, 0, w + rad, h);
         shape.addRoundRect(r, rad, rad, Path.Direction.CW);
         int fill;
-        if (state == LISTENING) fill = 0xF2E53935;
-        else if (state == WORKING) fill = 0xF2F59E0B;
-        else fill = 0xE63A3A3F;
-        bg.setColor(fill);
+        if (state == LISTENING) fill = look.listen();
+        else if (state == WORKING) fill = look.work();
+        else fill = look.idle();
+        bg.setColor(Look.withAlpha(fill, look.bubbleOpacity()));
         c.save();
         c.clipRect(0, 0, w, h);
         c.drawPath(shape, bg);
         c.restore();
 
-        bar.setColor(state == IDLE ? 0xFFDDDDE2 : 0xFFFFFFFF);
+        bar.setColor(look.bars());
         float bw = 3.2f * density, gap = 3.2f * density;
         float total = 5 * bw + 4 * gap;
         float x0 = (w - total) / 2f;
@@ -73,6 +77,7 @@ final class BubbleView extends View {
         for (int i = 0; i < 5; i++) {
             float target;
             if (state == LISTENING) {
+                if (demo) level = 0.75f;
                 float wobble = 0.55f + 0.45f * (float) Math.sin(t / 90.0 + i * 1.7);
                 target = Math.max(0.12f, Math.min(1f, level * 1.4f * wobble * (0.6f + idle[i] * 0.4f)));
             } else if (state == WORKING) {
