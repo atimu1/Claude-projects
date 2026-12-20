@@ -29,11 +29,15 @@ final class Ui {
 
     @SuppressWarnings("deprecation")
     /** App background, see-through to the wallpaper by the chosen amount. */
-    static void window(Activity a, SharedPreferences p) {
+    static void window(Activity a, SharedPreferences p, View root) {
         int bg = Look.appBg(p);
-        a.getWindow().setBackgroundDrawable(new ColorDrawable(Look.appBgWithAlpha(p)));
-        a.getWindow().setStatusBarColor(0);
-        a.getWindow().setNavigationBarColor(0);
+        // The window itself must stay fully transparent so Android clears it on every
+        // redraw; a part-transparent window background leaves old frames behind.
+        // The see-through colour goes on the content view instead.
+        a.getWindow().setBackgroundDrawable(new ColorDrawable(0));
+        root.setBackgroundColor(Look.appBgWithAlpha(p));
+        a.getWindow().setStatusBarColor(Look.appBgWithAlpha(p));
+        a.getWindow().setNavigationBarColor(Look.appBgWithAlpha(p));
         View d = a.getWindow().getDecorView();
         int f = d.getSystemUiVisibility();
         int light = View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR;

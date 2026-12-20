@@ -594,7 +594,7 @@ public class MainActivity extends Activity {
         appOpacity.setOnSeekBarChangeListener(seekListener(v -> {
             appOpacityVal.setText(v + "%");
             p.edit().putInt("app_opacity", v).apply();
-            Ui.window(this, p);
+            Ui.window(this, p, root);
         }));
         findViewById(R.id.reset_app_look).setOnClickListener(v -> {
             Look.resetApp(p);
@@ -612,7 +612,7 @@ public class MainActivity extends Activity {
         int bg = Look.appBg(p);
         int ink = Look.ink(bg);
         int acc = Look.accentOn(Look.appAccent(p), bg);
-        Ui.window(this, p);
+        Ui.window(this, p, root);
         Ui.style(root, this, p);
         styleTabs();
 
