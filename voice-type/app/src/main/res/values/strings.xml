@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Voice Type</string>
+    <string name="service_desc">Shows a small mic bubble on the right edge whenever your keyboard is open. Tap it, talk, tap again, and your words are typed into the box you are in. Only the audio you record is sent to Groq to be turned into text; nothing on your screen is read or stored.</string>
+</resources>
