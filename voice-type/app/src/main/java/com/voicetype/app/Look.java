@@ -48,6 +48,8 @@ final class Look {
     int bars() { return p.getInt("bars", BARS[0]); }
     /** Bubble background: 0 = fully see-through, 100 = solid. The bars stay solid. */
     int bubbleOpacity() { return p.getInt("bubble_opacity", 90); }
+    /** The mic bars (the icon itself): 0 = invisible, 100 = solid. */
+    int barsOpacity() { return p.getInt("bars_opacity", 100); }
     /** Bubble size in percent of normal (70..150). */
     int bubbleSize() { return p.getInt("bubble_size", 100); }
     /** The pop-out panel with the mode button and stop button. */

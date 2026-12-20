@@ -253,6 +253,23 @@ public class MainActivity extends Activity {
                 + "The free plan covers about 2,000 recordings or 8 hours of talking a day.", 13, MUTED, false);
         foot.setPadding(0, dp(10), 0, 0);
         col.addView(foot);
+
+        section("Home screen");
+        col.addView(button("Add Home screen shortcut", false, v -> pinShortcut()));
+    }
+
+    private void pinShortcut() {
+        android.content.pm.ShortcutManager sm = getSystemService(android.content.pm.ShortcutManager.class);
+        android.content.pm.ShortcutInfo s = new android.content.pm.ShortcutInfo.Builder(this, "open-pinned")
+                .setShortLabel("Voice Type")
+                .setIcon(android.graphics.drawable.Icon.createWithResource(this, R.drawable.ic_launcher))
+                .setIntent(new Intent(Intent.ACTION_MAIN).setClass(this, MainActivity.class)
+                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                .build();
+        if (sm == null || !sm.isRequestPinShortcutSupported() || !sm.requestPinShortcut(s, null)) {
+            Toast.makeText(this, "Your Home screen doesn't allow this. Drag Voice Type from the app "
+                    + "drawer instead.", Toast.LENGTH_LONG).show();
+        }
     }
 
     @Override
@@ -731,6 +748,18 @@ public class MainActivity extends Activity {
         sub("Mic bars");
         col.addView(swatches(Look.BARS, look.bars(), c -> { look.set("bars", c); redrawPreviews(); }));
 
+        TextView bo = text("", 15, INK, false);
+        sub("Mic bars see-through");
+        col.addView(bo);
+        labelOpacity(bo, look.barsOpacity(), "Invisible (0%)");
+        col.addView(slider(20, look.barsOpacity() / 5, v -> {
+            look.set("bars_opacity", v * 5);
+            labelOpacity(bo, v * 5, "Invisible (0%)");
+            redrawPreviews();
+        }, false));
+        col.addView(text("The icon itself. Set both this and the background below low "
+                + "for a barely-there bubble. It still works when you tap it.", 13, MUTED, false));
+
         TextView op = text("", 15, INK, false);
         sub("Bubble see-through");
         col.addView(op);
@@ -740,7 +769,8 @@ public class MainActivity extends Activity {
             labelOpacity(op, v * 5, "Invisible background (0%)");
             redrawPreviews();
         }, false));
-        col.addView(text("Lower lets the app behind show through. The mic bars stay solid.", 13, MUTED, false));
+        col.addView(text("The background behind the bars. Lower lets the app behind show through.",
+                13, MUTED, false));
 
         TextView sz = text("", 15, INK, false);
         sub("Bubble size");

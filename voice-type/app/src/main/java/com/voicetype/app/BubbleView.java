@@ -69,7 +69,7 @@ final class BubbleView extends View {
         c.drawPath(shape, bg);
         c.restore();
 
-        bar.setColor(look.bars());
+        bar.setColor(Look.withAlpha(look.bars(), look.barsOpacity()));
         float bw = 3.2f * density, gap = 3.2f * density;
         float total = 5 * bw + 4 * gap;
         float x0 = (w - total) / 2f;
