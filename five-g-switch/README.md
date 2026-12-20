@@ -3,7 +3,8 @@
 One tap switches mobile data between 5G and 4G LTE.
 
 - Quick Settings tile "5G" (lit = 5G, dark = 4G only), a 1x1 Home Screen widget, and a
-  long-press shortcut on the app icon.
+  long-press shortcut on the app icon. "Add to Home screen" buttons in the app add the widget, a
+  Home Screen shortcut and the tile.
 - Appearance: app background and accent colors, widget background, and see-through sliders
   for both the app and the widget. Update button in the app.
 - Android only lets system apps change network types, so this uses **Shizuku**: it runs a tiny

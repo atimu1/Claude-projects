@@ -2,9 +2,12 @@ package com.fivegswitch.app;
 
 import android.app.Activity;
 import android.app.StatusBarManager;
+import android.appwidget.AppWidgetManager;
 import android.content.ComponentName;
 import android.content.Intent;
 import android.content.pm.PackageInstaller;
+import android.content.pm.ShortcutInfo;
+import android.content.pm.ShortcutManager;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.graphics.drawable.Icon;
@@ -83,12 +86,11 @@ public class MainActivity extends Activity {
         col.addView(setupBox);
 
         section("Quick ways to switch");
-        col.addView(text("• Quick Settings tile \"5G\" (button below, or edit your tiles)\n"
+        col.addView(text("• Quick Settings tile \"5G\" (or edit your tiles)\n"
                 + "• Home Screen widget: long-press the Home Screen → Widgets → 5G Switch\n"
-                + "• Long-press this app's icon → Switch 5G / 4G", 14, muted, false));
-        if (Build.VERSION.SDK_INT >= 33) {
-            col.addView(button("Add tile to Quick Settings", v -> addTile()));
-        }
+                + "• Long-press this app's icon → Switch 5G / 4G\n"
+                + "• Buttons to add the tile, widget and shortcut are under Add to Home screen",
+                14, muted, false));
         col.addView(button("Open the phone's mobile network settings", v -> openNetworkSettings()));
         TextView honor = text("This switch and Honor's own \"Enable 5G\" setting both have to allow 5G. "
                 + "If the tile says \"Blocked elsewhere\", turn Enable 5G on in Settings.", 13, muted, false);
@@ -104,6 +106,13 @@ public class MainActivity extends Activity {
         col.addView(text("Widget background", 14, ink, true));
         col.addView(swatches("widget_bg", Look.BG, look.widgetBg()));
         col.addView(slider("Widget see-through", "widget_opacity", look.widgetOpacity(), false));
+
+        section("Add to Home screen");
+        col.addView(button("Add 5G / 4G widget to Home screen", v -> pinWidget()));
+        col.addView(button("Add 5G / 4G shortcut to Home screen", v -> pinShortcut()));
+        if (Build.VERSION.SDK_INT >= 33) {
+            col.addView(button("Add tile to swipe-down menu", v -> addTile()));
+        }
 
         section("Updates");
         col.addView(text("Installed: version " + Updater.versionName(this)
@@ -211,6 +220,29 @@ public class MainActivity extends Activity {
         StatusBarManager sbm = getSystemService(StatusBarManager.class);
         sbm.requestAddTileService(new ComponentName(this, NetTile.class), "5G",
                 Icon.createWithResource(this, R.drawable.ic_tile), getMainExecutor(), r -> { });
+    }
+
+    private void pinWidget() {
+        AppWidgetManager m = AppWidgetManager.getInstance(this);
+        if (!m.isRequestPinAppWidgetSupported()
+                || !m.requestPinAppWidget(new ComponentName(this, NetWidget.class), null, null)) {
+            Toast.makeText(this, "Your Home screen doesn't allow this. Long-press the Home screen → "
+                    + "Widgets → 5G Switch", Toast.LENGTH_LONG).show();
+        }
+    }
+
+    private void pinShortcut() {
+        ShortcutManager sm = getSystemService(ShortcutManager.class);
+        ShortcutInfo s = new ShortcutInfo.Builder(this, "toggle-pinned")
+                .setShortLabel("5G / 4G")
+                .setLongLabel("Switch 5G / 4G")
+                .setIcon(Icon.createWithResource(this, R.drawable.ic_launcher))
+                .setIntent(Net.toggleIntent(this))
+                .build();
+        if (sm == null || !sm.isRequestPinShortcutSupported() || !sm.requestPinShortcut(s, null)) {
+            Toast.makeText(this, "Your Home screen doesn't allow this. Long-press the app icon → "
+                    + "Switch 5G / 4G", Toast.LENGTH_LONG).show();
+        }
     }
 
     private void openNetworkSettings() {
