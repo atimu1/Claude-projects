@@ -5,3 +5,4 @@
 - [chinese-reader](chinese-reader): Android app for the Chinese story reader web app (stories, hold-to-see words, quizzes, speaking practice), with an in-app Update button. APK: Releases → chinese-reader.
 - [overlay-switch](overlay-switch): Android Quick Settings tile + widget that turns off all screen overlays (via Shizuku) and puts them back. APK: Releases → overlay-switch.
 - [voice-type](voice-type): Wispr Flow-style voice typing for Android. A mic bubble pops out from the right edge whenever the keyboard is open; tap, talk, tap, and the words (with punctuation) are typed into the box. Uses Groq's free Whisper. APK: Releases → voice-type.
+- [five-g-switch](five-g-switch): Quick Settings tile + widget that switches mobile data between 5G and 4G (via Shizuku). APK: Releases → five-g-switch.

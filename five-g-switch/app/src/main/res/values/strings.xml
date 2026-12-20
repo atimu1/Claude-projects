@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">5G Switch</string>
+    <string name="tile_name">5G</string>
+    <string name="shortcut_toggle">Switch 5G / 4G</string>
+</resources>

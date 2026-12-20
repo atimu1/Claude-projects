@@ -1,0 +1,36 @@
+plugins {
+    id 'com.android.application'
+}
+
+android {
+    namespace 'com.fivegswitch.app'
+    compileSdk 35
+
+    defaultConfig {
+        applicationId 'com.fivegswitch.app'
+        minSdk 26
+        targetSdk 35
+        versionCode((project.findProperty('vc') ?: '1') as Integer)
+        versionName '1.0'
+    }
+
+    // Fixed key so each new build installs over the previous one.
+    signingConfigs {
+        debug {
+            storeFile file('fiveg.keystore')
+            storePassword 'fivegswitch'
+            keyAlias 'fiveg'
+            keyPassword 'fivegswitch'
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}
+
+dependencies {
+    implementation 'dev.rikka.shizuku:api:13.1.5'
+    implementation 'dev.rikka.shizuku:provider:13.1.5'
+}

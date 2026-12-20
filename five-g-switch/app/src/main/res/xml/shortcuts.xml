@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:shortcutId="toggle"
+        android:enabled="true"
+        android:icon="@drawable/ic_launcher"
+        android:shortcutShortLabel="@string/shortcut_toggle">
+        <intent
+            android:action="com.fivegswitch.app.TOGGLE"
+            android:targetPackage="com.fivegswitch.app"
+            android:targetClass="com.fivegswitch.app.ToggleActivity" />
+    </shortcut>
+</shortcuts>

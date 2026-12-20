@@ -1,0 +1,37 @@
+name: 5G Switch APK
+
+on:
+  push:
+    branches: [main]
+    paths: ['five-g-switch/**', '.github/workflows/five-g-switch.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: five-g-switch
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Build
+        run: |
+          chmod +x gradlew
+          VC=$((GITHUB_RUN_NUMBER + 100))
+          ./gradlew assembleDebug --no-daemon -Pvc=$VC
+          cp app/build/outputs/apk/debug/app-debug.apk FiveGSwitch.apk
+          echo $VC > version.txt
+      - name: Publish to the "latest" release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release delete five-g-switch --yes --cleanup-tag || true
+          gh release create five-g-switch FiveGSwitch.apk version.txt --title "5G Switch" \
+            --notes "Open this page on your phone, tap FiveGSwitch.apk, then install."
