@@ -35,7 +35,7 @@ public class MainActivity extends Activity {
     private Prefs prefs;
     private Look look;
     private LinearLayout col, pageMain, pageLook, pageFeed, previewPosts;
-    private Button tabMain, tabFeed, tabLook;
+    private Button tabMain, tabFeed, tabLook, tabUpdate;
     private int tab;
     private final android.os.Handler ui = new android.os.Handler(android.os.Looper.getMainLooper());
     private final Runnable rebuildPreview = this::fillPreview;
@@ -86,6 +86,8 @@ public class MainActivity extends Activity {
         tabs.addView(tabMain);
         tabs.addView(tabFeed);
         tabs.addView(tabLook);
+        tabUpdate = tabButton("Update", v -> quickUpdate());   // works from any tab
+        tabs.addView(tabUpdate);
         col.addView(tabs);
 
         LinearLayout outer = col;
@@ -219,6 +221,7 @@ public class MainActivity extends Activity {
         styleTab(tabMain, t == 0);
         styleTab(tabFeed, t == 1);
         styleTab(tabLook, t == 2);
+        styleTab(tabUpdate, false);
     }
 
     // ---- My feed tab
@@ -558,6 +561,7 @@ public class MainActivity extends Activity {
             int mine = Updater.currentVersion(this);
             runOnUiThread(() -> {
                 if (latest > mine) {
+                    tabUpdate.setText("Update •");
                     updateText.setText("Update available · install now");
                     updateText.setOnClickListener(v -> install());
                 } else if (userAsked) {
@@ -568,10 +572,36 @@ public class MainActivity extends Activity {
         }).start();
     }
 
+    /** The Update tab: one tap checks and, if there's a newer version, installs it. */
+    private void quickUpdate() {
+        if (busy) { toast("Already updating…"); return; }
+        tabUpdate.setText("Checking…");
+        new Thread(() -> {
+            int latest = Updater.latestVersion();
+            int mine = Updater.currentVersion(this);
+            runOnUiThread(() -> {
+                if (latest > mine) {
+                    tabUpdate.setText("Updating…");
+                    toast("Downloading the new version…");
+                    install();
+                    if (!busy) tabUpdate.setText("Update");
+                } else {
+                    tabUpdate.setText("Update");
+                    toast(latest < 0 ? "Couldn't reach GitHub. Try again." : "You're up to date.");
+                }
+            });
+        }).start();
+    }
+
+    private void toast(String msg) {
+        android.widget.Toast.makeText(this, msg, android.widget.Toast.LENGTH_SHORT).show();
+    }
+
     private void install() {
         if (busy) return;
         if (!Updater.ensurePermission(this)) {
             updateText.setText("Allow Feed Guard to install updates, then tap again");
+            toast("Allow Feed Guard to install updates, then tap Update again.");
             return;
         }
         busy = true;
@@ -579,7 +609,12 @@ public class MainActivity extends Activity {
             try {
                 Updater.downloadAndInstall(this, msg -> runOnUiThread(() -> updateText.setText(msg)));
             } catch (Exception e) {
-                runOnUiThread(() -> { busy = false; updateText.setText("Download failed · tap to try again"); });
+                runOnUiThread(() -> {
+                    busy = false;
+                    tabUpdate.setText("Update");
+                    updateText.setText("Download failed · tap to try again");
+                    toast("Download failed. Tap Update to try again.");
+                });
             }
         }).start();
     }
@@ -595,6 +630,7 @@ public class MainActivity extends Activity {
             if (confirm != null) startActivity(confirm);
         } else if (st != PackageInstaller.STATUS_SUCCESS) {
             busy = false;
+            tabUpdate.setText("Update");
             updateText.setText("Install didn't finish · tap to try again");
         }
     }
