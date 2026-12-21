@@ -35,7 +35,7 @@ public class MainActivity extends Activity {
     private Prefs prefs;
     private Look look;
     private LinearLayout col, pageMain, pageLook, pageFeed, previewPosts;
-    private Button tabMain, tabFeed;
+    private Button tabMain, tabFeed, tabLook;
     private int tab;
     private final android.os.Handler ui = new android.os.Handler(android.os.Looper.getMainLooper());
     private final Runnable rebuildPreview = this::fillPreview;
@@ -82,8 +82,10 @@ public class MainActivity extends Activity {
         tabs.setPadding(0, dp(12), 0, 0);
         tabMain = tabButton("Settings", v -> showTab(0));
         tabFeed = tabButton("My feed", v -> showTab(1));
+        tabLook = tabButton("Styles", v -> showTab(2));
         tabs.addView(tabMain);
         tabs.addView(tabFeed);
+        tabs.addView(tabLook);
         col.addView(tabs);
 
         LinearLayout outer = col;
@@ -95,6 +97,7 @@ public class MainActivity extends Activity {
         pageFeed.setOrientation(LinearLayout.VERTICAL);
         outer.addView(pageMain);
         outer.addView(pageFeed);
+        outer.addView(pageLook);
         col = pageMain;
 
         // ---- On / off
@@ -182,9 +185,6 @@ public class MainActivity extends Activity {
         col.addView(button("Copy last Facebook screen report", v -> copyReport(GuardService.lastFb,
                 GuardService.lastFbVerdict, "Facebook")));
 
-        // ---- Colors (filled in by buildLook below)
-        col.addView(pageLook);
-
         // ---- Updates
         section("Updates");
         col.addView(text("Installed: version " + Updater.versionName(this)
@@ -198,7 +198,7 @@ public class MainActivity extends Activity {
         col = pageFeed;
         buildFeed();
         col = outer;
-        showTab(b != null ? Math.min(1, b.getInt("tab")) : 0);
+        showTab(b != null ? Math.min(2, b.getInt("tab")) : 0);
         if (b != null) {   // come back to the same spot after a color change redraws the screen
             int y = b.getInt("scrollY", 0);
             sv.post(() -> sv.scrollTo(0, y));
@@ -215,8 +215,10 @@ public class MainActivity extends Activity {
         tab = t;
         pageMain.setVisibility(t == 0 ? View.VISIBLE : View.GONE);
         pageFeed.setVisibility(t == 1 ? View.VISIBLE : View.GONE);
+        pageLook.setVisibility(t == 2 ? View.VISIBLE : View.GONE);
         styleTab(tabMain, t == 0);
         styleTab(tabFeed, t == 1);
+        styleTab(tabLook, t == 2);
     }
 
     // ---- My feed tab
@@ -363,7 +365,7 @@ public class MainActivity extends Activity {
         col.addView(s);
     }
 
-    // ---- Colors (bottom of the Settings tab)
+    // ---- Styles tab
 
     private void buildLook() {
         section("Cover preview");

@@ -4,7 +4,7 @@ import android.content.Context;
 import android.content.SharedPreferences;
 import android.graphics.Color;
 
-/** Colors of the app and of the cover panel, chosen with the color sliders on the Settings tab. */
+/** Colors of the app and of the cover panel, chosen with the color sliders on the Styles tab. */
 final class Look {
     static final int DEF_APP_BG = 0xFFF5F1E8;
     static final int DEF_ACCENT = 0xFFE4572E;
