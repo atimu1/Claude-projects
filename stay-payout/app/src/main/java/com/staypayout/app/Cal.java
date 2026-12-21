@@ -47,7 +47,7 @@ final class Cal {
     }
 
     static final class Vacancy {
-        String listingName;
+        String listingName, calendarUrl;
         LocalDate from;
         LocalDate until; // next booked or blocked night; null if none ahead
         boolean now;
@@ -384,6 +384,7 @@ final class Cal {
             if (d.isAfter(last)) continue;
             Vacancy v = new Vacancy();
             v.listingName = l.name;
+            v.calendarUrl = calendarUrl(l.url);
             v.from = d;
             v.now = d.equals(today);
             LocalDate next = null;
@@ -400,6 +401,15 @@ final class Cal {
     private static boolean taken(List<Booking> mine, LocalDate night) {
         for (Booking b : mine) if (!night.isBefore(b.start) && night.isBefore(b.end)) return true;
         return false;
+    }
+
+    private static final Pattern LISTING_ID = Pattern.compile("/ical/(\\d+)\\.ics");
+
+    /** The host calendar page for the listing behind an export link (all calendars if unknown). */
+    static String calendarUrl(String exportUrl) {
+        Matcher m = LISTING_ID.matcher(exportUrl == null ? "" : exportUrl);
+        return m.find() ? "https://www.airbnb.com/multicalendar/" + m.group(1)
+                : "https://www.airbnb.com/multicalendar";
     }
 
     // ---- Wording ----

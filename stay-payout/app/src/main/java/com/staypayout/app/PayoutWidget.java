@@ -236,12 +236,20 @@ public class PayoutWidget extends AppWidgetProvider {
         for (Cal.Vacancy vac : Cal.vacancies(p, Cal.vacDays(p))) {
             if (rows >= maxRows(p)) break;
             String text = Cal.vacancyText(vac);
+            PendingIntent open = PendingIntent.getActivity(c, 3000 + rows,
+                    new Intent(Intent.ACTION_VIEW, android.net.Uri.parse(vac.calendarUrl))
+                            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+                    PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+            RemoteViews r;
             if (!vac.from.isAfter(flashBy)) {
-                v.addView(R.id.l_rows, flashRow(c, "VACANT", text,
-                        R.drawable.flash_vac_a, R.drawable.flash_vac_b, null));
+                r = flashRow(c, "VACANT", text, R.drawable.flash_vac_a, R.drawable.flash_vac_b, null);
+                r.setOnClickPendingIntent(R.id.r_a, open);
+                r.setOnClickPendingIntent(R.id.r_b, open);
             } else {
-                v.addView(R.id.l_rows, row(c, t, "VACANT", R.drawable.tag_vac, text, null));
+                r = row(c, t, "VACANT", R.drawable.tag_vac, text, null);
+                r.setOnClickPendingIntent(R.id.r_row, open);
             }
+            v.addView(R.id.l_rows, r);
             rows++;
         }
         if (rows == 0) {

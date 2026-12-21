@@ -359,11 +359,13 @@ public class MainActivity extends Activity {
             if (vs.isEmpty()) vacList.addView(text("All booked for the next " + days + " days", mute, 14));
             LocalDate flashBy = LocalDate.now().plusDays(Cal.vacFlashDays(p));
             for (Cal.Vacancy v : vs) {
-                String sub = v.until == null ? "No booking after this yet"
-                        : "Next booked night: " + Cal.day(v.until);
+                String sub = (v.until == null ? "No booking after this yet"
+                        : "Next booked night: " + Cal.day(v.until)) + " · tap to open calendar";
                 View row = eventRow("VACANT", 0xFFE11D48, (v.now ? "Now · " : Cal.day(v.from) + " · ")
                         + v.listingName, sub, false, ink, mute, null);
                 if (!v.from.isAfter(flashBy)) row.setBackground(Ui.round(this, 0x33E11D48, 12, 0xFFE11D48));
+                final String cal = v.calendarUrl;
+                row.setOnClickListener(x -> openUrl(cal));
                 vacList.addView(row);
             }
         }
@@ -392,6 +394,14 @@ public class MainActivity extends Activity {
                 })
                 .setNegativeButton("Cancel", null)
                 .show();
+    }
+
+    private void openUrl(String url) {
+        try {
+            startActivity(new Intent(Intent.ACTION_VIEW, android.net.Uri.parse(url)));
+        } catch (RuntimeException e) {
+            vacStatus.setText("Couldn't open " + url);
+        }
     }
 
     private static String shortUrl(String u) {
