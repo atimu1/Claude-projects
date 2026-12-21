@@ -403,12 +403,18 @@ final class Cal {
         return false;
     }
 
-    private static final Pattern LISTING_ID = Pattern.compile("/ical/(\\d+)\\.ics");
+    private static final Pattern LISTING_ID = Pattern.compile("ical/(\\d+)");
 
     /** The host calendar page for the listing behind an export link (all calendars if unknown). */
     static String calendarUrl(String exportUrl) {
-        Matcher m = LISTING_ID.matcher(exportUrl == null ? "" : exportUrl);
-        return m.find() ? "https://www.airbnb.com/multicalendar/" + m.group(1)
+        String u = exportUrl == null ? "" : exportUrl;
+        Matcher m = LISTING_ID.matcher(u);
+        String id = m.find() ? m.group(1) : null;
+        if (id == null) {
+            Matcher any = Pattern.compile("(\\d{6,})").matcher(u);
+            if (any.find()) id = any.group(1);
+        }
+        return id != null ? "https://www.airbnb.com/multicalendar/" + id
                 : "https://www.airbnb.com/multicalendar";
     }
 

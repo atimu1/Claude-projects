@@ -330,7 +330,8 @@ public class MainActivity extends Activity {
         listingList.removeAllViews();
         if (ls.isEmpty()) listingList.addView(text("No calendars yet", mute, 14));
         for (Cal.Listing l : ls) {
-            String sub = l.error != null ? l.error : shortUrl(l.url);
+            String sub = (l.error != null ? l.error + "\n" : "") + l.url
+                    + "\nCalendar: " + Cal.calendarUrl(l.url).replace("https://www.", "");
             boolean armed = l.id.equals(removeArmed);
             LinearLayout row = (LinearLayout) eventRow(null, 0, l.name, sub, false, ink,
                     l.error != null ? 0xFFE11D48 : mute, null);
@@ -362,7 +363,8 @@ public class MainActivity extends Activity {
             LocalDate flashBy = LocalDate.now().plusDays(Cal.vacFlashDays(p));
             for (Cal.Vacancy v : vs) {
                 String sub = (v.until == null ? "No booking after this yet"
-                        : "Next booked night: " + Cal.day(v.until)) + " · tap to open calendar";
+                        : "Next booked night: " + Cal.day(v.until))
+                        + "\nOpens " + v.calendarUrl.replace("https://www.", "");
                 View row = eventRow("VACANT", 0xFFE11D48, (v.now ? "Now · " : Cal.day(v.from) + " · ")
                         + v.listingName, sub, false, ink, mute, null);
                 if (!v.from.isAfter(flashBy)) row.setBackground(Ui.round(this, 0x33E11D48, 12, 0xFFE11D48));
