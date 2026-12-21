@@ -215,6 +215,8 @@ public class MainActivity extends Activity {
         newUrl = findViewById(R.id.new_url);
 
         syncNow.setOnClickListener(v -> sync());
+        findViewById(R.id.open_browser).setOnClickListener(v -> { OpenActivity.setInBrowser(p, true); styleOpenIn(); });
+        findViewById(R.id.open_app).setOnClickListener(v -> { OpenActivity.setInBrowser(p, false); styleOpenIn(); });
         stayDays.addTextChangedListener(watcher(() -> saveInt(stayDays, "stayDays", 0, 60)));
         vacDays.addTextChangedListener(watcher(() -> saveInt(vacDays, "vacDays", 0, 365)));
         vacFlash.addTextChangedListener(watcher(() -> saveInt(vacFlash, "vacFlashDays", 0, 365)));
@@ -396,9 +398,15 @@ public class MainActivity extends Activity {
                 .show();
     }
 
+    private void styleOpenIn() {
+        boolean b = OpenActivity.inBrowser(p);
+        Ui.chip(findViewById(R.id.open_browser), this, p, b);
+        Ui.chip(findViewById(R.id.open_app), this, p, !b);
+    }
+
     private void openUrl(String url) {
         try {
-            startActivity(new Intent(Intent.ACTION_VIEW, android.net.Uri.parse(url)));
+            startActivity(OpenActivity.intent(this, url));
         } catch (RuntimeException e) {
             vacStatus.setText("Couldn't open " + url);
         }
@@ -644,6 +652,7 @@ public class MainActivity extends Activity {
         refresh();
         renderCalendars();
         renderSections();
+        styleOpenIn();
         updatePreview();
     }
 

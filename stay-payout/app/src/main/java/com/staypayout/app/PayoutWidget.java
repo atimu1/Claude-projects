@@ -237,8 +237,7 @@ public class PayoutWidget extends AppWidgetProvider {
             if (rows >= maxRows(p)) break;
             String text = Cal.vacancyText(vac);
             PendingIntent open = PendingIntent.getActivity(c, 3000 + rows,
-                    new Intent(Intent.ACTION_VIEW, android.net.Uri.parse(vac.calendarUrl))
-                            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+                    OpenActivity.intent(c, vac.calendarUrl),
                     PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
             RemoteViews r;
             if (!vac.from.isAfter(flashBy)) {
