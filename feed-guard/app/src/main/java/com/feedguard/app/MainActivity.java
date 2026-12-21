@@ -492,8 +492,20 @@ public class MainActivity extends Activity {
         b.setText(label);
         b.setAllCaps(false);
         b.setOnClickListener(l);
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, dp(42), 1);
-        lp.setMargins(dp(4), 0, dp(4), 0);
+        // Plain pill: no Button padding, minimum size or shadow, so four labels fit on one line.
+        b.setStateListAnimator(null);
+        b.setElevation(0);
+        b.setMinWidth(0);
+        b.setMinimumWidth(0);
+        b.setMinHeight(0);
+        b.setMinimumHeight(0);
+        b.setPadding(dp(2), 0, dp(2), 0);
+        b.setMaxLines(1);
+        b.setSingleLine(true);
+        b.setGravity(Gravity.CENTER);
+        b.setAutoSizeTextTypeUniformWithConfiguration(10, 15, 1, TypedValue.COMPLEX_UNIT_SP);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, dp(40), 1);
+        lp.setMargins(dp(3), 0, dp(3), 0);
         b.setLayoutParams(lp);
         return b;
     }
