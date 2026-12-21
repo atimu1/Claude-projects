@@ -16,6 +16,7 @@ import android.os.Bundle;
  */
 public class OpenActivity extends Activity {
     static final String EXTRA_URL = "url";
+    static final String EXTRA_APP = "app";
 
     static boolean inBrowser(SharedPreferences p) { return !"app".equals(p.getString("openIn", "browser")); }
     static void setInBrowser(SharedPreferences p, boolean b) { p.edit().putString("openIn", b ? "browser" : "app").apply(); }
@@ -33,23 +34,35 @@ public class OpenActivity extends Activity {
         finish();
     }
 
+    static final String AIRBNB = "com.airbnb.android";
+
     private void open(String url) {
-        Intent view = new Intent(Intent.ACTION_VIEW, Uri.parse(url));
-        if (inBrowser(Calc.prefs(this))) {
+        Uri uri = Uri.parse(url);
+        Intent view = new Intent(Intent.ACTION_VIEW, uri);
+        boolean forceApp = getIntent().getBooleanExtra(EXTRA_APP, false);
+        if ("airbnb".equals(uri.getScheme())) {
+            // The Airbnb app's own link type: only the Airbnb app opens it.
+            if (tryStart(view)) return;
+        } else if (forceApp || !inBrowser(Calc.prefs(this))) {
+            if (tryStart(new Intent(view).setPackage(AIRBNB))) return;
+        } else {
             String pkg = browserPackage();
             if (pkg != null) {
-                try {
-                    startActivity(new Intent(view).setPackage(pkg));
-                    return;
-                } catch (ActivityNotFoundException ignored) {
-                    // fall through to the normal way
-                }
+                // Same app id each time, so Chrome reuses one tab instead of opening a new one.
+                Intent b = new Intent(view).setPackage(pkg)
+                        .putExtra(android.provider.Browser.EXTRA_APPLICATION_ID, getPackageName());
+                if (tryStart(b)) return;
             }
         }
+        tryStart(view);
+    }
+
+    private boolean tryStart(Intent i) {
         try {
-            startActivity(view);
-        } catch (ActivityNotFoundException ignored) {
-            // nothing can open web links
+            startActivity(i);
+            return true;
+        } catch (ActivityNotFoundException | SecurityException e) {
+            return false;
         }
     }
 

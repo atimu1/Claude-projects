@@ -404,6 +404,42 @@
                     android:text="Airbnb app"
                     android:textSize="15sp" />
             </LinearLayout>
+            <View android:layout_width="match_parent" android:layout_height="24dp" />
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:tag="title"
+                android:text="Find the link that opens one calendar"
+                android:textSize="18sp" />
+            <TextView
+                android:id="@+id/tester_note"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="6dp"
+                android:tag="mute"
+                android:text="Airbnb doesn\'t publish this, so try each format on one listing. Tap Try: it opens in the Airbnb app. When one lands on that listing\'s own calendar, tap Use and every vacancy will open that way."
+                android:textSize="13sp" />
+            <LinearLayout
+                android:id="@+id/link_tester"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="8dp"
+                android:orientation="vertical" />
+            <TextView style="@style/Label" android:tag="mute" android:text="Or type your own format ({id} = listing ID)" />
+            <EditText android:id="@+id/link_custom" style="@style/Field" android:inputType="textUri" android:tag="field" android:textSize="14sp" />
+            <TextView
+                android:id="@+id/link_custom_use"
+                android:layout_width="wrap_content"
+                android:layout_height="44dp"
+                android:layout_marginTop="8dp"
+                android:clickable="true"
+                android:focusable="true"
+                android:gravity="center"
+                android:paddingStart="16dp"
+                android:paddingEnd="16dp"
+                android:tag="btn2"
+                android:text="Use this format"
+                android:textSize="14sp" />
             <TextView
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"

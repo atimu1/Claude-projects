@@ -215,6 +215,16 @@ public class MainActivity extends Activity {
         newUrl = findViewById(R.id.new_url);
 
         syncNow.setOnClickListener(v -> sync());
+        findViewById(R.id.link_custom_use).setOnClickListener(v -> {
+            String f = ((EditText) findViewById(R.id.link_custom)).getText().toString().trim();
+            if (!f.contains("{id}")) {
+                ((TextView) findViewById(R.id.tester_note)).setText("Put {id} where the listing ID goes, e.g. airbnb://something/{id}");
+                return;
+            }
+            Cal.setLinkPattern(p, f);
+            renderCalendars();
+            PayoutWidget.updateAll(this);
+        });
         findViewById(R.id.open_browser).setOnClickListener(v -> { OpenActivity.setInBrowser(p, true); styleOpenIn(); });
         findViewById(R.id.open_app).setOnClickListener(v -> { OpenActivity.setInBrowser(p, false); styleOpenIn(); });
         stayDays.addTextChangedListener(watcher(() -> saveInt(stayDays, "stayDays", 0, 60)));
@@ -331,7 +341,7 @@ public class MainActivity extends Activity {
         if (ls.isEmpty()) listingList.addView(text("No calendars yet", mute, 14));
         for (Cal.Listing l : ls) {
             String sub = (l.error != null ? l.error + "\n" : "") + l.url
-                    + "\nCalendar: " + Cal.calendarUrl(l.url).replace("https://www.", "");
+                    + "\nCalendar: " + Cal.calendarUrl(p, l.url).replace("https://www.", "");
             boolean armed = l.id.equals(removeArmed);
             LinearLayout row = (LinearLayout) eventRow(null, 0, l.name, sub, false, ink,
                     l.error != null ? 0xFFE11D48 : mute, null);
@@ -353,6 +363,8 @@ public class MainActivity extends Activity {
                     ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.MATCH_PARENT));
             listingList.addView(row);
         }
+
+        renderTester();
 
         // Vacancies
         vacList.removeAllViews();
@@ -398,6 +410,65 @@ public class MainActivity extends Activity {
                 })
                 .setNegativeButton("Cancel", null)
                 .show();
+    }
+
+    /** Rows of candidate link formats for the first listing, each with Try and Use. */
+    private void renderTester() {
+        LinearLayout box = findViewById(R.id.link_tester);
+        box.removeAllViews();
+        int bg = Look.appBg(p);
+        int ink = Look.ink(bg), mute = Look.mute(bg);
+        Cal.Listing sample = null;
+        String id = null;
+        for (Cal.Listing l : Cal.listings(p)) {
+            id = Cal.listingId(l.url);
+            if (id != null) { sample = l; break; }
+        }
+        if (sample == null) {
+            box.addView(text(Cal.listings(p).isEmpty() ? "Add a calendar on the Stays tab first"
+                    : "No listing ID found in your calendar links", mute, 14));
+            return;
+        }
+        box.addView(text("Testing with " + sample.name + " (ID " + id + ")", ink, 14));
+        String current = Cal.linkPattern(p);
+        for (String pattern : Cal.LINK_CANDIDATES) {
+            final String url = pattern.replace("{id}", id);
+            boolean chosen = pattern.equals(current);
+            LinearLayout row = new LinearLayout(this);
+            row.setOrientation(LinearLayout.HORIZONTAL);
+            row.setGravity(Gravity.CENTER_VERTICAL);
+            int pad = Ui.dp(this, 8);
+            row.setPadding(pad + 4, pad, pad, pad);
+            int acc = Look.accentOn(Look.appAccent(p), bg);
+            row.setBackground(Ui.round(this, Look.chip(bg), 12, chosen ? acc : 0));
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            lp.topMargin = Ui.dp(this, 6);
+            TextView t = text((chosen ? "✓ " : "") + pattern.replace("https://www.", ""), chosen ? ink : mute, 12);
+            row.addView(t, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+            TextView tryB = text("Try", ink, 14);
+            TextView useB = text("Use", ink, 14);
+            for (TextView btn : new TextView[]{tryB, useB}) {
+                btn.setGravity(Gravity.CENTER);
+                btn.setPadding(Ui.dp(this, 12), 0, Ui.dp(this, 12), 0);
+                LinearLayout.LayoutParams bl = new LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.WRAP_CONTENT, Ui.dp(this, 36));
+                bl.setMarginStart(Ui.dp(this, 6));
+                row.addView(btn, bl);
+            }
+            Ui.chip(tryB, this, p, false);
+            Ui.chip(useB, this, p, chosen);
+            tryB.setOnClickListener(v -> startActivity(
+                    OpenActivity.intent(this, url).putExtra(OpenActivity.EXTRA_APP, true)));
+            useB.setOnClickListener(v -> {
+                Cal.setLinkPattern(p, pattern);
+                OpenActivity.setInBrowser(p, false);
+                renderCalendars();
+                styleOpenIn();
+                PayoutWidget.updateAll(this);
+            });
+            box.addView(row, lp);
+        }
     }
 
     private void styleOpenIn() {

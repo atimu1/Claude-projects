@@ -384,7 +384,7 @@ final class Cal {
             if (d.isAfter(last)) continue;
             Vacancy v = new Vacancy();
             v.listingName = l.name;
-            v.calendarUrl = calendarUrl(l.url);
+            v.calendarUrl = calendarUrl(p, l.url);
             v.from = d;
             v.now = d.equals(today);
             LocalDate next = null;
@@ -405,17 +405,39 @@ final class Cal {
 
     private static final Pattern LISTING_ID = Pattern.compile("ical/(\\d+)");
 
-    /** The host calendar page for the listing behind an export link (all calendars if unknown). */
-    static String calendarUrl(String exportUrl) {
+    /** Link formats to try for opening one listing's calendar; {id} is the listing ID. */
+    static final String[] LINK_CANDIDATES = {
+            "https://www.airbnb.com/multicalendar/{id}",
+            "airbnb://multicalendar/{id}",
+            "airbnb://d/multicalendar/{id}",
+            "airbnb://hosting/calendar/{id}",
+            "airbnb://d/hosting/calendar/{id}",
+            "airbnb://calendar/{id}",
+            "airbnb://host_calendar/{id}",
+            "airbnb://d/host_calendar?listing_id={id}",
+            "https://www.airbnb.com/hosting/calendar/{id}",
+            "https://www.airbnb.com/hosting/listings/{id}/calendar",
+            "https://www.airbnb.com/manage-your-space/{id}/calendar",
+            "https://www.airbnb.com/rooms/{id}"
+    };
+    static final String DEFAULT_PATTERN = LINK_CANDIDATES[0];
+
+    static String linkPattern(SharedPreferences p) { return p.getString("calPattern", DEFAULT_PATTERN); }
+    static void setLinkPattern(SharedPreferences p, String pattern) { p.edit().putString("calPattern", pattern).apply(); }
+
+    /** The listing ID inside an Airbnb export link, or null. */
+    static String listingId(String exportUrl) {
         String u = exportUrl == null ? "" : exportUrl;
         Matcher m = LISTING_ID.matcher(u);
-        String id = m.find() ? m.group(1) : null;
-        if (id == null) {
-            Matcher any = Pattern.compile("(\\d{6,})").matcher(u);
-            if (any.find()) id = any.group(1);
-        }
-        return id != null ? "https://www.airbnb.com/multicalendar/" + id
-                : "https://www.airbnb.com/multicalendar";
+        if (m.find()) return m.group(1);
+        Matcher any = Pattern.compile("(\\d{6,})").matcher(u);
+        return any.find() ? any.group(1) : null;
+    }
+
+    /** The link that opens this listing's calendar, using the chosen format. */
+    static String calendarUrl(SharedPreferences p, String exportUrl) {
+        String id = listingId(exportUrl);
+        return id != null ? linkPattern(p).replace("{id}", id) : "https://www.airbnb.com/multicalendar";
     }
 
     // ---- Wording ----
