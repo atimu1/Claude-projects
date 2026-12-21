@@ -74,6 +74,7 @@ public class DictateService extends AccessibilityService implements Panel.Listen
     private boolean dragging;
     private int recMode;
     private AccessibilityNodeInfo target;
+    private AccessibilityNodeInfo lastBox;
     private String targetApp = "";
 
     private final SharedPreferences.OnSharedPreferenceChangeListener lookChanged = (sp, key) -> applyLook();
@@ -195,6 +196,17 @@ public class DictateService extends AccessibilityService implements Panel.Listen
 
     @Override
     public void onAccessibilityEvent(AccessibilityEvent event) {
+        // Remember the last text box you touched or typed in. Some apps (ChatGPT, for one)
+        // don't report their box as "focused", so this is often the only way to find it.
+        int t = event.getEventType();
+        if (t == AccessibilityEvent.TYPE_VIEW_FOCUSED || t == AccessibilityEvent.TYPE_VIEW_CLICKED
+                || t == AccessibilityEvent.TYPE_VIEW_TEXT_CHANGED
+                || t == AccessibilityEvent.TYPE_VIEW_TEXT_SELECTION_CHANGED) {
+            try {
+                AccessibilityNodeInfo src = event.getSource();
+                if (src != null && src.isEditable() && !src.isPassword()) lastBox = src;
+            } catch (RuntimeException ignored) { }
+        }
         main.removeCallbacks(reposition);
         main.postDelayed(reposition, 60);
     }
@@ -412,7 +424,7 @@ public class DictateService extends AccessibilityService implements Panel.Listen
             openApp();
             return;
         }
-        try { target = findFocus(AccessibilityNodeInfo.FOCUS_INPUT); } catch (RuntimeException e) { target = null; }
+        target = findBox();
         targetApp = appName(target);
 
         recording = true;
@@ -606,15 +618,79 @@ public class DictateService extends AccessibilityService implements Panel.Listen
 
     private void insert(String text) {
         AccessibilityNodeInfo node = target;
-        if (node != null && !node.refresh()) node = null;
+        if (node != null && (!node.refresh() || !node.isEditable())) node = null;
+        if (node == null) node = findBox();
         if (node == null) {
-            try { node = findFocus(AccessibilityNodeInfo.FOCUS_INPUT); } catch (RuntimeException ignored) { }
+            copy(text, false);
+            toast("Couldn't find the text box, so it's copied. Tap it in your keyboard's clipboard.");
+            return;
         }
-        if (node != null && node.isEditable() && setText(node, text)) return;
-        if (node != null && node.isEditable() && paste(node, text)) return;
-        copy(text);
-        toast(node == null ? "Copied (no text box was open). It's also in History."
-                : "Copied. Long-press the box and tap Paste.");
+        if (setText(node, text)) return;
+        // Some boxes only accept text once they're focused.
+        node.performAction(AccessibilityNodeInfo.ACTION_FOCUS);
+        node.performAction(AccessibilityNodeInfo.ACTION_CLICK);
+        node.refresh();
+        if (setText(node, text)) return;
+        if (paste(node, text)) return;
+        copy(text, false);
+        toast("This box doesn't accept typed-in text, so it's copied. Tap it in your keyboard's clipboard.");
+    }
+
+    /**
+     * The text box to type into. Tries, in order: the box that reports focus, the last box you
+     * touched or typed in, then any text box on screen (the focused one, else the lowest one,
+     * which is usually the chat/message box above the keyboard).
+     */
+    private AccessibilityNodeInfo findBox() {
+        AccessibilityNodeInfo n = null;
+        try { n = findFocus(AccessibilityNodeInfo.FOCUS_INPUT); } catch (RuntimeException ignored) { }
+        if (usable(n)) return n;
+        if (n != null) {
+            AccessibilityNodeInfo inside = searchEditable(n);
+            if (inside != null) return inside;
+        }
+        if (lastBox != null) {
+            try {
+                if (lastBox.refresh() && usable(lastBox)) return lastBox;
+            } catch (RuntimeException ignored) { }
+        }
+        try {
+            for (AccessibilityWindowInfo w : getWindows()) {
+                if (w.getType() != AccessibilityWindowInfo.TYPE_APPLICATION) continue;
+                AccessibilityNodeInfo root = w.getRoot();
+                if (root == null) continue;
+                AccessibilityNodeInfo found = searchEditable(root);
+                if (found != null) return found;
+            }
+        } catch (RuntimeException ignored) { }
+        return null;
+    }
+
+    private static boolean usable(AccessibilityNodeInfo n) {
+        return n != null && n.isEditable() && !n.isPassword() && n.isVisibleToUser();
+    }
+
+    /** Looks through a part of the screen for a text box: the focused one first, else the lowest. */
+    private static AccessibilityNodeInfo searchEditable(AccessibilityNodeInfo root) {
+        java.util.ArrayDeque<AccessibilityNodeInfo> queue = new java.util.ArrayDeque<>();
+        queue.add(root);
+        AccessibilityNodeInfo lowest = null;
+        int lowestBottom = -1, seen = 0;
+        Rect r = new Rect();
+        while (!queue.isEmpty() && seen < 1500) {
+            AccessibilityNodeInfo n = queue.poll();
+            seen++;
+            if (n == null) continue;
+            if (usable(n)) {
+                if (n.isFocused()) return n;
+                n.getBoundsInScreen(r);
+                if (r.bottom > lowestBottom) { lowestBottom = r.bottom; lowest = n; }
+            }
+            for (int i = 0; i < n.getChildCount(); i++) {
+                try { queue.add(n.getChild(i)); } catch (RuntimeException ignored) { }
+            }
+        }
+        return lowest;
     }
 
     private boolean setText(AccessibilityNodeInfo node, String text) {
@@ -646,14 +722,30 @@ public class DictateService extends AccessibilityService implements Panel.Listen
     }
 
     private boolean paste(AccessibilityNodeInfo node, String text) {
-        copy(text);
-        return node.performAction(AccessibilityNodeInfo.ACTION_PASTE);
+        copy(text, true);
+        boolean ok = node.performAction(AccessibilityNodeInfo.ACTION_PASTE);
+        if (!ok) return false;
+        // Don't leave it sitting on the clipboard.
+        main.postDelayed(() -> {
+            try {
+                ClipboardManager cm = (ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
+                if (Build.VERSION.SDK_INT >= 28) cm.clearPrimaryClip();
+            } catch (RuntimeException ignored) { }
+        }, 400);
+        return true;
     }
 
-    private void copy(String text) {
+    /** hidden = ask keyboards not to keep it in their clipboard history (Android 13+). */
+    private void copy(String text, boolean hidden) {
         try {
             ClipboardManager cm = (ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
-            cm.setPrimaryClip(ClipData.newPlainText("Voice Type", text));
+            ClipData clip = ClipData.newPlainText("Voice Type", text);
+            if (hidden) {
+                android.os.PersistableBundle extras = new android.os.PersistableBundle();
+                extras.putBoolean("android.content.extra.IS_SENSITIVE", true);
+                clip.getDescription().setExtras(extras);
+            }
+            cm.setPrimaryClip(clip);
         } catch (RuntimeException ignored) { }
     }
 
