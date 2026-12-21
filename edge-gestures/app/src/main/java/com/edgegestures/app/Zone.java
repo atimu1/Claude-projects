@@ -1,0 +1,88 @@
+package com.edgegestures.app;
+
+import org.json.JSONArray;
+import org.json.JSONException;
+import org.json.JSONObject;
+
+/** One strip along the left or right edge of the screen, with its gestures and look. */
+final class Zone {
+    static final int LEFT = 0, RIGHT = 1;
+
+    // What the strip does while the keyboard is open.
+    static final int KB_ALWAYS = 0;   // stays where it is
+    static final int KB_HIDE = 1;     // goes away while the keyboard is open
+    static final int KB_ONLY = 2;     // only there while the keyboard is open, sitting right above it
+    static final int KB_MOVE = 3;     // always there, and jumps up above the keyboard while it is open
+    static final String[] KB_LABELS = {
+            "Stay put", "Hide", "Only show, above it", "Move above it"};
+
+    // Gesture slots. The "& hold" version of a direction is at index + 3.
+    static final int IN = 0, UP = 1, DOWN = 2, IN_HOLD = 3, UP_HOLD = 4, DOWN_HOLD = 5;
+    static final String[] GESTURE_LABELS = {
+            "Swipe in", "Swipe up", "Swipe down",
+            "Swipe in & hold", "Swipe up & hold", "Swipe down & hold"};
+
+    String name = "Zone";
+    int side = LEFT;
+    /** Top and bottom of the strip, as % of the screen height (0 = top). */
+    int top = 20, bottom = 60;
+    /** How far in from the edge the strip reaches, in dp. */
+    int widthDp = 18;
+    int kb = KB_ALWAYS;
+    int color = 0xFF4FB3A9;
+    /** 0 = invisible, 100 = solid. */
+    int opacity = 25;
+    /** Action codes per gesture slot ("" = nothing; see Actions). */
+    final String[] actions = {"", "", "", "", "", ""};
+
+    int colorWithAlpha(int extra) {
+        int a = Math.min(255, Math.round(opacity * 255 / 100f) + extra);
+        return (a << 24) | (color & 0x00FFFFFF);
+    }
+
+    boolean hasAnyAction() {
+        for (String a : actions) if (a != null && !a.isEmpty()) return true;
+        return false;
+    }
+
+    JSONObject toJson() throws JSONException {
+        JSONObject o = new JSONObject();
+        o.put("name", name);
+        o.put("side", side);
+        o.put("top", top);
+        o.put("bottom", bottom);
+        o.put("width", widthDp);
+        o.put("kb", kb);
+        o.put("color", color);
+        o.put("opacity", opacity);
+        JSONArray a = new JSONArray();
+        for (String s : actions) a.put(s == null ? "" : s);
+        o.put("actions", a);
+        return o;
+    }
+
+    static Zone fromJson(JSONObject o) {
+        Zone z = new Zone();
+        z.name = o.optString("name", "Zone");
+        z.side = o.optInt("side", LEFT);
+        z.top = o.optInt("top", 20);
+        z.bottom = o.optInt("bottom", 60);
+        z.widthDp = o.optInt("width", 18);
+        z.kb = o.optInt("kb", KB_ALWAYS);
+        z.color = o.optInt("color", 0xFF4FB3A9);
+        z.opacity = o.optInt("opacity", 25);
+        JSONArray a = o.optJSONArray("actions");
+        if (a != null) for (int i = 0; i < z.actions.length && i < a.length(); i++) {
+            z.actions[i] = a.optString(i, "");
+        }
+        return z;
+    }
+
+    Zone copy() {
+        try {
+            return fromJson(toJson());
+        } catch (JSONException e) {
+            return new Zone();
+        }
+    }
+}
