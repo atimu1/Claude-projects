@@ -23,20 +23,14 @@ final class Look {
             R.drawable.bg_r0, R.drawable.bg_r1, R.drawable.bg_r2, R.drawable.bg_r3
     };
 
-    // App look (same palettes as Feed Guard). First rows calm, last rows vibrant.
-    static final int[] APP_BG = {0xFFFFFFFF, 0xFFF5F1E8, 0xFFE8F0FE, 0xFFFDE2E4,
-            0xFF1F2933, 0xFF000000, 0xFF0B3D2E, 0xFF2D1B4E,
-            0xFFFF2D95, 0xFF0066FF, 0xFF7B2FF7, 0xFFFF6B00,
-            0xFF00C2C7, 0xFFFFD400, 0xFFFF1744, 0xFF00C853};
-    static final int[] APP_ACCENT = {0xFF0B4F8A, 0xFF2E7D4F, 0xFF1E6FD9, 0xFF8E44AD,
-            0xFFD81B60, 0xFFF2B705, 0xFF009688, 0xFFE4572E,
-            0xFF00E676, 0xFFFF4081, 0xFF00B0FF, 0xFFD500F9,
-            0xFFFFEA00, 0xFFFF3D00, 0xFF1DE9B6, 0xFF651FFF};
+    // Default app colors (picked with the color sliders).
+    static final int DEF_APP_BG = 0xFFFFFFFF;
+    static final int DEF_APP_ACCENT = 0xFF0B4F8A;
 
     private Look() {}
 
-    static int appBg(SharedPreferences p)     { return p.getInt("app_bg", APP_BG[0]); }
-    static int appAccent(SharedPreferences p) { return p.getInt("app_accent", APP_ACCENT[0]); }
+    static int appBg(SharedPreferences p)     { return p.getInt("app_bg", DEF_APP_BG); }
+    static int appAccent(SharedPreferences p) { return p.getInt("app_accent", DEF_APP_ACCENT); }
     /** The app's own background: 0 = wallpaper shows fully, 100 = solid. */
     static int appOpacity(SharedPreferences p) { return Math.max(0, Math.min(100, p.getInt("app_opacity", 100))); }
     static int appBgWithAlpha(SharedPreferences p) {
@@ -47,17 +41,32 @@ final class Look {
         p.edit().remove("app_bg").remove("app_accent").remove("app_opacity").apply();
     }
 
-    static int accentIdx(SharedPreferences p) { return clamp(p.getInt("accentIdx", 0), ACCENTS.length); }
-    static int bgIdx(SharedPreferences p)     { return clamp(p.getInt("bgIdx", 0), BGS.length); }
+    /** The preset chip drawable closest to the widget accent (used before Android 12). */
+    static int accentIdx(SharedPreferences p) {
+        int a = accent(p), best = 0;
+        long bestD = Long.MAX_VALUE;
+        for (int i = 0; i < ACCENTS.length; i++) {
+            long dr = Color.red(a) - Color.red(ACCENTS[i]);
+            long dg = Color.green(a) - Color.green(ACCENTS[i]);
+            long db = Color.blue(a) - Color.blue(ACCENTS[i]);
+            long d = dr * dr + dg * dg + db * db;
+            if (d < bestD) { bestD = d; best = i; }
+        }
+        return best;
+    }
+    private static int oldAccentIdx(SharedPreferences p) { return clamp(p.getInt("accentIdx", 0), ACCENTS.length); }
+    private static int oldBgIdx(SharedPreferences p)     { return clamp(p.getInt("bgIdx", 0), BGS.length); }
     static int radiusIdx(SharedPreferences p) { return clamp(p.getInt("radiusIdx", 2), RADIUS_DP.length); }
     /** Widget background opacity, 0 to 100. */
     static int opacity(SharedPreferences p)   { return Math.max(0, Math.min(100, p.getInt("opacity", 100))); }
 
-    static int accent(SharedPreferences p) { return ACCENTS[accentIdx(p)]; }
-    static int bg(SharedPreferences p)     { return BGS[bgIdx(p)]; }
+    /** Widget accent: the slider's color, or the old preset if the slider was never moved. */
+    static int accent(SharedPreferences p) { return p.getInt("w_accent", ACCENTS[oldAccentIdx(p)]); }
+    static int bg(SharedPreferences p)     { return p.getInt("w_bg", BGS[oldBgIdx(p)]); }
 
     static void reset(SharedPreferences p) {
-        p.edit().remove("accentIdx").remove("bgIdx").remove("radiusIdx").remove("opacity").apply();
+        p.edit().remove("accentIdx").remove("bgIdx").remove("w_accent").remove("w_bg")
+                .remove("radiusIdx").remove("opacity").apply();
     }
 
     static boolean dark(int c) {

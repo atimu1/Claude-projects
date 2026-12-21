@@ -84,6 +84,10 @@ public class MainActivity extends Activity {
         paintWindow();
 
         showPage(b != null ? b.getInt("page", PAGE_MAIN) : PAGE_MAIN);
+        if (b != null) {   // come back to the same spot after a color change redraws the screen
+            int y = b.getInt("scrollY", 0);
+            scroll.post(() -> scroll.scrollTo(0, y));
+        }
         check(false);
     }
 
@@ -91,6 +95,7 @@ public class MainActivity extends Activity {
     protected void onSaveInstanceState(Bundle out) {
         super.onSaveInstanceState(out);
         out.putInt("page", page);
+        out.putInt("scrollY", scroll.getScrollY());
     }
 
     // ---- top bar with the ☰ menu on the right
@@ -126,7 +131,6 @@ public class MainActivity extends Activity {
     private void openMenu(View anchor) {
         android.widget.PopupMenu m = new android.widget.PopupMenu(this, anchor, Gravity.END);
         m.getMenu().add(0, PAGE_MAIN, 0, (page == PAGE_MAIN ? "• " : "") + "Main");
-        m.getMenu().add(0, PAGE_LOOK, 1, (page == PAGE_LOOK ? "• " : "") + "Appearance");
         m.getMenu().add(0, PAGE_HISTORY, 2, (page == PAGE_HISTORY ? "• " : "") + "History");
         m.getMenu().add(0, 99, 3, updateReady ? "Update now (new version)" : "Update");
         m.setOnMenuItemClickListener(item -> {
@@ -142,10 +146,7 @@ public class MainActivity extends Activity {
         col.removeAllViews();
         keyStatus = micStatus = svcStatus = null;
         historyList = null;
-        if (p == PAGE_LOOK) {
-            pageTitle.setText("Appearance");
-            buildAppearance();
-        } else if (p == PAGE_HISTORY) {
+        if (p == PAGE_HISTORY) {
             pageTitle.setText("History");
             buildHistory();
         } else {
@@ -253,6 +254,9 @@ public class MainActivity extends Activity {
                 + "The free plan covers about 2,000 recordings or 8 hours of talking a day.", 13, MUTED, false);
         foot.setPadding(0, dp(10), 0, 0);
         col.addView(foot);
+
+        section("Colors & bubble");
+        buildAppearance();
 
         section("Home screen");
         col.addView(button("Add Home screen shortcut", false, v -> pinShortcut()));
@@ -734,19 +738,16 @@ public class MainActivity extends Activity {
         col.addView(note);
 
         sub("Bubble color");
-        col.addView(swatches(Look.IDLE, look.idle(), c -> { look.set("idle", c); redrawPreviews(); }));
-        col.addView(hueSlider("idle_hue", c -> { look.set("idle", c); redrawPreviews(); }, false));
+        col.addView(colorSlider(look.idle(), c -> { look.set("idle", c); redrawPreviews(); }, false));
 
         sub("While listening");
-        col.addView(swatches(Look.LISTEN, look.listen(), c -> { look.set("listen", c); redrawPreviews(); }));
-        col.addView(hueSlider("listen_hue", c -> { look.set("listen", c); redrawPreviews(); }, false));
+        col.addView(colorSlider(look.listen(), c -> { look.set("listen", c); redrawPreviews(); }, false));
 
         sub("While typing");
-        col.addView(swatches(Look.WORK, look.work(), c -> { look.set("work", c); redrawPreviews(); }));
-        col.addView(hueSlider("work_hue", c -> { look.set("work", c); redrawPreviews(); }, false));
+        col.addView(colorSlider(look.work(), c -> { look.set("work", c); redrawPreviews(); }, false));
 
         sub("Mic bars");
-        col.addView(swatches(Look.BARS, look.bars(), c -> { look.set("bars", c); redrawPreviews(); }));
+        col.addView(colorSlider(look.bars(), c -> { look.set("bars", c); redrawPreviews(); }, false));
 
         TextView bo = text("", 15, INK, false);
         sub("Mic bars see-through");
@@ -783,7 +784,7 @@ public class MainActivity extends Activity {
         }, false));
 
         sub("Pop-out panel");
-        col.addView(swatches(Look.PANEL, look.panel(), c -> look.set("panel", c)));
+        col.addView(colorSlider(look.panel(), c -> look.set("panel", c), false));
         TextView po = text("", 15, INK, false);
         sub("Panel see-through");
         col.addView(po);
@@ -796,8 +797,7 @@ public class MainActivity extends Activity {
                 13, MUTED, false));
 
         sub("App background");
-        col.addView(swatches(Look.APP_BG, look.appBg(), c -> { look.set("app_bg", c); recreate(); }));
-        col.addView(hueSlider("app_hue", c -> look.set("app_bg", c), true));
+        col.addView(colorSlider(look.appBg(), c -> look.set("app_bg", c), true));
 
         TextView ao = text("", 15, INK, false);
         sub("App see-through");
@@ -811,8 +811,7 @@ public class MainActivity extends Activity {
         col.addView(text("Lower lets your wallpaper show through this screen.", 13, MUTED, false));
 
         sub("App accent");
-        col.addView(swatches(Look.ACCENT, look.accent(), c -> { look.set("accent", c); recreate(); }));
-        col.addView(hueSlider("accent_hue", c -> look.set("accent", c), true));
+        col.addView(colorSlider(look.accent(), c -> look.set("accent", c), true));
 
         col.addView(button("Reset to default colors", false, v -> { look.reset(); recreate(); }));
     }
@@ -836,7 +835,6 @@ public class MainActivity extends Activity {
         t.setText(o == 100 ? "Solid" : o == 0 ? zero : o + "% solid");
     }
 
-    interface Pick { void pick(int color); }
     interface Step { void step(int v); }
 
     private SeekBar slider(int max, int progress, Step step, boolean recreateWhenDone) {
@@ -854,71 +852,11 @@ public class MainActivity extends Activity {
         return sb;
     }
 
-    /** Rows of round color buttons; the current one has a ring. */
-    private LinearLayout swatches(int[] colors, int current, Pick pick) {
-        View[] dots = new View[colors.length];
-        for (int i = 0; i < colors.length; i++) {
-            int c = colors[i];
-            View d = new View(this);
-            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, dp(36), 1);
-            lp.setMargins(dp(3), 0, dp(3), 0);
-            d.setLayoutParams(lp);
-            dots[i] = d;
-            d.setOnClickListener(v -> {
-                for (int j = 0; j < dots.length; j++) ring(dots[j], colors[j], colors[j] == c);
-                pick.pick(c);
-            });
-            ring(d, c, c == current);
-        }
-        LinearLayout box = new LinearLayout(this);
-        box.setOrientation(LinearLayout.VERTICAL);
-        LinearLayout row = null;
-        for (int i = 0; i < dots.length; i++) {
-            if (i % 8 == 0) {
-                row = new LinearLayout(this);
-                row.setPadding(0, dp(4), 0, dp(4));
-                box.addView(row);
-            }
-            row.addView(dots[i]);
-        }
-        return box;
-    }
-
-    /** A rainbow slider for any color outside the swatches. */
-    private View hueSlider(String key, Pick pick, boolean recreateWhenDone) {
-        LinearLayout box = new LinearLayout(this);
-        box.setOrientation(LinearLayout.VERTICAL);
-        box.addView(text("Custom color", 13, MUTED, false));
-        SeekBar sb = new SeekBar(this);
-        sb.setMax(360);
-        sb.setProgress(look.hue(key));
-        int[] rainbow = new int[7];
-        for (int i = 0; i < 7; i++) rainbow[i] = Look.fromHue(i * 60);
-        GradientDrawable g = new GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT, rainbow);
-        g.setCornerRadius(dp(8));
-        sb.setProgressDrawable(g);
-        sb.setMinimumHeight(dp(16));
-        sb.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
-            @Override public void onProgressChanged(SeekBar s, int v, boolean user) {
-                if (!user) return;
-                look.set(key, v);
-                pick.pick(Look.fromHue(v));
-            }
-            @Override public void onStartTrackingTouch(SeekBar s) { }
-            @Override public void onStopTrackingTouch(SeekBar s) {
-                if (recreateWhenDone) recreate();
-            }
-        });
-        box.addView(sb, new LinearLayout.LayoutParams(-1, dp(32)));
-        return box;
-    }
-
-    private void ring(View d, int c, boolean on) {
-        GradientDrawable g = new GradientDrawable();
-        g.setShape(GradientDrawable.OVAL);
-        g.setColor(c);
-        g.setStroke(dp(on ? 3 : 1), on ? ACCENT : (Look.light(look.appBg()) ? 0x33000000 : 0x55FFFFFF));
-        d.setBackground(g);
+    /** One slider for the whole color range (no color circles). */
+    private View colorSlider(int current, ColorSlider.Pick pick, boolean recreateWhenDone) {
+        SeekBar sb = ColorSlider.make(this, current, pick, recreateWhenDone ? this::recreate : null);
+        sb.setLayoutParams(new LinearLayout.LayoutParams(-1, dp(32)));
+        return sb;
     }
 
     private void sub(String title) {

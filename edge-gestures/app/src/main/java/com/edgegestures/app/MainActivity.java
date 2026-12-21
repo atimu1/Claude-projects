@@ -260,8 +260,7 @@ public class MainActivity extends Activity {
         card.addView(text("\"Swipe in\" means toward the middle of the screen. \"& hold\": swipe, then keep your finger still for a moment. A swipe with nothing set is passed through like a tap.", 12, MUTED, false));
 
         label(card, "Color");
-        card.addView(swatches(Store.ZONE, z.color, c -> { z.color = c; save(); build(); }));
-        card.addView(hueSlider(c -> { z.color = c; save(); }));
+        card.addView(colorSlider(z.color, c -> { z.color = c; save(); }));
         card.addView(slider("See-through", 0, 100, z.opacity,
                 v -> v == 0 ? "invisible" : v + "% solid", v -> { z.opacity = v; save(); }));
 
@@ -378,9 +377,9 @@ public class MainActivity extends Activity {
         section("App colors");
         LinearLayout card = card();
         label(card, "Background");
-        card.addView(swatches(Store.APP_BG, store.appBg(), c -> { store.setInt("app_bg", c); build(); }));
+        card.addView(colorSlider(store.appBg(), c -> store.setInt("app_bg", c)));
         label(card, "Accent");
-        card.addView(swatches(Store.ACCENT, store.accent(), c -> { store.setInt("accent", c); build(); }));
+        card.addView(colorSlider(store.accent(), c -> store.setInt("accent", c)));
         card.addView(slider("See-through background", 0, 100, store.appOpacity(),
                 v -> v == 100 ? "solid" : v + "%", v -> {
                     store.setInt("app_opacity", v);
@@ -616,56 +615,14 @@ public class MainActivity extends Activity {
         return box;
     }
 
-    private LinearLayout hueSlider(Num on) {
-        LinearLayout box = new LinearLayout(this);
-        box.setOrientation(LinearLayout.VERTICAL);
-        box.addView(text("Custom color", 13, MUTED, false));
-        SeekBar s = new SeekBar(this);
-        s.setMax(360);
-        int[] rainbow = new int[7];
-        for (int k = 0; k < 7; k++) rainbow[k] = Color.HSVToColor(new float[]{k * 60f, 0.85f, 1f});
-        GradientDrawable g = new GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT, rainbow);
-        g.setCornerRadius(dp(6));
-        s.setBackground(g);
-        s.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
-            public void onProgressChanged(SeekBar sb, int p, boolean user) {
-                if (user) on.set(Color.HSVToColor(new float[]{p, 0.85f, 1f}));
-            }
-            public void onStartTrackingTouch(SeekBar sb) { }
-            public void onStopTrackingTouch(SeekBar sb) { build(); }
-        });
+    /** One slider for the whole color range (no color circles); the screen redraws when the finger lifts. */
+    private View colorSlider(int current, ColorSlider.Pick pick) {
+        SeekBar s = ColorSlider.make(this, current, pick, this::build);
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, dp(30));
-        box.addView(s, lp);
-        return box;
-    }
-
-    /** Round color buttons, eight per row; the current one has a ring. */
-    private LinearLayout swatches(int[] colors, int current, Num pick) {
-        LinearLayout box = new LinearLayout(this);
-        box.setOrientation(LinearLayout.VERTICAL);
-        LinearLayout row = null;
-        for (int k = 0; k < colors.length; k++) {
-            if (k % 8 == 0) {
-                row = new LinearLayout(this);
-                row.setOrientation(LinearLayout.HORIZONTAL);
-                row.setPadding(0, dp(4), 0, dp(4));
-                box.addView(row);
-            }
-            final int c = colors[k];
-            View dot = new View(this);
-            GradientDrawable g = new GradientDrawable();
-            g.setShape(GradientDrawable.OVAL);
-            g.setColor(c);
-            boolean on = (c | 0xFF000000) == (current | 0xFF000000);
-            g.setStroke(dp(on ? 3 : 1), on ? INK : MUTED);
-            dot.setBackground(g);
-            dot.setOnClickListener(v -> pick.set(c));
-            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, dp(32), 1);
-            lp.setMargins(dp(4), 0, dp(4), 0);
-            row.addView(dot, lp);
-        }
-        return box;
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(32));
+        lp.setMargins(0, dp(4), 0, dp(4));
+        s.setLayoutParams(lp);
+        return s;
     }
 
     private Switch toggle(String label, boolean on, java.util.function.Consumer<Boolean> set) {

@@ -98,14 +98,14 @@ public class MainActivity extends Activity {
         honor.setPadding(0, dp(10), 0, 0);
         col.addView(honor);
 
-        section("Appearance");
+        section("Colors");
         col.addView(text("App background", 14, ink, true));
-        col.addView(swatches("app_bg", Look.BG, look.appBg()));
+        col.addView(colorSlider("app_bg", look.appBg()));
         col.addView(slider("App see-through", "app_opacity", look.appOpacity(), true));
         col.addView(text("Accent", 14, ink, true));
-        col.addView(swatches("accent", Look.ACCENT, look.accent()));
+        col.addView(colorSlider("accent", look.accent()));
         col.addView(text("Widget background", 14, ink, true));
-        col.addView(swatches("widget_bg", Look.BG, look.widgetBg()));
+        col.addView(colorSlider("widget_bg", look.widgetBg()));
         col.addView(slider("Widget see-through", "widget_opacity", look.widgetOpacity(), false));
 
         section("Add to Home screen");
@@ -263,32 +263,20 @@ public class MainActivity extends Activity {
         }
     }
 
-    // ---- appearance
+    // ---- colors
 
-    private View swatches(String key, int[] colors, int current) {
-        HorizontalScrollView hs = new HorizontalScrollView(this);
-        hs.setHorizontalScrollBarEnabled(false);
-        LinearLayout row = new LinearLayout(this);
-        row.setPadding(0, dp(8), 0, dp(14));
-        for (int c : colors) {
-            View s = new View(this);
-            GradientDrawable g = new GradientDrawable();
-            g.setShape(GradientDrawable.OVAL);
-            g.setColor(c);
-            g.setStroke(dp(c == current ? 3 : 1), c == current ? ink : (muted & 0x00FFFFFF) | 0x66000000);
-            s.setBackground(g);
-            s.setContentDescription(c == current ? "Selected color" : "Color");
-            s.setOnClickListener(v -> {
-                look.set(key, c);
-                Net.refresh(this);
-                recreate();
-            });
-            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(dp(36), dp(36));
-            lp.rightMargin = dp(10);
-            row.addView(s, lp);
-        }
-        hs.addView(row);
-        return hs;
+    /** One slider for the whole color range (no color circles); saves when the finger lifts. */
+    private View colorSlider(String key, int current) {
+        int[] picked = {current};
+        SeekBar sb = ColorSlider.make(this, current, c -> picked[0] = c, () -> {
+            look.set(key, picked[0]);
+            Net.refresh(this);
+            recreate();
+        });
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, dp(32));
+        lp.setMargins(0, dp(8), 0, dp(14));
+        sb.setLayoutParams(lp);
+        return sb;
     }
 
     private View slider(String label, String key, int value, boolean app) {

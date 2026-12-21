@@ -101,14 +101,15 @@ public class PayoutWidget extends AppWidgetProvider {
 
     /** Colours used while building, from the widget's own look settings. */
     private static final class Theme {
-        final int bg, ink, mute, acc, onAcc, accIdx, chipOff, row;
+        final int bg, ink, mute, acc, rawAcc, onAcc, accIdx, chipOff, row;
         Theme(SharedPreferences p) {
             bg = Look.bg(p);
             ink = Look.ink(bg);
             mute = Look.mute(bg);
             accIdx = Look.accentIdx(p);
             acc = Look.accentOn(Look.accent(p), bg);
-            onAcc = Look.onAccent(Look.accent(p));
+            rawAcc = Look.accent(p);
+            onAcc = Look.onAccent(rawAcc);
             chipOff = Look.chipOffRes(bg);
             row = Look.dark(bg) ? R.drawable.row_d : R.drawable.row_l;
         }
@@ -174,6 +175,10 @@ public class PayoutWidget extends AppWidgetProvider {
             v.setTextViewText(id, "$" + Calc.plain(rates[k]));
             boolean on = rates[k] == cur;
             v.setInt(id, "setBackgroundResource", on ? Look.CHIP_ON[t.accIdx] : t.chipOff);
+            if (android.os.Build.VERSION.SDK_INT >= 31) {   // exact slider color on Android 12+
+                v.setColorStateList(id, "setBackgroundTintList",
+                        on ? android.content.res.ColorStateList.valueOf(t.rawAcc) : null);
+            }
             v.setTextColor(id, on ? t.onAcc : t.ink);
             Intent i = new Intent(c, PayoutWidget.class)
                     .setAction(ACTION_SET_RATE)

@@ -81,9 +81,9 @@ public class MainActivity extends Activity {
         root = findViewById(R.id.root);
 
         tabs = new TextView[]{findViewById(R.id.tab_0), findViewById(R.id.tab_1),
-                findViewById(R.id.tab_2), findViewById(R.id.tab_3), findViewById(R.id.tab_4)};
+                findViewById(R.id.tab_2), findViewById(R.id.tab_3)};
         pages = new View[]{findViewById(R.id.page_0), findViewById(R.id.page_1),
-                findViewById(R.id.page_2), findViewById(R.id.page_3), findViewById(R.id.page_4)};
+                findViewById(R.id.page_2), findViewById(R.id.page_3)};
         for (int i = 0; i < tabs.length; i++) {
             final int k = i;
             tabs[i].setOnClickListener(v -> showTab(k));
@@ -558,17 +558,8 @@ public class MainActivity extends Activity {
         opacityVal = findViewById(R.id.opacity_val);
         maxRows.addTextChangedListener(watcher(() -> saveInt(maxRows, "maxRows", 1, 8)));
 
-        int size = Ui.dp(this, 38), gap = Ui.dp(this, 10);
-        for (int i = 0; i < Look.ACCENTS.length; i++) {
-            final int idx = i;
-            accentRow.addView(swatch(v -> { p.edit().putInt("accentIdx", idx).apply(); lookChanged(); }),
-                    swatchLp(size, gap));
-        }
-        for (int i = 0; i < Look.BGS.length; i++) {
-            final int idx = i;
-            bgRow.addView(swatch(v -> { p.edit().putInt("bgIdx", idx).apply(); lookChanged(); }),
-                    swatchLp(size, gap));
-        }
+        accentRow.addView(colorSlider(Look.accent(p), "w_accent", true));
+        bgRow.addView(colorSlider(Look.bg(p), "w_bg", true));
         for (int i = 0; i < Look.RADIUS_NAMES.length; i++) {
             final int idx = i;
             TextView t = text(Look.RADIUS_NAMES[i], 0xFF000000, 14);
@@ -594,6 +585,8 @@ public class MainActivity extends Activity {
         findViewById(R.id.reset_look).setOnClickListener(v -> {
             Look.reset(p);
             opacity.setProgress(Look.opacity(p));
+            resetSlider(accentRow, Look.accent(p));
+            resetSlider(bgRow, Look.bg(p));
             lookChanged();
         });
     }
@@ -665,22 +658,15 @@ public class MainActivity extends Activity {
         }
     }
 
-    // ================= Look tab (app colours) =================
+    // ================= App colours (bottom of the Widget tab) =================
 
     private void setupLook() {
         appAccentRow = findViewById(R.id.app_accent_row);
         appBgRow = findViewById(R.id.app_bg_row);
         appOpacity = findViewById(R.id.app_opacity);
         appOpacityVal = findViewById(R.id.app_opacity_val);
-        int size = Ui.dp(this, 38), gap = Ui.dp(this, 10);
-        for (int c : Look.APP_ACCENT) {
-            appAccentRow.addView(swatch(v -> { p.edit().putInt("app_accent", c).apply(); applyLook(); }),
-                    swatchLp(size, gap));
-        }
-        for (int c : Look.APP_BG) {
-            appBgRow.addView(swatch(v -> { p.edit().putInt("app_bg", c).apply(); applyLook(); }),
-                    swatchLp(size, gap));
-        }
+        appAccentRow.addView(colorSlider(Look.appAccent(p), "app_accent", false));
+        appBgRow.addView(colorSlider(Look.appBg(p), "app_bg", false));
         appOpacity.setProgress(Look.appOpacity(p));
         appOpacity.setOnSeekBarChangeListener(seekListener(v -> {
             appOpacityVal.setText(v + "%");
@@ -690,6 +676,8 @@ public class MainActivity extends Activity {
         findViewById(R.id.reset_app_look).setOnClickListener(v -> {
             Look.resetApp(p);
             appOpacity.setProgress(Look.appOpacity(p));
+            resetSlider(appAccentRow, Look.appAccent(p));
+            resetSlider(appBgRow, Look.appBg(p));
             applyLook();
         });
     }
@@ -707,10 +695,6 @@ public class MainActivity extends Activity {
         Ui.style(root, this, p);
         styleTabs();
 
-        paintSwatches(accentRow, Look.ACCENTS, Look.ACCENTS[Look.accentIdx(p)], ink, bg);
-        paintSwatches(bgRow, Look.BGS, Look.BGS[Look.bgIdx(p)], ink, bg);
-        paintSwatches(appAccentRow, Look.APP_ACCENT, Look.appAccent(p), ink, bg);
-        paintSwatches(appBgRow, Look.APP_BG, bg, ink, bg);
         for (int i = 0; i < radiusRow.getChildCount(); i++) {
             Ui.chip((TextView) radiusRow.getChildAt(i), this, p, i == Look.radiusIdx(p));
         }
@@ -729,17 +713,6 @@ public class MainActivity extends Activity {
         updatePreview();
     }
 
-    private void paintSwatches(LinearLayout row, int[] colors, int selected, int ink, int bg) {
-        for (int i = 0; i < row.getChildCount() && i < colors.length; i++) {
-            GradientDrawable g = new GradientDrawable();
-            g.setShape(GradientDrawable.OVAL);
-            g.setColor(colors[i]);
-            boolean on = colors[i] == selected;
-            g.setStroke(Ui.dp(this, on ? 3 : 1), on ? ink : Look.line(bg));
-            row.getChildAt(i).setBackground(g);
-        }
-    }
-
     private void styleTabs() {
         int bg = Look.appBg(p);
         for (int i = 0; i < tabs.length; i++) {
@@ -750,16 +723,21 @@ public class MainActivity extends Activity {
         }
     }
 
-    private View swatch(View.OnClickListener l) {
-        View s = new View(this);
-        s.setOnClickListener(l);
-        return s;
+    /**
+     * One slider for the whole color range (no color circles). The color is saved as you drag;
+     * the screen (and the widget, for widget colors) redraws when the finger lifts.
+     */
+    private View colorSlider(int current, String key, boolean widget) {
+        SeekBar sb = ColorSlider.make(this, current,
+                c -> p.edit().putInt(key, c).apply(),
+                widget ? this::lookChanged : this::applyLook);
+        sb.setLayoutParams(new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, Ui.dp(this, 36)));
+        return sb;
     }
 
-    private static LinearLayout.LayoutParams swatchLp(int size, int gap) {
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(size, size);
-        lp.setMarginEnd(gap);
-        return lp;
+    private static void resetSlider(LinearLayout row, int color) {
+        if (row.getChildCount() > 0) ((SeekBar) row.getChildAt(0)).setProgress(ColorSlider.toPos(color));
     }
 
     // ================= Updates =================

@@ -35,7 +35,7 @@ public class MainActivity extends Activity {
     private Prefs prefs;
     private Look look;
     private LinearLayout col, pageMain, pageLook, pageFeed, previewPosts;
-    private Button tabMain, tabLook, tabFeed;
+    private Button tabMain, tabFeed;
     private int tab;
     private final android.os.Handler ui = new android.os.Handler(android.os.Looper.getMainLooper());
     private final Runnable rebuildPreview = this::fillPreview;
@@ -82,10 +82,8 @@ public class MainActivity extends Activity {
         tabs.setPadding(0, dp(12), 0, 0);
         tabMain = tabButton("Settings", v -> showTab(0));
         tabFeed = tabButton("My feed", v -> showTab(1));
-        tabLook = tabButton("Appearance", v -> showTab(2));
         tabs.addView(tabMain);
         tabs.addView(tabFeed);
-        tabs.addView(tabLook);
         col.addView(tabs);
 
         LinearLayout outer = col;
@@ -97,7 +95,6 @@ public class MainActivity extends Activity {
         pageFeed.setOrientation(LinearLayout.VERTICAL);
         outer.addView(pageMain);
         outer.addView(pageFeed);
-        outer.addView(pageLook);
         col = pageMain;
 
         // ---- On / off
@@ -185,6 +182,9 @@ public class MainActivity extends Activity {
         col.addView(button("Copy last Facebook screen report", v -> copyReport(GuardService.lastFb,
                 GuardService.lastFbVerdict, "Facebook")));
 
+        // ---- Colors (filled in by buildLook below)
+        col.addView(pageLook);
+
         // ---- Updates
         section("Updates");
         col.addView(text("Installed: version " + Updater.versionName(this)
@@ -198,22 +198,25 @@ public class MainActivity extends Activity {
         col = pageFeed;
         buildFeed();
         col = outer;
-        showTab(b != null ? b.getInt("tab") : 0);
+        showTab(b != null ? Math.min(1, b.getInt("tab")) : 0);
+        if (b != null) {   // come back to the same spot after a color change redraws the screen
+            int y = b.getInt("scrollY", 0);
+            sv.post(() -> sv.scrollTo(0, y));
+        }
     }
 
     @Override protected void onSaveInstanceState(Bundle out) {
         super.onSaveInstanceState(out);
         out.putInt("tab", tab);
+        out.putInt("scrollY", sv.getScrollY());
     }
 
     private void showTab(int t) {
         tab = t;
         pageMain.setVisibility(t == 0 ? View.VISIBLE : View.GONE);
         pageFeed.setVisibility(t == 1 ? View.VISIBLE : View.GONE);
-        pageLook.setVisibility(t == 2 ? View.VISIBLE : View.GONE);
         styleTab(tabMain, t == 0);
         styleTab(tabFeed, t == 1);
-        styleTab(tabLook, t == 2);
     }
 
     // ---- My feed tab
@@ -360,7 +363,7 @@ public class MainActivity extends Activity {
         col.addView(s);
     }
 
-    // ---- Appearance tab
+    // ---- Colors (bottom of the Settings tab)
 
     private void buildLook() {
         section("Cover preview");
@@ -389,8 +392,7 @@ public class MainActivity extends Activity {
         col.addView(preview);
 
         section("Cover color");
-        col.addView(swatches(Look.COVER, look.cover(), c -> { look.set("cover", c); updatePreview(); }));
-        col.addView(hueSlider("cover_hue", c -> { look.set("cover", c); updatePreview(); }, false));
+        col.addView(colorSlider(look.cover(), c -> { look.set("cover", c); updatePreview(); }, false));
 
         section("Cover see-through");
         opacityLabel = text("", 15, INK, false);
@@ -420,8 +422,7 @@ public class MainActivity extends Activity {
         col.addView(words);
 
         section("App background");
-        col.addView(swatches(Look.APP_BG, look.appBg(), c -> { look.set("app_bg", c); recreate(); }));
-        col.addView(hueSlider("app_hue", c -> look.set("app_bg", c), true));
+        col.addView(colorSlider(look.appBg(), c -> look.set("app_bg", c), true));
 
         section("App see-through");
         appOpacityLabel = text("", 15, INK, false);
@@ -445,13 +446,12 @@ public class MainActivity extends Activity {
         col.addView(text("Lower lets your wallpaper show through this screen.", 13, MUTED, false));
 
         section("App accent");
-        col.addView(swatches(Look.ACCENT, look.accent(), c -> { look.set("accent", c); recreate(); }));
-        col.addView(hueSlider("accent_hue", c -> look.set("accent", c), true));
+        col.addView(colorSlider(look.accent(), c -> look.set("accent", c), true));
 
         col.addView(button("Reset to default colors", v -> {
-            look.set("app_bg", Look.APP_BG[0]);
-            look.set("accent", Look.ACCENT[0]);
-            look.set("cover", Look.COVER[0]);
+            look.set("app_bg", Look.DEF_APP_BG);
+            look.set("accent", Look.DEF_ACCENT);
+            look.set("cover", Look.DEF_COVER);
             look.set("cover_opacity", 100);
             look.set("app_opacity", 100);
             look.setCoverText(true);
@@ -469,80 +469,17 @@ public class MainActivity extends Activity {
         opacityLabel.setText(o == 100 ? "Solid" : o == 0 ? "Invisible (0%)" : o + "% solid");
     }
 
-    interface Pick { void pick(int color); }
-
-    /** A row of round color buttons; the current one has a ring. */
-    private LinearLayout swatches(int[] colors, int current, Pick pick) {
-        LinearLayout row = new LinearLayout(this);
-        row.setPadding(0, dp(4), 0, dp(4));
-        View[] dots = new View[colors.length];
-        for (int i = 0; i < colors.length; i++) {
-            int c = colors[i];
-            View d = new View(this);
-            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, dp(36), 1);
-            lp.setMargins(dp(3), 0, dp(3), 0);
-            d.setLayoutParams(lp);
-            dots[i] = d;
-            d.setOnClickListener(v -> {
-                for (int j = 0; j < dots.length; j++) ring(dots[j], colors[j], colors[j] == c);
-                pick.pick(c);
-            });
-            ring(d, c, c == current);
-        }
-        LinearLayout box = new LinearLayout(this);
-        box.setOrientation(LinearLayout.VERTICAL);
-        for (int i = 0; i < dots.length; i++) {
-            if (i % 8 == 0) {
-                row = new LinearLayout(this);
-                row.setPadding(0, dp(4), 0, dp(4));
-                box.addView(row);
-            }
-            row.addView(dots[i]);
-        }
-        return box;
-    }
-
     private void labelAppOpacity() {
         int o = look.appOpacity();
         appOpacityLabel.setText(o == 100 ? "Solid" : o == 0 ? "Fully see-through (0%)" : o + "% solid");
     }
 
-    /** A rainbow slider for any color outside the swatches. */
-    private View hueSlider(String key, Pick pick, boolean recreateWhenDone) {
-        LinearLayout box = new LinearLayout(this);
-        box.setOrientation(LinearLayout.VERTICAL);
-        box.addView(text("Custom color", 13, MUTED, false));
-        SeekBar sb = new SeekBar(this);
-        sb.setMax(360);
-        sb.setProgress(look.hue(key));
-        int[] rainbow = new int[7];
-        for (int i = 0; i < 7; i++) rainbow[i] = Look.fromHue(i * 60);
-        GradientDrawable g = new GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT, rainbow);
-        g.setCornerRadius(dp(8));
-        sb.setProgressDrawable(g);
-        sb.setMinimumHeight(dp(16));
-        sb.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
-            @Override public void onProgressChanged(SeekBar s, int v, boolean user) {
-                if (!user) return;
-                look.set(key, v);
-                pick.pick(Look.fromHue(v));
-            }
-            @Override public void onStartTrackingTouch(SeekBar s) { }
-            @Override public void onStopTrackingTouch(SeekBar s) {
-                if (recreateWhenDone) recreate();
-            }
-        });
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, dp(32));
-        box.addView(sb, lp);
-        return box;
-    }
-
-    private void ring(View d, int c, boolean on) {
-        GradientDrawable g = new GradientDrawable();
-        g.setShape(GradientDrawable.OVAL);
-        g.setColor(c);
-        g.setStroke(dp(on ? 3 : 1), on ? ACCENT : (Look.light(PAPER) ? 0x33000000 : 0x55FFFFFF));
-        d.setBackground(g);
+    /** One slider for the whole color range (no color circles). */
+    private View colorSlider(int current, ColorSlider.Pick pick, boolean recreateWhenDone) {
+        android.widget.SeekBar sb = ColorSlider.make(this, current, pick,
+                recreateWhenDone ? this::recreate : null);
+        sb.setLayoutParams(new LinearLayout.LayoutParams(-1, dp(32)));
+        return sb;
     }
 
     private Button tabButton(String label, View.OnClickListener l) {
