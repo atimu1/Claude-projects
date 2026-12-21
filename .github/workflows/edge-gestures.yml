@@ -25,9 +25,21 @@ jobs:
         run: |
           chmod +x gradlew
           VC=$((GITHUB_RUN_NUMBER + 100))
-          ./gradlew assembleDebug --no-daemon -Pvc=$VC
+          set -o pipefail
+          ./gradlew assembleDebug --no-daemon -Pvc=$VC 2>&1 | tee build.log
           cp app/build/outputs/apk/debug/app-debug.apk EdgeGestures.apk
           echo $VC > version.txt
+      - name: Save the build log if it failed
+        if: failure()
+        working-directory: .
+        run: |
+          cp edge-gestures/build.log /tmp/build.log || echo "no log" > /tmp/build.log
+          git checkout --orphan edge-build-log
+          git rm -rfq .
+          cp /tmp/build.log build.log
+          git add build.log
+          git -c user.name=ci -c user.email=ci@users.noreply.github.com commit -qm "build log"
+          git push -f origin edge-build-log
       - name: Publish to the "latest" release
         env:
           GH_TOKEN: ${{ github.token }}
