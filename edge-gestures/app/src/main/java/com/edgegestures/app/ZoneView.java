@@ -33,14 +33,16 @@ final class ZoneView extends View {
     private float x0, y0, ax, ay;
     private long t0;
 
-    private final Runnable holdCheck = () -> {
+    private final Runnable holdCheck = this::holdReached;
+
+    private void holdReached() {
         if (done || dir < 0) return;
         String hold = zone.actions[dir + 3];
         if (hold != null && !hold.isEmpty()) {
             done = true;
             svc.fire(hold);
         }
-    };
+    }
 
     ZoneView(Context c, EdgeService svc, Zone z) {
         super(c);
