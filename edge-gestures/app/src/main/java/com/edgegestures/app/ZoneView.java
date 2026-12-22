@@ -69,6 +69,11 @@ final class ZoneView extends View {
     @SuppressLint("ClickableViewAccessibility")
     @Override
     public boolean onTouchEvent(MotionEvent e) {
+        if (svc.isReplaying()) {
+            // Our own played-back touch landed here instead of going through.
+            svc.noteBounce(e.getActionMasked(), e.getRawX(), e.getRawY());
+            return true;
+        }
         float offX = e.getRawX() - e.getX();
         float offY = e.getRawY() - e.getY();
         float x = e.getRawX(), y = e.getRawY();

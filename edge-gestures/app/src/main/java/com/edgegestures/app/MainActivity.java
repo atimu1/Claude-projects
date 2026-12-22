@@ -341,6 +341,12 @@ public class MainActivity extends Activity {
         card.addView(slider("Hold time", 150, 1200, store.holdMs(),
                 v -> v + " ms", v -> store.setInt("hold_ms", v)));
         card.addView(text("How long to keep still after a swipe for the \"& hold\" gestures.", 12, MUTED, false));
+        card.addView(slider("Tap pass-through wait", 20, 300, store.p.getInt("pass_delay", 60),
+                v -> v + " ms", v -> store.setInt("pass_delay", v)));
+        android.content.SharedPreferences st = getSharedPreferences("stats", MODE_PRIVATE);
+        card.addView(text("How long a strip steps aside before your tap is passed on. It lengthens by itself if a tap bounces back. "
+                + "So far: " + st.getInt("through", 0) + " went through, " + st.getInt("bounced", 0) + " bounced and were resent, "
+                + (st.getInt("cancelled", 0) + st.getInt("failed", 0)) + " refused by Android.", 12, MUTED, false));
         card.addView(toggle("Vibrate when a gesture fires", store.vibrate(), c -> store.setBool("vibrate", c)));
         card.addView(toggle("Light up the strip while touching it", store.highlight(), c -> store.setBool("highlight", c)));
         card.addView(toggle("Turn off when the phone is sideways", store.offInLandscape(), c -> store.setBool("off_landscape", c)));

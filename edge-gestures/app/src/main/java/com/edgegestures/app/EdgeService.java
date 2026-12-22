@@ -109,6 +109,7 @@ public class EdgeService extends AccessibilityService
         holdMs = store.holdMs();
         highlight = store.highlight();
         vibrate = store.vibrate();
+        passDelay = store.p.getInt("pass_delay", 60);
     }
 
     @Override
@@ -274,19 +275,53 @@ public class EdgeService extends AccessibilityService
         Actions.perform(this, code);
     }
 
+    // ---- tap pass-through
+
+    private GestureDescription pending;   // the touch being played back
+    private boolean bounced;              // it landed on a strip instead of going through
+    private int tries;
+    private int passDelay = 60;
+    private float sendX, sendY;           // ms to wait for strips to stop catching touches; learns upward
+
+    boolean isReplaying() { return replaying > 0; }
+
+    /**
+     * Called by a strip for every touch while a playback is in progress. Any such
+     * touch is our own playback that hit the strip because Android hadn't yet let
+     * touches through. Swallow it, wait longer next time, and resend.
+     */
+    void noteBounce(int action, float x, float y) {
+        if (action != android.view.MotionEvent.ACTION_DOWN) return;
+        if (Math.hypot(x - sendX, y - sendY) > dp(6)) return;   // a real finger, not our playback
+        bounced = true;
+        if (passDelay < 300) {
+            passDelay = Math.min(300, passDelay + 30);
+            store.setInt("pass_delay", passDelay);
+        }
+        bump("bounced");
+        setTouchable(false);
+    }
+
+    private void bump(String key) {
+        android.content.SharedPreferences st = getSharedPreferences("stats", MODE_PRIVATE);
+        st.edit().putInt(key, st.getInt(key, 0) + 1).apply();
+    }
+
     /**
      * Sends a touch that landed on a strip to whatever is underneath: the strips
-     * stop catching touches for a moment, the same touch is played back, then
-     * they catch touches again.
+     * stop catching touches, the same touch is played back, then they catch
+     * touches again.
      */
     void replay(List<float[]> pts, long duration, boolean tap) {
-        if (pts.isEmpty()) return;
+        if (pts.isEmpty() || replaying > 0) return;
         Path path = new Path();
         float[] first = pts.get(0);
         path.moveTo(Math.max(0, first[0]), Math.max(0, first[1]));
+        sendX = Math.max(0, first[0]);
+        sendY = Math.max(0, first[1]);
         long dur;
         if (tap) {
-            dur = Math.max(1, Math.min(duration, 60));
+            dur = Math.max(1, Math.min(duration, 50));
         } else {
             int step = Math.max(1, pts.size() / 60);
             float[] last = first;
@@ -298,35 +333,52 @@ public class EdgeService extends AccessibilityService
             if (end != last) path.lineTo(Math.max(0, end[0]), Math.max(0, end[1]));
             dur = Math.max(1, Math.min(duration, GestureDescription.getMaxGestureDuration()));
         }
-        final GestureDescription g;
         try {
-            g = new GestureDescription.Builder()
+            pending = new GestureDescription.Builder()
                     .addStroke(new GestureDescription.StrokeDescription(path, 0, dur))
                     .build();
         } catch (RuntimeException e) {
             return;
         }
-        replaying++;
+        replaying = 1;
+        tries = 0;
         setTouchable(false);
         h.removeCallbacks(restoreTouch);
-        h.postDelayed(restoreTouch, dur + 1500);   // safety net
-        h.postDelayed(() -> {
-            boolean sent = dispatchGesture(g, new GestureResultCallback() {
-                @Override public void onCompleted(GestureDescription d) { finished(); }
-                @Override public void onCancelled(GestureDescription d) { finished(); }
-            }, h);
-            if (!sent) finished();
-        }, 30);
+        h.postDelayed(restoreTouch, dur + 3000);   // safety net
+        h.postDelayed(this::send, passDelay);
+    }
+
+    private void send() {
+        if (pending == null) { finished(); return; }
+        bounced = false;
+        tries++;
+        bump("sent");
+        boolean ok = dispatchGesture(pending, new GestureResultCallback() {
+            @Override public void onCompleted(GestureDescription d) { afterSend(true); }
+            @Override public void onCancelled(GestureDescription d) { afterSend(false); }
+        }, h);
+        if (!ok) { bump("failed"); finished(); }
+    }
+
+    private void afterSend(boolean completed) {
+        if (!completed) bump("cancelled");
+        if (bounced && tries < 4) {
+            // It hit our strip: try again, waiting longer.
+            setTouchable(false);
+            h.postDelayed(this::send, passDelay);
+            return;
+        }
+        if (!bounced && completed) bump("through");
+        finished();
     }
 
     private void finished() {
+        pending = null;
         h.postDelayed(() -> {
-            replaying = Math.max(0, replaying - 1);
-            if (replaying == 0) {
-                h.removeCallbacks(restoreTouch);
-                setTouchable(true);
-            }
-        }, 20);
+            replaying = 0;
+            h.removeCallbacks(restoreTouch);
+            setTouchable(true);
+        }, 40);
     }
 
     private int dp(float v) {
