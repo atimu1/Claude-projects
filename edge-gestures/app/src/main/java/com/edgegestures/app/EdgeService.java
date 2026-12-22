@@ -190,7 +190,7 @@ public class EdgeService extends AccessibilityService
             int top = s.height() * Math.min(z.top, z.bottom) / 100;
             int bottom = s.height() * Math.max(z.top, z.bottom) / 100;
             if (bottom - top < dp(24)) bottom = top + dp(24);
-            boolean show = !off;
+            boolean show = !off && z.enabled;
             boolean move = false;
             switch (z.kb) {
                 case Zone.KB_HIDE: if (kbOpen) show = false; break;

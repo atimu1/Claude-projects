@@ -202,7 +202,24 @@ public class MainActivity extends Activity {
         if (z.kb != Zone.KB_ALWAYS) sum += " · keyboard: " + Zone.KB_LABELS[z.kb].toLowerCase();
         names.addView(text(sum, 12, MUTED, false));
         head.addView(names, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
+        Switch onOff = new Switch(this);
+        onOff.setChecked(z.enabled);
+        onOff.setContentDescription(z.enabled ? "Turn off " + z.name : "Turn on " + z.name);
+        onOff.setOnCheckedChangeListener((b, c) -> {
+            z.enabled = c;
+            h.removeCallbacks(saveZones);
+            store.saveZones(zones);
+            build();
+        });
+        LinearLayout.LayoutParams swLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        swLp.setMarginEnd(dp(8));
+        head.addView(onOff, swLp);
         head.addView(text(expanded == i ? "▲" : "▼", 16, MUTED, false));
+        if (!z.enabled) {
+            dot.setAlpha(0.35f);
+            names.setAlpha(0.45f);
+        }
         head.setOnClickListener(v -> {
             expanded = expanded == i ? -1 : i;
             build();

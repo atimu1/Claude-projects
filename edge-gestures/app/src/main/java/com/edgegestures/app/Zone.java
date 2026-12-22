@@ -32,6 +32,8 @@ final class Zone {
     int color = 0xFF4FB3A9;
     /** 0 = invisible, 100 = solid. */
     int opacity = 25;
+    /** Off = the strip is gone until switched back on; its settings are kept. */
+    boolean enabled = true;
     /** Action codes per gesture slot ("" = nothing; see Actions). */
     final String[] actions = {"", "", "", "", "", ""};
 
@@ -55,6 +57,7 @@ final class Zone {
         o.put("kb", kb);
         o.put("color", color);
         o.put("opacity", opacity);
+        o.put("enabled", enabled);
         JSONArray a = new JSONArray();
         for (String s : actions) a.put(s == null ? "" : s);
         o.put("actions", a);
@@ -71,6 +74,7 @@ final class Zone {
         z.kb = o.optInt("kb", KB_ALWAYS);
         z.color = o.optInt("color", 0xFF4FB3A9);
         z.opacity = o.optInt("opacity", 25);
+        z.enabled = o.optBoolean("enabled", true);
         JSONArray a = o.optJSONArray("actions");
         if (a != null) for (int i = 0; i < z.actions.length && i < a.length(); i++) {
             z.actions[i] = a.optString(i, "");
