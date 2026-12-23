@@ -116,6 +116,13 @@ public class MainActivity extends Activity {
     }
 
     @Override
+    protected void onStop() {
+        super.onStop();
+        // Testing is temporary: it ends when you leave the app.
+        if (store.p.getBoolean("test_mode", false)) store.setBool("test_mode", false);
+    }
+
+    @Override
     protected void onPause() {
         super.onPause();
         h.removeCallbacks(saveZones);
@@ -148,6 +155,7 @@ public class MainActivity extends Activity {
         applyBg();
 
         root.removeAllViews();
+        root.addView(topBar());
         if (!serviceOn()) root.addView(setupBanner());
         root.addView(body, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1));
         buildRail();
@@ -157,6 +165,32 @@ public class MainActivity extends Activity {
         else updateTab();
         paneScroll.post(() -> paneScroll.scrollTo(0, keepY));
         railScroll.post(() -> railScroll.scrollTo(0, railY));
+    }
+
+    /** Title on the left, Test switch on the right. */
+    private View topBar() {
+        LinearLayout bar = new LinearLayout(this);
+        bar.setOrientation(LinearLayout.HORIZONTAL);
+        bar.setGravity(Gravity.CENTER_VERTICAL);
+        bar.setPadding(dp(14), dp(2), dp(12), dp(6));
+        bar.addView(text("Edge Gestures", 18, INK, true), weight(1));
+        boolean testing = store.p.getBoolean("test_mode", false);
+        TextView test = text(testing ? "● Testing" : "Test bars", 13, testing ? (isLight(ACCENT) ? 0xFF1F2933 : 0xFFFFFFFF) : INK, true);
+        test.setPadding(dp(14), dp(8), dp(14), dp(8));
+        GradientDrawable g = new GradientDrawable();
+        g.setCornerRadius(dp(18));
+        if (testing) g.setColor(ACCENT);
+        else g.setStroke(dp(1), MUTED);
+        test.setBackground(g);
+        test.setContentDescription(testing ? "Stop testing bars" : "Test bars");
+        test.setOnClickListener(v -> {
+            boolean now = !store.p.getBoolean("test_mode", false);
+            store.setBool("test_mode", now);
+            if (now) Toast.makeText(this, "Showing every bar. Swipes buzz and show what they'd do; nothing opens. Leaving the app ends the test.", Toast.LENGTH_LONG).show();
+            build(false);
+        });
+        bar.addView(test);
+        return bar;
     }
 
     private void applyBg() {
@@ -502,6 +536,9 @@ public class MainActivity extends Activity {
 
         LinearLayout bars = section("barcolors", "Bar colors", zones.size() + " bars");
         if (bars != null) {
+            bars.addView(slider("Test bars see-through", 5, 100, store.p.getInt("test_opacity", 35),
+                    v -> v + "% solid", v -> store.setInt("test_opacity", v)));
+            bars.addView(text("How solid the bars look while the Test bars button (top right) is on. Each bar keeps its own color.", 11, MUTED, false));
             for (Zone z : zones) {
                 bars.addView(text(z.name, 14, INK, true));
                 bars.addView(colorSlider(z.color, c -> { z.color = c; save(); }));

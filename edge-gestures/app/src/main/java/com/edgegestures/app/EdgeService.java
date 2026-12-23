@@ -46,6 +46,10 @@ public class EdgeService extends AccessibilityService
     float swipePx = 60;
     int holdMs = 450;
     boolean highlight = true;
+    /** Test mode: every bar shows (even ones that are off), swipes buzz and say what they'd do, nothing launches. */
+    boolean testMode;
+    int testOpacity = 35;
+    private android.widget.Toast lastToast;
     private boolean vibrate = true;
 
     private final Runnable relayout = this::layoutAll;
@@ -102,7 +106,10 @@ public class EdgeService extends AccessibilityService
     public void onSharedPreferenceChanged(SharedPreferences sp, String key) {
         readSettings();
         if (Store.K_ZONES.equals(key)) rebuild();
-        else layoutAll();
+        else {
+            layoutAll();
+            for (ZoneView v : views) v.invalidate();
+        }
     }
 
     private void readSettings() {
@@ -111,6 +118,8 @@ public class EdgeService extends AccessibilityService
         highlight = store.highlight();
         vibrate = store.vibrate();
         passDelay = store.p.getInt("pass_delay", 60);
+        testMode = store.p.getBoolean("test_mode", false);
+        testOpacity = store.p.getInt("test_opacity", 35);
     }
 
     @Override
@@ -191,7 +200,7 @@ public class EdgeService extends AccessibilityService
             int top = s.height() * Math.min(z.top, z.bottom) / 100;
             int bottom = s.height() * Math.max(z.top, z.bottom) / 100;
             if (bottom - top < dp(24)) bottom = top + dp(24);
-            boolean show = !off && z.enabled;
+            boolean show = testMode || (!off && z.enabled);
             boolean move = false;
             switch (z.kb) {
                 case Zone.KB_HIDE: if (kbOpen) show = false; break;
@@ -266,12 +275,22 @@ public class EdgeService extends AccessibilityService
 
     // ---- called by the strips
 
-    void fire(String code) {
+    void fire(Zone z, int slot) {
         if (vibrate && vib != null && vib.hasVibrator()) {
             try {
                 if (Build.VERSION.SDK_INT >= 29) vib.vibrate(VibrationEffect.createPredefined(VibrationEffect.EFFECT_TICK));
                 else vib.vibrate(VibrationEffect.createOneShot(15, VibrationEffect.DEFAULT_AMPLITUDE));
             } catch (RuntimeException ignored) { }
+        }
+        String code = z.actions[slot];
+        if (testMode) {
+            String g = slot < Zone.DIRS ? Zone.DIR_LABELS[slot] : Zone.DIR_LABELS[slot - Zone.DIRS] + " & hold";
+            String what = code == null || code.isEmpty() ? "nothing set" : Actions.label(this, code);
+            if (lastToast != null) lastToast.cancel();
+            lastToast = android.widget.Toast.makeText(this, "Test · " + z.name + " · " + g + " → " + what,
+                    android.widget.Toast.LENGTH_SHORT);
+            lastToast.show();
+            return;
         }
         Actions.perform(this, code);
     }

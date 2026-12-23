@@ -38,9 +38,9 @@ final class ZoneView extends View {
     private void holdReached() {
         if (done || dir < 0) return;
         String hold = zone.actions[dir + Zone.DIRS];
-        if (hold != null && !hold.isEmpty()) {
+        if (svc.testMode || (hold != null && !hold.isEmpty())) {
             done = true;
-            svc.fire(hold);
+            svc.fire(zone, dir + Zone.DIRS);
         }
     }
 
@@ -54,7 +54,13 @@ final class ZoneView extends View {
 
     @Override
     protected void onDraw(Canvas c) {
-        paint.setColor(zone.colorWithAlpha(pressed && svc.highlight ? 90 : 0));
+        int extra = pressed && svc.highlight ? 90 : 0;
+        if (svc.testMode) {
+            int a = Math.min(255, Math.round(svc.testOpacity * 255 / 100f) + extra);
+            paint.setColor((a << 24) | (zone.color & 0x00FFFFFF));
+        } else {
+            paint.setColor(zone.colorWithAlpha(extra));
+        }
         c.drawRect(0, 0, getWidth(), getHeight(), paint);
     }
 
@@ -123,11 +129,11 @@ final class ZoneView extends View {
                         String normal = zone.actions[dir], hold = zone.actions[dir + Zone.DIRS];
                         boolean hasNormal = normal != null && !normal.isEmpty();
                         boolean hasHold = hold != null && !hold.isEmpty();
-                        if (hasNormal && !hasHold) {
+                        if (hasNormal && !hasHold && !svc.testMode) {
                             // Nothing to wait for: act now so it feels instant.
                             done = true;
-                            svc.fire(normal);
-                        } else if (hasHold) {
+                            svc.fire(zone, dir);
+                        } else if (hasHold || svc.testMode) {
                             ax = x;
                             ay = y;
                             removeCallbacks(holdCheck);
@@ -156,7 +162,7 @@ final class ZoneView extends View {
                     String hold = zone.actions[dir + Zone.DIRS];
                     boolean hasNormal = normal != null && !normal.isEmpty();
                     boolean hasHold = hold != null && !hold.isEmpty();
-                    if (hasNormal) svc.fire(normal);
+                    if (hasNormal || svc.testMode) svc.fire(zone, dir);
                     else if (!hasHold) svc.replay(new ArrayList<>(pts), t - t0, false);
                     // A swipe meant for a "& hold" action that wasn't held does nothing.
                     return true;
