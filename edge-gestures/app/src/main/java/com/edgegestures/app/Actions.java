@@ -24,8 +24,32 @@ final class Actions {
 
     private Actions() {}
 
+    /** "find:<name>" = an app picked by its name; it is matched to an installed app when first possible. */
+    static final String FIND = "find:";
+
+    /** Turns "find:<name>" into "app:<package>" when an installed app's name matches; otherwise returns it unchanged. */
+    static String resolve(Context c, String code) {
+        if (code == null || !code.startsWith(FIND)) return code;
+        String want = code.substring(FIND.length()).trim().toLowerCase();
+        PackageManager pm = c.getPackageManager();
+        Intent main = new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER);
+        String best = null;
+        int bestScore = 0, bestLen = Integer.MAX_VALUE;
+        for (android.content.pm.ResolveInfo r : pm.queryIntentActivities(main, 0)) {
+            String label = r.loadLabel(pm).toString().trim().toLowerCase();
+            int score = label.equals(want) ? 3 : label.startsWith(want) ? 2 : label.contains(want) ? 1 : 0;
+            if (score > bestScore || (score == bestScore && score > 0 && label.length() < bestLen)) {
+                bestScore = score;
+                bestLen = label.length();
+                best = r.activityInfo.packageName;
+            }
+        }
+        return best == null ? code : APP + ":" + best;
+    }
+
     static String label(Context c, String code) {
         if (code == null || code.isEmpty()) return "Nothing";
+        if (code.startsWith(FIND)) return "\"" + code.substring(FIND.length()) + "\" not found · tap to pick";
         if (code.startsWith(APP + ":")) return "Open " + appName(c, code.substring(4));
         for (int i = 0; i < CODES.length; i++) if (CODES[i].equals(code)) return LABELS[i];
         return code;
@@ -43,6 +67,13 @@ final class Actions {
 
     static void perform(AccessibilityService s, String code) {
         if (code == null || code.isEmpty()) return;
+        if (code.startsWith(FIND)) {
+            code = resolve(s, code);
+            if (code.startsWith(FIND)) {
+                Toast.makeText(s, "No app called \"" + code.substring(FIND.length()) + "\" found", Toast.LENGTH_SHORT).show();
+                return;
+            }
+        }
         if (code.startsWith(APP + ":")) {
             String pkg = code.substring(4);
             Intent i = s.getPackageManager().getLaunchIntentForPackage(pkg);

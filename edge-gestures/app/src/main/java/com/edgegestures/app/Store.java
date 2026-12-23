@@ -73,10 +73,56 @@ final class Store {
 
     /** Version 2 switched to the top/bottom-half layout; older layouts are replaced once. */
     void upgradeLayout() {
-        if (p.getInt("layout_v", 1) < 2) {
-            p.edit().putInt("layout_v", 2).apply();
-            saveZones(defaults());
+        int v = p.getInt("layout_v", 1);
+        if (v >= 3) return;
+        p.edit().putInt("layout_v", 3).apply();
+        List<Zone> zs = v < 2 ? defaults() : zones();
+        applyHisGestures(zs);
+        saveZones(zs);
+    }
+
+    /**
+     * The gestures he asked for (Dec 23). Applied once to the upper and lower bar on
+     * each side; positions, widths and colors are kept.
+     */
+    private void applyHisGestures(List<Zone> zs) {
+        Zone lt = barFor(zs, Zone.LEFT, true), lb = barFor(zs, Zone.LEFT, false);
+        Zone rt = barFor(zs, Zone.RIGHT, true), rb = barFor(zs, Zone.RIGHT, false);
+        for (Zone z : new Zone[]{lt, lb, rt, rb}) {
+            java.util.Arrays.fill(z.actions, "");
+            z.actions[Zone.OUT] = "back";
+            z.actions[Zone.OUT + Zone.DIRS] = "screenshot";
         }
+        rt.actions[Zone.UP] = "find:Muse";
+        rt.actions[Zone.UP + Zone.DIRS] = "find:Weather";
+        rt.actions[Zone.DOWN] = "find:Translate";
+        rb.actions[Zone.UP] = "find:Weather";
+        rb.actions[Zone.UP + Zone.DIRS] = "find:micts";
+        rb.actions[Zone.DOWN] = "find:Translate";
+        lt.actions[Zone.UP] = "find:Calculator";
+        lt.actions[Zone.DOWN] = "find:blurams";
+        lb.actions[Zone.UP] = "find:eufy";
+        lb.actions[Zone.DOWN] = "find:Sensi";
+        for (Zone z : zs) for (int i = 0; i < z.actions.length; i++) z.actions[i] = Actions.resolve(ctx, z.actions[i]);
+    }
+
+    /** The highest (upper) or lowest bar on a side; adds one if the side has too few. */
+    private static Zone barFor(List<Zone> zs, int side, boolean upper) {
+        List<Zone> mine = new ArrayList<>();
+        for (Zone z : zs) if (z.side == side) mine.add(z);
+        while (mine.size() < 2) {
+            Zone n = bar((side == Zone.LEFT ? "Left " : "Right ") + (mine.isEmpty() ? "top" : "bottom"),
+                    side, mine.isEmpty() ? 0 : 50, mine.isEmpty() ? 50 : 100,
+                    side == Zone.LEFT ? 0xFF4FB3A9 : 0xFFE4572E, mine.isEmpty() ? Zone.KB_ALWAYS : Zone.KB_MOVE, "");
+            zs.add(n);
+            mine.add(n);
+        }
+        Zone best = mine.get(0);
+        for (Zone z : mine) {
+            int key = Math.min(z.top, z.bottom), bestKey = Math.min(best.top, best.bottom);
+            if (upper ? key < bestKey : key > bestKey) best = z;
+        }
+        return best;
     }
 
     boolean paused() { return p.getBoolean("paused", false); }
