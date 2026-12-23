@@ -61,6 +61,7 @@ public class EdgeService extends AccessibilityService
         wm = (WindowManager) getSystemService(WINDOW_SERVICE);
         vib = (Vibrator) getSystemService(VIBRATOR_SERVICE);
         store = new Store(this);
+        store.upgradeLayout();
         store.p.registerOnSharedPreferenceChangeListener(this);
         readSettings();
         rebuild();

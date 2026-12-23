@@ -45,42 +45,38 @@ final class Store {
         p.edit().putString(K_ZONES, a.toString()).apply();
     }
 
-    /** A starting layout like the one he described: back strips above the keyboard, launch strips on the rest of the edges. */
+    /** Starting layout: two bars on each side, one for the upper half and one for the lower half. */
     static List<Zone> defaults() {
         List<Zone> list = new ArrayList<>();
-
-        Zone l = new Zone();
-        l.name = "Left edge";
-        l.side = Zone.LEFT; l.top = 12; l.bottom = 88; l.widthDp = 16;
-        l.kb = Zone.KB_HIDE; l.color = 0xFF4FB3A9; l.opacity = 20;
-        l.actions[Zone.IN] = "back";
-        l.actions[Zone.DOWN] = "notifications";
-        l.actions[Zone.UP] = "recents";
-        list.add(l);
-
-        Zone r = new Zone();
-        r.name = "Right edge";
-        r.side = Zone.RIGHT; r.top = 12; r.bottom = 88; r.widthDp = 16;
-        r.kb = Zone.KB_HIDE; r.color = 0xFFE4572E; r.opacity = 20;
-        r.actions[Zone.IN] = "back";
-        r.actions[Zone.DOWN] = "quick_settings";
-        r.actions[Zone.UP] = "recents";
-        list.add(r);
-
-        Zone lk = new Zone();
-        lk.name = "Left, above keyboard";
-        lk.side = Zone.LEFT; lk.top = 40; lk.bottom = 52; lk.widthDp = 22;
-        lk.kb = Zone.KB_ONLY; lk.color = 0xFFF2B705; lk.opacity = 30;
-        lk.actions[Zone.IN] = "back";
-        list.add(lk);
-
-        Zone rk = new Zone();
-        rk.name = "Right, above keyboard";
-        rk.side = Zone.RIGHT; rk.top = 40; rk.bottom = 52; rk.widthDp = 22;
-        rk.kb = Zone.KB_ONLY; rk.color = 0xFFF2B705; rk.opacity = 30;
-        rk.actions[Zone.IN] = "back";
-        list.add(rk);
+        list.add(bar("Left top", Zone.LEFT, 0, 50, 0xFF4FB3A9, Zone.KB_ALWAYS, "notifications"));
+        list.add(bar("Right top", Zone.RIGHT, 0, 50, 0xFFE4572E, Zone.KB_ALWAYS, "quick_settings"));
+        // The lower bars jump up above the keyboard while you type, so they never cover keys.
+        list.add(bar("Left bottom", Zone.LEFT, 50, 100, 0xFF1E6FD9, Zone.KB_MOVE, ""));
+        list.add(bar("Right bottom", Zone.RIGHT, 50, 100, 0xFFF2B705, Zone.KB_MOVE, ""));
         return list;
+    }
+
+    private static Zone bar(String name, int side, int top, int bottom, int color, int kb, String down) {
+        Zone z = new Zone();
+        z.name = name;
+        z.side = side;
+        z.top = top;
+        z.bottom = bottom;
+        z.widthDp = 18;
+        z.kb = kb;
+        z.color = color;
+        z.opacity = 22;
+        z.actions[Zone.OUT] = "back";
+        z.actions[Zone.DOWN] = down;
+        return z;
+    }
+
+    /** Version 2 switched to the top/bottom-half layout; older layouts are replaced once. */
+    void upgradeLayout() {
+        if (p.getInt("layout_v", 1) < 2) {
+            p.edit().putInt("layout_v", 2).apply();
+            saveZones(defaults());
+        }
     }
 
     boolean paused() { return p.getBoolean("paused", false); }

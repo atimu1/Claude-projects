@@ -16,11 +16,10 @@ final class Zone {
     static final String[] KB_LABELS = {
             "Stay put", "Hide", "Only show, above it", "Move above it"};
 
-    // Gesture slots. The "& hold" version of a direction is at index + 3.
-    static final int IN = 0, UP = 1, DOWN = 2, IN_HOLD = 3, UP_HOLD = 4, DOWN_HOLD = 5;
-    static final String[] GESTURE_LABELS = {
-            "Swipe in", "Swipe up", "Swipe down",
-            "Swipe in & hold", "Swipe up & hold", "Swipe down & hold"};
+    // Swipe directions. The "& hold" version of a direction is at index + DIRS.
+    static final int OUT = 0, UP = 1, DOWN = 2, DIAG_UP = 3, DIAG_DOWN = 4, DIRS = 5;
+    static final String[] DIR_LABELS = {
+            "Out from the edge", "Up", "Down", "Diagonal up", "Diagonal down"};
 
     String name = "Zone";
     int side = LEFT;
@@ -35,7 +34,17 @@ final class Zone {
     /** Off = the strip is gone until switched back on; its settings are kept. */
     boolean enabled = true;
     /** Action codes per gesture slot ("" = nothing; see Actions). */
-    final String[] actions = {"", "", "", "", "", ""};
+    final String[] actions = {"", "", "", "", "", "", "", "", "", ""};
+
+    boolean has(int dir) {
+        return !actions[dir].isEmpty() || !actions[dir + DIRS].isEmpty();
+    }
+
+    int count(int from, int to) {
+        int n = 0;
+        for (int i = from; i < to; i++) if (!actions[i].isEmpty()) n++;
+        return n;
+    }
 
     int colorWithAlpha(int extra) {
         int a = Math.min(255, Math.round(opacity * 255 / 100f) + extra);
@@ -60,7 +69,7 @@ final class Zone {
         o.put("enabled", enabled);
         JSONArray a = new JSONArray();
         for (String s : actions) a.put(s == null ? "" : s);
-        o.put("actions", a);
+        o.put("acts", a);
         return o;
     }
 
@@ -75,9 +84,16 @@ final class Zone {
         z.color = o.optInt("color", 0xFF4FB3A9);
         z.opacity = o.optInt("opacity", 25);
         z.enabled = o.optBoolean("enabled", true);
-        JSONArray a = o.optJSONArray("actions");
-        if (a != null) for (int i = 0; i < z.actions.length && i < a.length(); i++) {
-            z.actions[i] = a.optString(i, "");
+        JSONArray a = o.optJSONArray("acts");
+        if (a != null) {
+            for (int i = 0; i < z.actions.length && i < a.length(); i++) z.actions[i] = a.optString(i, "");
+        } else {
+            // Older saves: in, up, down, in-hold, up-hold, down-hold.
+            JSONArray old = o.optJSONArray("actions");
+            int[] map = {OUT, UP, DOWN, OUT + DIRS, UP + DIRS, DOWN + DIRS};
+            if (old != null) for (int i = 0; i < map.length && i < old.length(); i++) {
+                z.actions[map[i]] = old.optString(i, "");
+            }
         }
         return z;
     }

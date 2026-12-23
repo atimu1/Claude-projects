@@ -5,6 +5,7 @@ import android.app.AlertDialog;
 import android.appwidget.AppWidgetManager;
 import android.content.ComponentName;
 import android.content.Intent;
+import android.content.SharedPreferences;
 import android.content.pm.PackageInstaller;
 import android.content.pm.PackageManager;
 import android.content.pm.ResolveInfo;
@@ -21,6 +22,7 @@ import android.os.Looper;
 import android.provider.Settings;
 import android.text.Editable;
 import android.text.InputType;
+import android.text.TextUtils;
 import android.text.TextWatcher;
 import android.view.Gravity;
 import android.view.View;
@@ -41,19 +43,27 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 
+/**
+ * Tabs down the left: one per edge bar (each with its own on/off switch), then
+ * "Feel & colors" and "Update". The chosen tab's options fill the right side.
+ */
 public class MainActivity extends Activity {
 
     interface Num { void set(int v); }
     interface Fmt { String f(int v); }
     interface Pick { void pick(String code); }
 
+    private static final int TAB_FEEL = -1, TAB_UPDATE = -2;
+
     private final Handler h = new Handler(Looper.getMainLooper());
     private Store store;
     private List<Zone> zones;
-    private int expanded = -1;
+    private int tab = 0;
+    /** Which collapsible sections are open, e.g. "swipes". */
+    private final Set<String> open = new HashSet<>();
 
-    private ScrollView sv;
-    private LinearLayout col;
+    private LinearLayout root, body, rail, pane;
+    private ScrollView railScroll, paneScroll;
     private int BG, INK, MUTED, ACCENT, CARD;
     private boolean light;
 
@@ -68,19 +78,33 @@ public class MainActivity extends Activity {
     protected void onCreate(Bundle b) {
         super.onCreate(b);
         store = new Store(this);
+        store.upgradeLayout();
         zones = store.zones();
         if (!store.p.contains(Store.K_ZONES)) store.saveZones(zones);
-        sv = new ScrollView(this);
-        sv.setFillViewport(true);
-        col = new LinearLayout(this);
-        col.setOrientation(LinearLayout.VERTICAL);
-        sv.addView(col);
-        sv.setOnApplyWindowInsetsListener((v, in) -> {
-            col.setPadding(dp(18), in.getSystemWindowInsetTop() + dp(14),
-                    dp(18), in.getSystemWindowInsetBottom() + dp(28));
+        open.add("swipes");
+
+        root = new LinearLayout(this);
+        root.setOrientation(LinearLayout.VERTICAL);
+        body = new LinearLayout(this);
+        body.setOrientation(LinearLayout.HORIZONTAL);
+        railScroll = new ScrollView(this);
+        railScroll.setVerticalScrollBarEnabled(false);
+        rail = new LinearLayout(this);
+        rail.setOrientation(LinearLayout.VERTICAL);
+        rail.setPadding(dp(8), dp(4), dp(6), dp(16));
+        railScroll.addView(rail);
+        paneScroll = new ScrollView(this);
+        pane = new LinearLayout(this);
+        pane.setOrientation(LinearLayout.VERTICAL);
+        pane.setPadding(dp(8), dp(4), dp(14), dp(28));
+        paneScroll.addView(pane);
+        body.addView(railScroll, new LinearLayout.LayoutParams(dp(118), ViewGroup.LayoutParams.MATCH_PARENT));
+        body.addView(paneScroll, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1));
+        root.setOnApplyWindowInsetsListener((v, in) -> {
+            root.setPadding(0, in.getSystemWindowInsetTop() + dp(6), 0, in.getSystemWindowInsetBottom());
             return in;
         });
-        setContentView(sv);
+        setContentView(root);
         onNewIntent(getIntent());
         check(false);
     }
@@ -88,7 +112,7 @@ public class MainActivity extends Activity {
     @Override
     protected void onResume() {
         super.onResume();
-        build();
+        build(false);
     }
 
     @Override
@@ -98,52 +122,54 @@ public class MainActivity extends Activity {
         store.saveZones(zones);
     }
 
-    /** Saves a moment after the last change, so dragging a slider doesn't redraw the strips on every pixel. */
+    /** Saves a moment after the last change, so dragging a slider doesn't redraw the bars on every pixel. */
     private void save() {
         h.removeCallbacks(saveZones);
         h.postDelayed(saveZones, 150);
     }
 
-    // ---------------------------------------------------------------- screen
+    private void saveNow() {
+        h.removeCallbacks(saveZones);
+        store.saveZones(zones);
+    }
 
-    private void build() {
-        final int keepY = sv.getScrollY();
+    // ---------------------------------------------------------------- frame
+
+    private void build(boolean newTab) {
+        final int keepY = newTab ? 0 : paneScroll.getScrollY();
+        final int railY = railScroll.getScrollY();
+        if (tab >= zones.size()) tab = zones.isEmpty() ? TAB_FEEL : zones.size() - 1;
         BG = store.appBg();
         ACCENT = store.accent();
         light = isLight(BG);
         INK = light ? 0xFF1F2933 : 0xFFF5F1E8;
         MUTED = light ? 0xFF5B6670 : 0xFFAAB4BE;
         CARD = light ? 0x14000000 : 0x1FFFFFFF;
+        applyBg();
+
+        root.removeAllViews();
+        if (!serviceOn()) root.addView(setupBanner());
+        root.addView(body, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1));
+        buildRail();
+        pane.removeAllViews();
+        if (tab >= 0) zoneTab(tab, zones.get(tab));
+        else if (tab == TAB_FEEL) feelTab();
+        else updateTab();
+        paneScroll.post(() -> paneScroll.scrollTo(0, keepY));
+        railScroll.post(() -> railScroll.scrollTo(0, railY));
+    }
+
+    private void applyBg() {
         int bg = store.appBgWithAlpha();
-        sv.setBackgroundColor(bg);
+        root.setBackgroundColor(bg);
         getWindow().setStatusBarColor(bg);
         getWindow().setNavigationBarColor(bg);
-        col.removeAllViews();
+    }
 
-        TextView title = text("Edge Gestures", 28, INK, true);
-        col.addView(title);
-        col.addView(text("Swipe strips along the screen edges. Taps in a strip go straight through to what's underneath.", 14, MUTED, false));
-
-        statusCard();
-
-        section("Zones");
-        col.addView(text("Your phone's screen updates live while you edit, so you can see each strip as you change it.", 13, MUTED, false));
-        for (int i = 0; i < zones.size(); i++) zoneCard(i);
-        col.addView(button("+ Add a zone", v -> {
-            Zone z = new Zone();
-            z.name = "Zone " + (zones.size() + 1);
-            z.color = Store.ZONE[zones.size() % Store.ZONE.length];
-            zones.add(z);
-            expanded = zones.size() - 1;
-            save();
-            build();
-        }, true));
-
-        feelSection();
-        lookSection();
-        bottomSection();
-
-        sv.post(() -> sv.scrollTo(0, keepY));
+    private void select(int t) {
+        tab = t;
+        build(true);
+        if (t == TAB_UPDATE) check(true);   // the Update tab is the update button
     }
 
     private boolean serviceOn() {
@@ -151,90 +177,132 @@ public class MainActivity extends Activity {
         return s != null && s.contains(getPackageName() + "/");
     }
 
-    private void statusCard() {
+    private View setupBanner() {
         LinearLayout card = card();
-        if (!serviceOn()) {
-            card.addView(text("Not turned on yet", 17, ACCENT, true));
-            card.addView(text("Edge Gestures runs as an accessibility service so it can draw the strips, press Back, and pass your taps through. Turn it on in Accessibility settings (on Honor: Accessibility → Installed services / Downloaded apps → Edge Gestures).", 14, INK, false));
-            card.addView(button("Open Accessibility settings", v ->
-                    startActivity(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)), true));
-            card.addView(text("If the switch is greyed out (\"restricted setting\"): open App info below, tap ⋮ in the top corner, choose \"Allow restricted settings\", then try again.", 13, MUTED, false));
-            card.addView(button("Open App info", v -> startActivity(new Intent(
-                    Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + getPackageName()))), false));
-        } else {
-            Switch on = new Switch(this);
-            on.setText("Gestures on");
-            on.setTextColor(INK);
-            on.setTextSize(17);
-            on.setTypeface(Typeface.DEFAULT_BOLD);
-            on.setChecked(!store.paused());
-            on.setOnCheckedChangeListener((b, c) -> store.setPaused(!c));
-            card.addView(on);
-            card.addView(text("Running. You can also flip this from the widget or the Quick Settings tile.", 13, MUTED, false));
-        }
-        col.addView(card);
+        ((LinearLayout.LayoutParams) card.getLayoutParams()).setMargins(dp(10), 0, dp(10), dp(6));
+        card.addView(text("Not turned on yet", 16, ACCENT, true));
+        card.addView(text("Turn on Edge Gestures in Accessibility settings (Honor: Accessibility → Installed services). If it's greyed out, open App info → ⋮ → Allow restricted settings first.", 13, INK, false));
+        LinearLayout row = new LinearLayout(this);
+        row.addView(button("Accessibility settings", v ->
+                startActivity(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)), true), weight(1));
+        row.addView(button("App info", v -> startActivity(new Intent(
+                Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + getPackageName()))), false), weight(1));
+        card.addView(row);
+        return card;
     }
 
-    // ---------------------------------------------------------------- zones
+    // ---------------------------------------------------------------- left tabs
 
-    private String sideName(int side) { return side == Zone.LEFT ? "Left" : "Right"; }
+    private void buildRail() {
+        rail.removeAllViews();
 
-    private void zoneCard(int i) {
-        final Zone z = zones.get(i);
-        LinearLayout card = card();
+        Switch all = new Switch(this);
+        all.setText("All on");
+        all.setTextColor(INK);
+        all.setTextSize(13);
+        all.setTypeface(Typeface.DEFAULT_BOLD);
+        all.setChecked(!store.paused());
+        all.setPadding(dp(4), dp(6), 0, dp(10));
+        all.setOnCheckedChangeListener((b, c) -> store.setPaused(!c));
+        rail.addView(all);
 
-        LinearLayout head = new LinearLayout(this);
-        head.setOrientation(LinearLayout.HORIZONTAL);
-        head.setGravity(Gravity.CENTER_VERTICAL);
-        View dot = new View(this);
+        for (int i = 0; i < zones.size(); i++) rail.addView(zoneTabButton(i));
+        rail.addView(plainTab("+ Add bar", false, v -> addBar()));
+        View gap = new View(this);
+        rail.addView(gap, new LinearLayout.LayoutParams(1, dp(10)));
+        rail.addView(plainTab("Feel & colors", tab == TAB_FEEL, v -> select(TAB_FEEL)));
+        rail.addView(plainTab("Update", tab == TAB_UPDATE, v -> select(TAB_UPDATE)));
+    }
+
+    private GradientDrawable tabBg(boolean selected, int stripe) {
         GradientDrawable g = new GradientDrawable();
-        g.setShape(GradientDrawable.OVAL);
-        g.setColor(z.color | 0xFF000000);
-        g.setStroke(dp(1), MUTED);
-        dot.setBackground(g);
-        head.addView(dot, new LinearLayout.LayoutParams(dp(18), dp(18)));
-        LinearLayout names = new LinearLayout(this);
-        names.setOrientation(LinearLayout.VERTICAL);
-        names.setPadding(dp(12), 0, 0, 0);
-        names.addView(text(z.name, 16, INK, true));
-        String sum = sideName(z.side) + " · " + Math.min(z.top, z.bottom) + "–" + Math.max(z.top, z.bottom)
-                + "% · " + z.widthDp + "dp wide";
-        if (z.kb != Zone.KB_ALWAYS) sum += " · keyboard: " + Zone.KB_LABELS[z.kb].toLowerCase();
-        names.addView(text(sum, 12, MUTED, false));
-        head.addView(names, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
-        Switch onOff = new Switch(this);
-        onOff.setChecked(z.enabled);
-        onOff.setContentDescription(z.enabled ? "Turn off " + z.name : "Turn on " + z.name);
-        onOff.setOnCheckedChangeListener((b, c) -> {
-            z.enabled = c;
-            h.removeCallbacks(saveZones);
-            store.saveZones(zones);
-            build();
-        });
-        LinearLayout.LayoutParams swLp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        swLp.setMarginEnd(dp(8));
-        head.addView(onOff, swLp);
-        head.addView(text(expanded == i ? "▲" : "▼", 16, MUTED, false));
-        if (!z.enabled) {
-            dot.setAlpha(0.35f);
-            names.setAlpha(0.45f);
-        }
-        head.setOnClickListener(v -> {
-            expanded = expanded == i ? -1 : i;
-            build();
-        });
-        card.addView(head);
-
-        if (expanded == i) zoneEditor(card, i, z);
-        col.addView(card);
+        g.setCornerRadius(dp(12));
+        g.setColor(selected ? (ACCENT & 0x00FFFFFF) | 0x40000000 : CARD);
+        if (selected) g.setStroke(dp(2), ACCENT);
+        return g;
     }
 
-    private void zoneEditor(LinearLayout card, int i, Zone z) {
-        label(card, "Name");
+    private LinearLayout.LayoutParams tabLp() {
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        lp.setMargins(0, dp(3), 0, dp(3));
+        return lp;
+    }
+
+    private View zoneTabButton(int i) {
+        Zone z = zones.get(i);
+        LinearLayout t = new LinearLayout(this);
+        t.setOrientation(LinearLayout.HORIZONTAL);
+        t.setBackground(tabBg(tab == i, z.color));
+        t.setLayoutParams(tabLp());
+
+        View stripe = new View(this);
+        GradientDrawable sg = new GradientDrawable();
+        sg.setCornerRadius(dp(3));
+        sg.setColor(z.color | 0xFF000000);
+        stripe.setBackground(sg);
+        LinearLayout.LayoutParams slp = new LinearLayout.LayoutParams(dp(5), ViewGroup.LayoutParams.MATCH_PARENT);
+        slp.setMargins(z.side == Zone.LEFT ? dp(5) : 0, dp(8), z.side == Zone.RIGHT ? dp(5) : 0, dp(8));
+
+        LinearLayout inner = new LinearLayout(this);
+        inner.setOrientation(LinearLayout.VERTICAL);
+        inner.setPadding(dp(8), dp(7), dp(6), dp(5));
+        TextView name = text(z.name, 13, INK, true);
+        name.setMaxLines(2);
+        name.setEllipsize(TextUtils.TruncateAt.END);
+        inner.addView(name);
+        inner.addView(text((z.side == Zone.LEFT ? "Left " : "Right ") + Math.min(z.top, z.bottom)
+                + "–" + Math.max(z.top, z.bottom) + "%", 11, MUTED, false));
+        Switch on = new Switch(this);
+        on.setChecked(z.enabled);
+        on.setContentDescription((z.enabled ? "Turn off " : "Turn on ") + z.name);
+        on.setOnCheckedChangeListener((b, c) -> { z.enabled = c; saveNow(); build(false); });
+        inner.addView(on);
+        if (!z.enabled) { name.setAlpha(0.45f); stripe.setAlpha(0.35f); }
+
+        if (z.side == Zone.LEFT) {
+            t.addView(stripe, slp);
+            t.addView(inner, weight(1));
+        } else {
+            t.addView(inner, weight(1));
+            t.addView(stripe, slp);
+        }
+        t.setOnClickListener(v -> select(i));
+        return t;
+    }
+
+    private View plainTab(String label, boolean selected, View.OnClickListener l) {
+        TextView t = text(label, 13, selected ? INK : MUTED, true);
+        t.setPadding(dp(12), dp(12), dp(8), dp(12));
+        t.setBackground(tabBg(selected, 0));
+        t.setLayoutParams(tabLp());
+        t.setOnClickListener(l);
+        return t;
+    }
+
+    private void addBar() {
+        Zone z = new Zone();
+        z.name = "Bar " + (zones.size() + 1);
+        z.color = ColorSlider.fromPos(250 + (zones.size() * 97) % 750);
+        z.actions[Zone.OUT] = "back";
+        zones.add(z);
+        saveNow();
+        open.add("position");
+        select(zones.size() - 1);
+    }
+
+    // ---------------------------------------------------------------- one bar's tab
+
+    private void zoneTab(int i, Zone z) {
+        // Name + on/off
+        LinearLayout top = new LinearLayout(this);
+        top.setOrientation(LinearLayout.HORIZONTAL);
+        top.setGravity(Gravity.CENTER_VERTICAL);
         EditText name = new EditText(this);
         name.setText(z.name);
         name.setTextColor(INK);
+        name.setTextSize(18);
+        name.setTypeface(Typeface.DEFAULT_BOLD);
         name.setSingleLine(true);
         name.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);
         name.addTextChangedListener(new TextWatcher() {
@@ -242,70 +310,124 @@ public class MainActivity extends Activity {
             public void onTextChanged(CharSequence s, int a, int b, int c) { }
             public void afterTextChanged(Editable e) { z.name = e.toString(); save(); }
         });
-        card.addView(name);
+        name.setOnFocusChangeListener((v, f) -> { if (!f) buildRail(); });
+        top.addView(name, weight(1));
+        Switch on = new Switch(this);
+        on.setChecked(z.enabled);
+        on.setText(z.enabled ? "On" : "Off");
+        on.setTextColor(MUTED);
+        on.setOnCheckedChangeListener((b, c) -> { z.enabled = c; saveNow(); build(false); });
+        top.addView(on);
+        pane.addView(top);
+        pane.addView(text((z.side == Zone.LEFT ? "Left" : "Right") + " edge, " + Math.min(z.top, z.bottom)
+                + "–" + Math.max(z.top, z.bottom) + "% down the screen, " + z.widthDp + " dp wide. "
+                + "Swipes that start in this stretch use this bar's gestures.", 12, MUTED, false));
 
-        label(card, "Side of the screen");
-        card.addView(choices(new String[]{"Left", "Right"}, z.side, 2, v -> {
-            z.side = v; save(); build();
-        }));
-
-        label(card, "Position");
-        card.addView(slider("Top of strip", 0, 100, z.top, v -> v + "% down", v -> { z.top = v; save(); }));
-        card.addView(slider("Bottom of strip", 0, 100, z.bottom, v -> v + "% down", v -> { z.bottom = v; save(); }));
-        card.addView(slider("Activation width", 2, 80, z.widthDp, v -> v + " dp", v -> { z.widthDp = v; save(); }));
-        card.addView(text("Narrow = harder to trigger by accident. Wide = easier to hit. Taps pass through either way.", 12, MUTED, false));
-
-        label(card, "While the keyboard is open");
-        card.addView(choices(Zone.KB_LABELS, z.kb, 2, v -> { z.kb = v; save(); build(); }));
-        card.addView(text(kbHelp(z.kb), 12, MUTED, false));
-
-        label(card, "Gestures");
-        for (int gi = 0; gi < Zone.GESTURE_LABELS.length; gi++) {
-            final int slot = gi;
-            LinearLayout row = new LinearLayout(this);
-            row.setOrientation(LinearLayout.HORIZONTAL);
-            row.setGravity(Gravity.CENTER_VERTICAL);
-            row.addView(text(Zone.GESTURE_LABELS[gi], 14, INK, false),
-                    new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
-            String cur = z.actions[gi];
-            Button b = button(Actions.label(this, cur), v -> pickAction(code -> {
-                z.actions[slot] = code; save(); build();
-            }), cur != null && !cur.isEmpty());
-            row.addView(b, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1.3f));
-            card.addView(row);
+        // Swipes
+        LinearLayout sw = section("swipes", "Swipes", z.count(0, Zone.DIRS) + " set");
+        if (sw != null) {
+            for (int d = 0; d < Zone.DIRS; d++) actionRow(sw, z, d, Zone.DIR_LABELS[d]);
+            sw.addView(text("\"Out from the edge\" = toward the middle of the screen. A diagonal with nothing set acts like the nearest straight swipe.", 11, MUTED, false));
         }
-        card.addView(text("\"Swipe in\" means toward the middle of the screen. \"& hold\": swipe, then keep your finger still for a moment. A swipe with nothing set is passed through like a tap.", 12, MUTED, false));
 
-        label(card, "Color");
-        card.addView(colorSlider(z.color, c -> { z.color = c; save(); }));
-        card.addView(slider("See-through", 0, 100, z.opacity,
-                v -> v == 0 ? "invisible" : v + "% solid", v -> { z.opacity = v; save(); }));
+        // Swipe & hold
+        LinearLayout hold = section("hold", "Swipe & hold", z.count(Zone.DIRS, 2 * Zone.DIRS) + " set");
+        if (hold != null) {
+            for (int d = 0; d < Zone.DIRS; d++) actionRow(hold, z, d + Zone.DIRS, Zone.DIR_LABELS[d] + " & hold");
+            hold.addView(text("Swipe, then keep your finger still for the Hold time (Feel & colors tab).", 11, MUTED, false));
+        }
+
+        // Position
+        LinearLayout pos = section("position", "Height & width",
+                Math.min(z.top, z.bottom) + "–" + Math.max(z.top, z.bottom) + "%, " + z.widthDp + " dp");
+        if (pos != null) {
+            pos.addView(choices(new String[]{"Left edge", "Right edge"}, z.side, 2,
+                    v -> { z.side = v; saveNow(); build(false); }));
+            pos.addView(slider("Starts at", 0, 100, z.top, v -> v + "% down",
+                    v -> { int old = z.top; z.top = v; moveNeighbor(z, old, v, false); save(); }));
+            pos.addView(slider("Ends at", 0, 100, z.bottom, v -> v + "% down",
+                    v -> { int old = z.bottom; z.bottom = v; moveNeighbor(z, old, v, true); save(); }));
+            pos.addView(text("A bar touching this one on the same side moves with it, so the split between top and bottom stays clean.", 11, MUTED, false));
+            pos.addView(slider("Activation width", 2, 80, z.widthDp, v -> v + " dp",
+                    v -> { z.widthDp = v; save(); }));
+            pos.addView(text("Taps pass through however wide it is.", 11, MUTED, false));
+        }
+
+        // Keyboard
+        LinearLayout kb = section("kb", "While typing", Zone.KB_LABELS[z.kb]);
+        if (kb != null) {
+            kb.addView(choices(Zone.KB_LABELS, z.kb, 2, v -> { z.kb = v; saveNow(); build(false); }));
+            kb.addView(text(kbHelp(z.kb), 11, MUTED, false));
+        }
 
         LinearLayout row = new LinearLayout(this);
-        row.setOrientation(LinearLayout.HORIZONTAL);
-        row.setPadding(0, dp(10), 0, 0);
+        row.setPadding(0, dp(14), 0, 0);
         row.addView(button("Duplicate", v -> {
             Zone c = z.copy();
             c.name = z.name + " copy";
             zones.add(i + 1, c);
-            expanded = i + 1;
-            save(); build();
-        }, false), new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
+            saveNow();
+            select(i + 1);
+        }, false), weight(1));
         row.addView(button("Delete", v -> dialog().setTitle("Delete \"" + z.name + "\"?")
                 .setPositiveButton("Delete", (d, w) -> {
-                    zones.remove(i); expanded = -1; save(); build();
+                    zones.remove(i);
+                    saveNow();
+                    select(zones.isEmpty() ? TAB_FEEL : Math.max(0, i - 1));
                 })
-                .setNegativeButton("Cancel", null).show(), false),
-                new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
-        card.addView(row);
+                .setNegativeButton("Cancel", null).show(), false), weight(1));
+        pane.addView(row);
+    }
+
+    /** When a bar's edge moves, the bar on the same side that shared that edge follows. */
+    private void moveNeighbor(Zone z, int old, int now, boolean bottomEdge) {
+        for (Zone o : zones) {
+            if (o == z || o.side != z.side) continue;
+            if (bottomEdge && o.top == old) o.top = now;
+            else if (!bottomEdge && o.bottom == old) o.bottom = now;
+        }
+    }
+
+    private void actionRow(LinearLayout parent, Zone z, int slot, String label) {
+        LinearLayout r = new LinearLayout(this);
+        r.setOrientation(LinearLayout.HORIZONTAL);
+        r.setGravity(Gravity.CENTER_VERTICAL);
+        r.setPadding(dp(4), dp(9), dp(4), dp(9));
+        String cur = z.actions[slot];
+        r.addView(text(label, 14, INK, false), weight(1));
+        TextView val = text(Actions.label(this, cur) + "  ›", 13, cur.isEmpty() ? MUTED : ACCENT, !cur.isEmpty());
+        val.setGravity(Gravity.END);
+        val.setMaxLines(2);
+        r.addView(val, weight(1));
+        r.setOnClickListener(v -> pickAction(code -> { z.actions[slot] = code; saveNow(); build(false); }));
+        parent.addView(r);
+    }
+
+    /** A collapsible card. Returns its body when open, or null when closed. */
+    private LinearLayout section(String key, String title, String summary) {
+        LinearLayout card = card();
+        boolean isOpen = open.contains(key);
+        LinearLayout head = new LinearLayout(this);
+        head.setOrientation(LinearLayout.HORIZONTAL);
+        head.setGravity(Gravity.CENTER_VERTICAL);
+        head.addView(text(title, 15, ACCENT, true), weight(1));
+        if (!isOpen && summary != null) head.addView(text(summary + "  ", 12, MUTED, false));
+        head.addView(text(isOpen ? "▲" : "▼", 14, MUTED, false));
+        head.setOnClickListener(v -> {
+            if (!open.remove(key)) open.add(key);
+            build(false);
+        });
+        card.addView(head);
+        pane.addView(card);
+        return isOpen ? card : null;
     }
 
     private String kbHelp(int kb) {
         switch (kb) {
-            case Zone.KB_HIDE: return "The strip disappears while you type, so it never gets in the way of keys.";
-            case Zone.KB_ONLY: return "The strip only appears while you type, sitting right on top of the keyboard. Its height is the gap between Top and Bottom.";
+            case Zone.KB_HIDE: return "Gone while you type, so it never touches keys.";
+            case Zone.KB_ONLY: return "Only there while you type, sitting right on top of the keyboard.";
             case Zone.KB_MOVE: return "Always there; while you type it jumps up to sit right on top of the keyboard.";
-            default: return "The strip stays where it is, even over the keyboard. Taps on edge keys still go through.";
+            default: return "Stays put, even over the keyboard. Taps on edge keys still go through.";
         }
     }
 
@@ -347,30 +469,65 @@ public class MainActivity extends Activity {
         });
     }
 
-    // ---------------------------------------------------------------- feel
+    // ---------------------------------------------------------------- feel & colors tab
 
-    private void feelSection() {
-        section("Feel");
-        LinearLayout card = card();
-        card.addView(slider("Swipe distance", 8, 90, store.swipeDp(),
-                v -> v + " dp", v -> store.setInt("swipe_dp", v)));
-        card.addView(text("How far your finger has to travel before it counts as a swipe.", 12, MUTED, false));
-        card.addView(slider("Hold time", 150, 1200, store.holdMs(),
-                v -> v + " ms", v -> store.setInt("hold_ms", v)));
-        card.addView(text("How long to keep still after a swipe for the \"& hold\" gestures.", 12, MUTED, false));
-        card.addView(slider("Tap pass-through wait", 20, 300, store.p.getInt("pass_delay", 60),
-                v -> v + " ms", v -> store.setInt("pass_delay", v)));
-        android.content.SharedPreferences st = getSharedPreferences("stats", MODE_PRIVATE);
-        card.addView(text("How long a strip steps aside before your tap is passed on. It lengthens by itself if a tap bounces back. "
-                + "So far: " + st.getInt("through", 0) + " went through, " + st.getInt("bounced", 0) + " bounced and were resent, "
-                + (st.getInt("cancelled", 0) + st.getInt("failed", 0)) + " refused by Android.", 12, MUTED, false));
-        card.addView(toggle("Vibrate when a gesture fires", store.vibrate(), c -> store.setBool("vibrate", c)));
-        card.addView(toggle("Light up the strip while touching it", store.highlight(), c -> store.setBool("highlight", c)));
-        card.addView(toggle("Turn off when the phone is sideways", store.offInLandscape(), c -> store.setBool("off_landscape", c)));
-        Set<String> ex = store.excluded();
-        card.addView(button(ex.isEmpty() ? "Turn off in certain apps…" : "Turned off in " + ex.size() + " app" + (ex.size() == 1 ? "" : "s") + "…",
-                v -> pickExcluded(), false));
-        col.addView(card);
+    private void feelTab() {
+        pane.addView(text("Feel & colors", 20, INK, true));
+
+        LinearLayout feel = section("feel", "Feel", store.swipeDp() + " dp swipe · " + store.holdMs() + " ms hold");
+        if (feel != null) {
+            feel.addView(slider("Swipe distance", 8, 90, store.swipeDp(),
+                    v -> v + " dp", v -> store.setInt("swipe_dp", v)));
+            feel.addView(text("How far your finger travels before it counts as a swipe.", 11, MUTED, false));
+            feel.addView(slider("Hold time", 150, 1200, store.holdMs(),
+                    v -> v + " ms", v -> store.setInt("hold_ms", v)));
+            feel.addView(text("How long to keep still after a swipe for the \"& hold\" gestures.", 11, MUTED, false));
+            feel.addView(toggle("Vibrate when a gesture fires", store.vibrate(), c -> store.setBool("vibrate", c)));
+            feel.addView(toggle("Light up a bar while touching it", store.highlight(), c -> store.setBool("highlight", c)));
+            feel.addView(toggle("Turn off when the phone is sideways", store.offInLandscape(), c -> store.setBool("off_landscape", c)));
+            Set<String> ex = store.excluded();
+            feel.addView(button(ex.isEmpty() ? "Turn off in certain apps…"
+                    : "Turned off in " + ex.size() + " app" + (ex.size() == 1 ? "" : "s") + "…", v -> pickExcluded(), false));
+        }
+
+        LinearLayout pass = section("pass", "Tap pass-through", store.p.getInt("pass_delay", 60) + " ms");
+        if (pass != null) {
+            pass.addView(slider("Pass-through wait", 20, 300, store.p.getInt("pass_delay", 60),
+                    v -> v + " ms", v -> store.setInt("pass_delay", v)));
+            SharedPreferences st = getSharedPreferences("stats", MODE_PRIVATE);
+            pass.addView(text("How long a bar steps aside before your tap is passed on. It lengthens by itself if a tap bounces back. So far: "
+                    + st.getInt("through", 0) + " went through, " + st.getInt("bounced", 0) + " bounced and were resent, "
+                    + (st.getInt("cancelled", 0) + st.getInt("failed", 0)) + " refused by Android.", 11, MUTED, false));
+        }
+
+        LinearLayout bars = section("barcolors", "Bar colors", zones.size() + " bars");
+        if (bars != null) {
+            for (Zone z : zones) {
+                bars.addView(text(z.name, 14, INK, true));
+                bars.addView(colorSlider(z.color, c -> { z.color = c; save(); }));
+                bars.addView(slider("See-through", 0, 100, z.opacity,
+                        v -> v == 0 ? "invisible" : v + "% solid", v -> { z.opacity = v; save(); }));
+            }
+        }
+
+        LinearLayout app = section("appcolors", "App colors", null);
+        if (app != null) {
+            app.addView(text("Background", 13, MUTED, false));
+            app.addView(colorSlider(store.appBg(), c -> store.setInt("app_bg", c)));
+            app.addView(text("Accent", 13, MUTED, false));
+            app.addView(colorSlider(store.accent(), c -> store.setInt("accent", c)));
+            app.addView(slider("See-through background", 0, 100, store.appOpacity(),
+                    v -> v == 100 ? "solid" : v + "%", v -> { store.setInt("app_opacity", v); applyBg(); }));
+        }
+
+        pane.addView(button("Reset to the starting layout (2 left, 2 right)", v -> dialog()
+                .setTitle("Reset all bars and colors?")
+                .setPositiveButton("Reset", (d, w) -> {
+                    zones = Store.defaults();
+                    store.saveZones(zones);
+                    store.p.edit().remove("app_bg").remove("accent").remove("app_opacity").apply();
+                    select(0);
+                }).setNegativeButton("Cancel", null).show(), false));
     }
 
     private void pickExcluded() {
@@ -382,66 +539,35 @@ public class MainActivity extends Activity {
                 labels[k] = apps.get(k)[0];
                 on[k] = ex.contains(apps.get(k)[1]);
             }
-            dialog().setTitle("No strips in these apps")
+            dialog().setTitle("No bars in these apps")
                     .setMultiChoiceItems(labels, on, (d, w, c) -> on[w] = c)
                     .setPositiveButton("Save", (d, w) -> {
                         Set<String> out = new HashSet<>();
                         for (int k = 0; k < on.length; k++) if (on[k]) out.add(apps.get(k)[1]);
                         store.setExcluded(out);
-                        build();
+                        build(false);
                     })
                     .setNegativeButton("Cancel", null).show();
         });
     }
 
-    // ---------------------------------------------------------------- look
+    // ---------------------------------------------------------------- update tab
 
-    private void lookSection() {
-        section("App colors");
+    private void updateTab() {
+        pane.addView(text("Update", 20, INK, true));
         LinearLayout card = card();
-        label(card, "Background");
-        card.addView(colorSlider(store.appBg(), c -> store.setInt("app_bg", c)));
-        label(card, "Accent");
-        card.addView(colorSlider(store.accent(), c -> store.setInt("accent", c)));
-        card.addView(slider("See-through background", 0, 100, store.appOpacity(),
-                v -> v == 100 ? "solid" : v + "%", v -> {
-                    store.setInt("app_opacity", v);
-                    int bg = store.appBgWithAlpha();
-                    sv.setBackgroundColor(bg);
-                    getWindow().setStatusBarColor(bg);
-                    getWindow().setNavigationBarColor(bg);
-                }));
-        card.addView(button("Reset everything to the starting layout", v -> dialog()
-                .setTitle("Reset all zones and colors?")
-                .setPositiveButton("Reset", (d, w) -> {
-                    zones = Store.defaults();
-                    store.saveZones(zones);
-                    store.p.edit().remove("app_bg").remove("accent").remove("app_opacity").apply();
-                    expanded = -1;
-                    build();
-                }).setNegativeButton("Cancel", null).show(), false));
-        col.addView(card);
-    }
-
-    // ---------------------------------------------------------------- bottom: update, shortcut, widget
-
-    private void bottomSection() {
-        section("More");
-        LinearLayout card = card();
-        card.addView(button("Check for update", v -> check(true), true));
-        updateText = text(updateMsg.isEmpty() ? "Version " + Updater.versionName(this) + " · build "
-                + Updater.currentVersion(this) : updateMsg, 13, MUTED, false);
-        updateText.setOnClickListener(v -> check(true));
+        updateText = text(updateMsg.isEmpty() ? "Checking…" : updateMsg, 15, INK, true);
         card.addView(updateText);
-        LinearLayout row = new LinearLayout(this);
-        row.setOrientation(LinearLayout.HORIZONTAL);
-        row.setPadding(0, dp(8), 0, 0);
-        row.addView(button("Add Home Screen shortcut", v -> pinShortcut(), false),
-                new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
-        row.addView(button("Add on/off widget", v -> pinWidget(), false),
-                new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
-        card.addView(row);
-        col.addView(card);
+        card.addView(text("Version " + Updater.versionName(this) + " · build " + Updater.currentVersion(this)
+                + ". Opening this tab checks for a newer build and installs it right away.", 12, MUTED, false));
+        card.addView(button("Check again", v -> check(true), true));
+        pane.addView(card);
+
+        LinearLayout more = card();
+        more.addView(button("Add Home Screen shortcut", v -> pinShortcut(), false));
+        more.addView(button("Add on/off widget", v -> pinWidget(), false));
+        more.addView(text("There's also an \"Edge gestures\" tile you can add to Quick Settings.", 11, MUTED, false));
+        pane.addView(more);
     }
 
     private void pinShortcut() {
@@ -480,9 +606,9 @@ public class MainActivity extends Activity {
             int latest = Updater.latestVersion();
             int cur = Updater.currentVersion(this);
             runOnUiThread(() -> {
-                if (latest < 0) { if (install) setUpd("Couldn't reach GitHub · tap to try again"); }
-                else if (latest <= cur) { if (install) setUpd("Up to date (build " + cur + ")"); }
-                else if (!install) setUpd("Update available (build " + latest + ") · tap to install");
+                if (latest < 0) { if (install) setUpd("Couldn't reach GitHub · tap Check again"); }
+                else if (latest <= cur) { if (install) setUpd("Up to date"); }
+                else if (!install) setUpd("Update available (build " + latest + ")");
                 else installUpdate();
             });
         }).start();
@@ -490,7 +616,7 @@ public class MainActivity extends Activity {
 
     private void installUpdate() {
         if (!Updater.ensurePermission(this)) {
-            setUpd("Allow installs for Edge Gestures, then come back and tap again");
+            setUpd("Allow installs for Edge Gestures, then come back to this tab");
             return;
         }
         updating = true;
@@ -498,7 +624,7 @@ public class MainActivity extends Activity {
             try {
                 Updater.downloadAndInstall(this, msg -> runOnUiThread(() -> setUpd(msg)));
             } catch (IOException | RuntimeException e) {
-                runOnUiThread(() -> { updating = false; setUpd("Download failed · tap to try again"); });
+                runOnUiThread(() -> { updating = false; setUpd("Download failed · tap Check again"); });
             }
         }).start();
     }
@@ -513,7 +639,7 @@ public class MainActivity extends Activity {
             if (confirm != null) startActivity(confirm);
         } else if (st != PackageInstaller.STATUS_SUCCESS) {
             updating = false;
-            setUpd("Install didn't finish · tap to try again");
+            setUpd("Install didn't finish · tap Check again");
         }
     }
 
@@ -534,6 +660,10 @@ public class MainActivity extends Activity {
         return Math.round(v * getResources().getDisplayMetrics().density);
     }
 
+    private static LinearLayout.LayoutParams weight(float w) {
+        return new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, w);
+    }
+
     private TextView text(String s, int sp, int color, boolean bold) {
         TextView t = new TextView(this);
         t.setText(s);
@@ -544,31 +674,17 @@ public class MainActivity extends Activity {
         return t;
     }
 
-    private void section(String title) {
-        TextView t = text(title, 13, ACCENT, true);
-        t.setAllCaps(true);
-        t.setLetterSpacing(0.08f);
-        t.setPadding(0, dp(26), 0, dp(6));
-        col.addView(t);
-    }
-
-    private void label(LinearLayout parent, String s) {
-        TextView t = text(s, 13, ACCENT, true);
-        t.setPadding(0, dp(14), 0, dp(2));
-        parent.addView(t);
-    }
-
     private LinearLayout card() {
         LinearLayout c = new LinearLayout(this);
         c.setOrientation(LinearLayout.VERTICAL);
-        c.setPadding(dp(14), dp(12), dp(14), dp(12));
+        c.setPadding(dp(12), dp(10), dp(12), dp(10));
         GradientDrawable g = new GradientDrawable();
         g.setColor(CARD);
-        g.setCornerRadius(dp(16));
+        g.setCornerRadius(dp(14));
         c.setBackground(g);
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        lp.topMargin = dp(10);
+        lp.topMargin = dp(8);
         c.setLayoutParams(lp);
         return c;
     }
@@ -577,7 +693,7 @@ public class MainActivity extends Activity {
         Button b = new Button(this);
         b.setText(label);
         b.setAllCaps(false);
-        b.setTextSize(14);
+        b.setTextSize(13);
         b.setOnClickListener(l);
         GradientDrawable g = new GradientDrawable();
         g.setCornerRadius(dp(12));
@@ -610,8 +726,7 @@ public class MainActivity extends Activity {
                 box.addView(row);
             }
             final int idx = k;
-            row.addView(button(labels[k], v -> on.set(idx), k == selected),
-                    new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
+            row.addView(button(labels[k], v -> on.set(idx), k == selected), weight(1));
         }
         return box;
     }
@@ -620,7 +735,7 @@ public class MainActivity extends Activity {
         LinearLayout box = new LinearLayout(this);
         box.setOrientation(LinearLayout.VERTICAL);
         box.setPadding(0, dp(6), 0, 0);
-        TextView t = text(name + ": " + fmt.f(value), 14, INK, false);
+        TextView t = text(name + ": " + fmt.f(value), 13, INK, false);
         box.addView(t);
         SeekBar s = new SeekBar(this);
         s.setMax(max - min);
@@ -632,15 +747,14 @@ public class MainActivity extends Activity {
                 on.set(p + min);
             }
             public void onStartTrackingTouch(SeekBar sb) { }
-            public void onStopTrackingTouch(SeekBar sb) { }
+            public void onStopTrackingTouch(SeekBar sb) { buildRail(); }
         });
         box.addView(s);
         return box;
     }
 
-    /** One slider for the whole color range (no color circles); the screen redraws when the finger lifts. */
     private View colorSlider(int current, ColorSlider.Pick pick) {
-        SeekBar s = ColorSlider.make(this, current, pick, this::build);
+        SeekBar s = ColorSlider.make(this, current, pick, () -> build(false));
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, dp(32));
         lp.setMargins(0, dp(4), 0, dp(4));
@@ -652,7 +766,7 @@ public class MainActivity extends Activity {
         Switch s = new Switch(this);
         s.setText(label);
         s.setTextColor(INK);
-        s.setTextSize(14);
+        s.setTextSize(13);
         s.setChecked(on);
         s.setPadding(0, dp(8), 0, dp(8));
         s.setOnCheckedChangeListener((b, c) -> set.accept(c));
