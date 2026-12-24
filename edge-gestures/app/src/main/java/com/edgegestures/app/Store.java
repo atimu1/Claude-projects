@@ -249,6 +249,19 @@ final class Store {
     }
 
     void upgradeLayout() {
+        if (!p.getBoolean("self_app_v1", false)) {
+            p.edit().putBoolean("self_app_v1", true).apply();
+            // Edge Gestures itself goes at the end of his main apps panel
+            List<Panel> ps = panels();
+            for (Panel x : ps) {
+                if (x.type != Panel.APPS || x.allApps || x.apps.size() < 50) continue;
+                if (x.apps.contains(ctx.getPackageName())) break;
+                while (!x.apps.isEmpty() && x.apps.get(x.apps.size() - 1).isEmpty()) x.apps.remove(x.apps.size() - 1);
+                x.apps.add(ctx.getPackageName());
+                savePanels(ps);
+                break;
+            }
+        }
         if (!p.getBoolean("his_apps_v2", false)) {
             p.edit().putBoolean("his_apps_v2", true).apply();
             // Fill in the spots that were guesses or unknown; keep anything he set by hand.

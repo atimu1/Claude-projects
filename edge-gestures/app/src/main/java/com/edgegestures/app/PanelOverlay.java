@@ -640,7 +640,7 @@ final class PanelOverlay {
         List<String[]> rows = new ArrayList<>();
         for (android.content.pm.ResolveInfo r : pm.queryIntentActivities(main, 0)) {
             String pkg = r.activityInfo.packageName;
-            if (pkg.equals(c.getPackageName()) || !seen.add(pkg)) continue;
+            if (!seen.add(pkg)) continue;
             String label = r.loadLabel(pm).toString();
             LABELS.put(pkg, label);
             rows.add(new String[]{label, pkg});

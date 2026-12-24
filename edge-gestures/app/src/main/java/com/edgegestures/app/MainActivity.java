@@ -579,7 +579,7 @@ public class MainActivity extends Activity {
             List<String[]> list = new ArrayList<>();
             for (ResolveInfo r1 : ri) {
                 String pkg = r1.activityInfo.packageName;
-                if (pkg.equals(getPackageName()) || !seen.add(pkg)) continue;
+                if (!seen.add(pkg)) continue;
                 list.add(new String[]{r1.loadLabel(pm).toString(), pkg});
             }
             Collections.sort(list, (a, b) -> a[0].compareToIgnoreCase(b[0]));
