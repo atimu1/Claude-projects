@@ -54,7 +54,11 @@ final class PanelOverlay {
     private int side = Zone.RIGHT;
     boolean shown;
 
-    private final Runnable saveNotes = () -> { if (panels != null) store.savePanels(panels); };
+    private final Runnable saveNotes = this::saveNow;
+
+    private void saveNow() {
+        if (panels != null) store.savePanels(panels);
+    }
 
     PanelOverlay(EdgeService svc, WindowManager wm, Store store) {
         this.svc = svc;
