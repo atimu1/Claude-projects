@@ -63,6 +63,8 @@ public class MainActivity extends Activity {
     private android.appwidget.AppWidgetHost whost;
     private String pendingPanel;
     private int pendingWidget = -1;
+    /** Where a widget goes in an apps panel (-1 = the end / a widgets panel). */
+    private int pendingSlot = -1;
 
     private final Handler h = new Handler(Looper.getMainLooper());
     private Store store;
@@ -1463,11 +1465,21 @@ public class MainActivity extends Activity {
                 int minH = Math.round(info.minHeight / getResources().getDisplayMetrics().density);
                 hDp = Math.max(100, Math.min(420, minH + 40));
             }
-            p.widgets.add(new int[]{id, hDp});
+            if (p.type == Panel.APPS) {
+                int slot = pendingSlot < 0 ? p.apps.size() : pendingSlot;
+                while (p.apps.size() <= slot) p.apps.add("");
+                String entry = Panel.widgetEntry(id, Math.max(1, p.columns), hDp);
+                String cur = p.apps.get(slot);
+                if (cur.isEmpty() || cur.startsWith("pick:") || cur.startsWith("find:")) p.apps.set(slot, entry);
+                else p.apps.add(slot, entry);
+            } else {
+                p.widgets.add(new int[]{id, hDp});
+            }
             savePanels();
         }
         pendingPanel = null;
         pendingWidget = -1;
+        pendingSlot = -1;
         build(false);
     }
 
@@ -1621,6 +1633,26 @@ public class MainActivity extends Activity {
     @Override
     protected void onNewIntent(Intent i) {
         super.onNewIntent(i);
+        if (i != null && i.hasExtra("add_widget_panel")) {
+            // "+ Put a widget here" from an open panel
+            String pid = i.getStringExtra("add_widget_panel");
+            int slot = i.getIntExtra("add_widget_slot", -1);
+            i.removeExtra("add_widget_panel");
+            panels = store.panels();
+            panelsMode = true;
+            store.setBool("ui_panels", true);
+            for (int k = 0; k < panels.size(); k++) {
+                if (!panels.get(k).id.equals(pid)) continue;
+                ptab = k;
+                Panel target = panels.get(k);
+                h.post(() -> {
+                    build(true);
+                    pickWidget(target);
+                    pendingSlot = slot;
+                });
+            }
+            return;
+        }
         if (i == null || !Updater.ACTION_STATUS.equals(i.getAction())) return;
         int st = i.getIntExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_FAILURE);
         if (st == PackageInstaller.STATUS_PENDING_USER_ACTION) {

@@ -167,7 +167,7 @@ final class Store {
 
     /** True for an entry that is a real app (not a "find:" or "pick:" placeholder). */
     static boolean isPackage(String e) {
-        return e != null && !e.startsWith("find:") && !e.startsWith("pick:");
+        return e != null && !e.isEmpty() && !e.startsWith("find:") && !e.startsWith("pick:") && !e.startsWith("w:");
     }
 
     void upgradeLayout() {

@@ -22,6 +22,10 @@ final class Panel {
     int widthPct = 80;
     /** Show the panel's name at the top. */
     boolean showTitle = true;
+    /** Up/down position: % of the screen height away from centered (negative = higher). */
+    int offsetPct = 0;
+    /** App icon corners, % of the icon size (0 = square, 50 = circle); -1 = each app's own shape. */
+    int iconRadius = -1;
     int heightPct = 85;
     int side = FOLLOW;
     int color = 0xFF202326;
@@ -55,6 +59,20 @@ final class Panel {
         return p;
     }
 
+    /** Apps-panel widget entries look like "w:<appWidgetId>:<columns wide>:<height dp>". */
+    static boolean isWidget(String e) { return e != null && e.startsWith("w:"); }
+
+    static int[] widgetParts(String e) {
+        String[] s = e.split(":");
+        try {
+            return new int[]{Integer.parseInt(s[1]), Integer.parseInt(s[2]), Integer.parseInt(s[3])};
+        } catch (RuntimeException ex) {
+            return new int[]{-1, 4, 180};
+        }
+    }
+
+    static String widgetEntry(int id, int span, int hDp) { return "w:" + id + ":" + span + ":" + hDp; }
+
     int colorWithAlpha() {
         int a = Math.round(opacity * 255 / 100f);
         return (a << 24) | (color & 0x00FFFFFF);
@@ -68,6 +86,8 @@ final class Panel {
         o.put("w", widthDp);
         o.put("wp", widthPct);
         o.put("title", showTitle);
+        o.put("off", offsetPct);
+        o.put("irad", iconRadius);
         o.put("h", heightPct);
         o.put("side", side);
         o.put("color", color);
@@ -91,6 +111,8 @@ final class Panel {
         p.type = o.optInt("type", WIDGETS);
         p.widthDp = o.optInt("w", 300);
         p.widthPct = o.optInt("wp", 80);
+        p.offsetPct = o.optInt("off", 0);
+        p.iconRadius = o.optInt("irad", -1);
         p.heightPct = o.optInt("h", 85);
         p.side = o.optInt("side", FOLLOW);
         p.color = o.optInt("color", 0xFF202326);
