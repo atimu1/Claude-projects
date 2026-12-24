@@ -80,7 +80,7 @@ final class Store {
 
     /** Version 2 switched to the top/bottom-half layout; older layouts are replaced once. */
     /** His apps panel, in his exact order (Dec 23). "pick:" = an icon to choose by hand. */
-    static final String[] HIS_APPS = {
+    static final String[] HIS_APPS_V1 = {
             "pick:Red C",
             "pick:Blue robot chat face",
             "find:InBody|com.inbody.inbody",
@@ -142,6 +142,69 @@ final class Store {
             "find:Brave|com.brave.browser",
             "pick:Red AB shield (2026)"};
 
+    /** His apps panel, in his exact order, matched against his app drawer (Dec 24). */
+    static final String[] HIS_APPS = {
+            "find:Costco|com.costco.app.android",
+            "find:Langotalk",
+            "find:InBody|com.inbody.inbody",
+            "find:Samsung Health|com.sec.android.app.shealth",
+            "find:Fit|com.google.android.apps.fitness",
+            "find:Domino's|com.dominospizza",
+            "find:Burger King|com.emn8.mobilem8.nativeapp.bk",
+            "find:McDonald's|com.mcdonalds.app",
+            "find:Wally",
+            "find:eBay|com.ebay.mobile",
+            "find:KFC|com.yum.kfc|com.kfc.us",
+            "find:Mercari|com.mercariapp.mercari",
+            "find:GitHub|com.github.android",
+            "find:Files|com.google.android.apps.nbu.files",
+            "find:MacroDroid|com.arlosoft.macrodroid",
+            "find:PUBG MOBILE|com.tencent.ig",
+            "find:Walmart|com.walmart.android",
+            "find:Welltory",
+            "find:Du Chinese",
+            "find:SpotAngels",
+            "find:HelloTalk|com.hellotalk",
+            "find:Too Good To Go|com.app.tgtg",
+            "find:Drive|com.google.android.apps.docs",
+            "find:Car Scanner|com.ovz.carscanner",
+            "find:Lens|com.google.ar.lens",
+            "find:Easy Chinese",
+            "find:Temu|com.einnovation.temu",
+            "find:Docs|com.google.android.apps.docs.editors.docs",
+            "find:Sheets|com.google.android.apps.docs.editors.sheets",
+            "find:Gmail|com.google.android.gm",
+            "find:Insta360",
+            "find:Planet Fitness|com.planetfitness",
+            "find:Meetup|com.meetup",
+            "find:YT Studio|com.google.android.apps.youtube.creator",
+            "find:Chrome|com.android.chrome",
+            "find:rednote|com.xingin.xhs",
+            "find:TikTok|com.zhiliaoapp.musically",
+            "find:Facebook|com.facebook.katana",
+            "find:Messenger|com.facebook.orca",
+            "find:Instagram|com.instagram.android",
+            "find:Pinyin Web",
+            "find:Torque|org.prowl.torque",
+            "find:CapCut|com.lemon.lvoverseas",
+            "find:Maps|com.google.android.apps.maps",
+            "find:Waze|com.waze",
+            "find:Hanping Popup",
+            "find:Gallery|com.hihonor.photos",
+            "find:Amazon Shopping|com.amazon.mShop.android.shopping",
+            "find:Indego",
+            "find:Messages|com.google.android.apps.messaging",
+            "find:ParkMobile",
+            "find:Venmo|com.venmo",
+            "find:Discord|com.discord",
+            "find:Voice|com.google.android.apps.googlevoice",
+            "find:Phone|com.hihonor.contacts",
+            "find:T-Life|com.tmobile.tlife|com.tmobile.pr.mytmobile",
+            "find:Airbnb|com.airbnb.android",
+            "find:Opera|com.opera.browser",
+            "find:Brave|com.brave.browser",
+            "find:FREE ADBLOCKER"};
+
     /**
      * Turns "find:Label|package|package" into a package name: an installed package from the list
      * first, else an app whose name is exactly (or starts with) Label. Unmatched entries stay as they are.
@@ -154,15 +217,30 @@ final class Store {
             if (pm.getLaunchIntentForPackage(parts[i]) != null) return parts[i];
         }
         String want = parts[0].trim().toLowerCase();
-        android.content.Intent main = new android.content.Intent(android.content.Intent.ACTION_MAIN)
-                .addCategory(android.content.Intent.CATEGORY_LAUNCHER);
         String starts = null;
-        for (android.content.pm.ResolveInfo r : pm.queryIntentActivities(main, 0)) {
-            String label = r.loadLabel(pm).toString().trim().toLowerCase();
-            if (label.equals(want)) return r.activityInfo.packageName;
-            if (starts == null && label.startsWith(want)) starts = r.activityInfo.packageName;
+        for (String[] app : labels(c)) {
+            if (app[0].equals(want)) return app[1];
+            if (starts == null && app[0].startsWith(want)) starts = app[1];
         }
         return starts != null ? starts : e;
+    }
+
+    private static List<String[]> labelCache;
+    private static long labelCacheAt;
+
+    /** Every launchable app as {lowercase name, package}; read once and reused for a minute. */
+    private static synchronized List<String[]> labels(Context c) {
+        if (labelCache != null && System.currentTimeMillis() - labelCacheAt < 60_000) return labelCache;
+        PackageManager pm = c.getPackageManager();
+        android.content.Intent main = new android.content.Intent(android.content.Intent.ACTION_MAIN)
+                .addCategory(android.content.Intent.CATEGORY_LAUNCHER);
+        List<String[]> out = new ArrayList<>();
+        for (android.content.pm.ResolveInfo r : pm.queryIntentActivities(main, 0)) {
+            out.add(new String[]{r.loadLabel(pm).toString().trim().toLowerCase(), r.activityInfo.packageName});
+        }
+        labelCache = out;
+        labelCacheAt = System.currentTimeMillis();
+        return out;
     }
 
     /** True for an entry that is a real app (not a "find:" or "pick:" placeholder). */
@@ -171,6 +249,30 @@ final class Store {
     }
 
     void upgradeLayout() {
+        if (!p.getBoolean("his_apps_v2", false)) {
+            p.edit().putBoolean("his_apps_v2", true).apply();
+            // Fill in the spots that were guesses or unknown; keep anything he set by hand.
+            List<Panel> ps = panels();
+            for (Panel x : ps) {
+                if (x.type != Panel.APPS || x.allApps) continue;
+                boolean his = x.apps.size() >= 50;
+                for (String e : x.apps) if (e.startsWith("pick:")) his = true;
+                if (!his) continue;
+                boolean touched = false;
+                for (int i = 0; i < x.apps.size() && i < HIS_APPS.length; i++) {
+                    String cur = x.apps.get(i);
+                    String oldDefault = resolveEntry(ctx, HIS_APPS_V1[i]);
+                    if (!Store.isPackage(cur) || cur.equals(oldDefault)) {
+                        if (!cur.startsWith("w:")) {
+                            x.apps.set(i, resolveEntry(ctx, HIS_APPS[i]));
+                            touched = true;
+                        }
+                    }
+                }
+                if (touched) break;   // only his main apps panel
+            }
+            savePanels(ps);
+        }
         if (!p.getBoolean("gap_off_v1", false)) {
             p.edit().putBoolean("gap_off_v1", true).putBoolean("gap_r_on", false).apply();
         }
