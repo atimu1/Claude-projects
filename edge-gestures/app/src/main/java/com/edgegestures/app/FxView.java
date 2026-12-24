@@ -40,7 +40,7 @@ final class FxView extends View {
             "A rocket fires out of the bar with flame and smoke.",
             "A shell shoots out and bursts into colored sparks.",
             "Confetti sprays out and tumbles down.",
-            "3 or 4 huge, bright bolts strike across the whole screen, top to bottom. Has its own color.",
+            "The screen goes dark and 3 or 4 huge bolts race out the way you swiped, lighting the screen as they go. Has its own color.",
             "A thick neon line streaks out and fades.",
             "Bands of rainbow sweep across the screen.",
             "That whole edge of the screen glows.",
@@ -54,7 +54,7 @@ final class FxView extends View {
             "The screen glitches with shifted, colored bands.",
             "Sparks spray out like a grinder.",
             "A spinning spiral swirls where the swipe points."};
-    private static final int[] BASE_MS = {280, 520, 600, 6000, 650, 1000, 1300, 1400, 850, 500,
+    private static final int[] BASE_MS = {280, 520, 600, 6000, 650, 1000, 1300, 1400, 1000, 500,
             700, 700, 380, 900, 320, 1400, 420, 550, 900, 420, 700, 900};
 
     /** Ready-made mixes for the "multiple animations" option. */
@@ -144,21 +144,29 @@ final class FxView extends View {
     }
 
     /**
-     * A full-screen strike: 3 or 4 big, thick bolts that fan out from the swipe to the far side
-     * of the screen, spread from top to bottom, each with one short fork.
+     * A full-screen strike: 3 or 4 big, thick bolts that fan out from the swipe in the direction
+     * it went (up for up, down for down, across for out), each running to the edge of the screen.
      */
     private ArrayList<Bolt> makeLightning(Gest g, long seed) {
         Random r = new Random(seed);
         ArrayList<Bolt> out = new ArrayList<>();
         float W = getWidth(), H = getHeight();
         float k = Math.max(0.8f, Math.min(1.6f, g.k));
-        float tx = g.side == Zone.LEFT ? W + 20 * dp : -20 * dp;
+        double base = Math.atan2(g.dy, g.dx);
         int n = 3 + r.nextInt(2);
+        float spread = 40f;   // degrees either side of the swipe
         for (int i = 0; i < n; i++) {
-            float frac = (i + 0.5f + (r.nextFloat() - 0.5f) * 0.5f) / n;
-            float ty = H * (0.03f + 0.94f * frac);
-            // Few, big zigzags instead of many small squiggles.
-            float[] main = jagged(g.x0, g.y0, tx, ty, 0.12f, 5, r);
+            double off = Math.toRadians(-spread + 2 * spread * i / (n - 1f) + (r.nextFloat() - 0.5f) * 10);
+            float cx = (float) Math.cos(base + off), cy = (float) Math.sin(base + off);
+            // never aim back into the bar's own edge
+            if (g.side == Zone.LEFT) cx = Math.max(cx, 0.12f);
+            else cx = Math.min(cx, -0.12f);
+            float len = (float) Math.hypot(cx, cy);
+            cx /= len;
+            cy /= len;
+            float tEdge = rayToEdge(g.x0, g.y0, cx, cy, W, H, 20 * dp);
+            float ex = g.x0 + cx * tEdge, ey = g.y0 + cy * tEdge;
+            float[] main = jagged(g.x0, g.y0, ex, ey, 0.12f, 5, r);
             float w = (i % 2 == 0 ? 7.5f : 6f) * dp * k;
             out.add(new Bolt(main, w));
             int pts = main.length / 2;
@@ -166,10 +174,38 @@ final class FxView extends View {
             float bx = main[2 * idx], by = main[2 * idx + 1];
             double an = Math.atan2(main[2 * idx + 3] - main[2 * idx - 1], main[2 * idx + 2] - main[2 * idx - 2])
                     + (0.5 + r.nextFloat() * 0.4) * (r.nextBoolean() ? 1 : -1);
-            float len = (0.12f + r.nextFloat() * 0.1f) * H;
-            out.add(new Bolt(jagged(bx, by, bx + (float) Math.cos(an) * len, by + (float) Math.sin(an) * len, 0.15f, 3, r), w * 0.45f));
+            float fl = (0.1f + r.nextFloat() * 0.1f) * Math.max(W, H);
+            out.add(new Bolt(jagged(bx, by, bx + (float) Math.cos(an) * fl, by + (float) Math.sin(an) * fl, 0.15f, 3, r), w * 0.45f));
         }
         return out;
+    }
+
+    /** Distance from (x,y) along (cx,cy) to just past the screen edge. */
+    private static float rayToEdge(float x, float y, float cx, float cy, float W, float H, float m) {
+        float t = Float.MAX_VALUE;
+        if (cx > 1e-3f) t = Math.min(t, (W + m - x) / cx);
+        if (cx < -1e-3f) t = Math.min(t, (-m - x) / cx);
+        if (cy > 1e-3f) t = Math.min(t, (H + m - y) / cy);
+        if (cy < -1e-3f) t = Math.min(t, (-m - y) / cy);
+        return t == Float.MAX_VALUE ? Math.max(W, H) : t;
+    }
+
+    /** Draws a bolt from its start up to `reveal` (0..1) of its length; returns the tip. */
+    private float[] partialPath(Bolt bo, float reveal) {
+        path.reset();
+        path.moveTo(bo.xy[0], bo.xy[1]);
+        int n = bo.xy.length / 2;
+        float upto = reveal * (n - 1);
+        int whole = (int) upto;
+        for (int i = 1; i <= whole && i < n; i++) path.lineTo(bo.xy[2 * i], bo.xy[2 * i + 1]);
+        float tx = bo.xy[2 * Math.min(whole, n - 1)], ty = bo.xy[2 * Math.min(whole, n - 1) + 1];
+        if (whole < n - 1) {
+            float f = upto - whole;
+            tx = tx + (bo.xy[2 * whole + 2] - tx) * f;
+            ty = ty + (bo.xy[2 * whole + 3] - ty) * f;
+            path.lineTo(tx, ty);
+        }
+        return new float[]{tx, ty};
     }
 
     private void branch(ArrayList<Bolt> out, float[] parent, int depth, float w, int count, float H, float k, Random r) {
@@ -504,31 +540,48 @@ final class FxView extends View {
             }
             case "lightning": {
                 if (f.bolts == null) f.bolts = makeLightning(g, f.seed);
-                // Strobe like real lightning: strike, dim, strike again, then fade.
-                float bright;
-                if (t < 0.07f) bright = 1f;
-                else if (t < 0.16f) bright = 0.3f;
-                else if (t < 0.26f) bright = 1f;
-                else bright = Math.max(0f, 1f - (t - 0.26f) / 0.74f);
-                Random fr = new Random(f.seed + (now - f.start) / 45);
-                if (t > 0.26f && fr.nextFloat() < 0.18f) bright *= 0.55f;
-                if (bright <= 0.02f) return true;
                 int bc = g.boltColor | 0xFF000000;
-                if (bright > 0.7f) c.drawColor(a(bc, 0.17f * bright));
+                // 1. The screen goes dark, then lightens again at the end.
+                float dark = t < 0.06f ? t / 0.06f : t < 0.5f ? 1f : Math.max(0f, 1f - (t - 0.5f) / 0.5f);
+                c.drawColor(a(0xFF000000, 0.75f * dark));
+                // 2. Bolts race outward from the finger very fast.
+                float rev = Math.min(1f, Math.max(0f, (t - 0.02f) / 0.14f));
+                rev = 1 - (1 - rev) * (1 - rev);
+                // 3. Strobe: bright while striking, a dip, a second strike, then fade.
+                float bright;
+                if (t < 0.2f) bright = 1f;
+                else if (t < 0.27f) bright = 0.3f;
+                else if (t < 0.36f) bright = 1f;
+                else bright = Math.max(0f, 1f - (t - 0.36f) / 0.64f);
+                Random fr = new Random(f.seed + (now - f.start) / 45);
+                if (t > 0.36f && fr.nextFloat() < 0.18f) bright *= 0.55f;
+                if (rev >= 1f && t < 0.24f) c.drawColor(a(bc, 0.22f * (1 - (t - 0.16f) / 0.08f)));   // flash as they land
+                if (bright <= 0.02f) return true;
                 for (Bolt bo : f.bolts) {
-                    path.reset();
-                    path.moveTo(bo.xy[0], bo.xy[1]);
-                    for (int i = 2; i < bo.xy.length; i += 2) path.lineTo(bo.xy[i], bo.xy[i + 1]);
-                    float w = bo.w;
-                    float bolt = w * 1.6f;   // the visible bolt's thickness
-                    // Soft glow 3.5x the bolt's width: stacked layers, so it's strongest at the bolt and fades outward.
+                    float[] tip = partialPath(bo, rev);
+                    float bolt = bo.w * 1.6f;
+                    // light follows the bolt: a glow travelling with its tip
+                    if (rev < 1f && bo.w > 3 * dp) {
+                        float rad = U * 0.35f;
+                        fill.setShader(new android.graphics.RadialGradient(tip[0], tip[1], rad,
+                                a(bc, 0.55f * bright), 0x00000000, Shader.TileMode.CLAMP));
+                        c.drawCircle(tip[0], tip[1], rad, fill);
+                        fill.setShader(null);
+                    }
                     for (int L = 0; L < GLOW.length; L++) {
                         line.setColor(a(bc, GLOW_A[L] * bright));
                         line.setStrokeWidth(bolt * GLOW[L]);
                         c.drawPath(path, line);
                     }
                     line.setColor(a(bc, 0.92f * bright)); line.setStrokeWidth(bolt); c.drawPath(path, line);
-                    line.setColor(a(0xFFFFFFFF, bright)); line.setStrokeWidth(Math.max(1f, w * 0.7f)); c.drawPath(path, line);
+                    line.setColor(a(0xFFFFFFFF, bright)); line.setStrokeWidth(Math.max(1f, bo.w * 0.7f)); c.drawPath(path, line);
+                }
+                // a bright burst where the strike starts
+                if (t < 0.3f) {
+                    float rad = U * 0.18f * (1 - t / 0.3f) + 1;
+                    fill.setShader(new android.graphics.RadialGradient(ox, oy, rad, a(0xFFFFFFFF, 0.9f * (1 - t / 0.3f)), 0x00000000, Shader.TileMode.CLAMP));
+                    c.drawCircle(ox, oy, rad, fill);
+                    fill.setShader(null);
                 }
                 return true;
             }
