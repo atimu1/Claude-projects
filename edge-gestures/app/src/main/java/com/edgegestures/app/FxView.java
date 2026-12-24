@@ -40,7 +40,7 @@ final class FxView extends View {
             "A rocket fires out of the bar with flame and smoke.",
             "A shell shoots out and bursts into colored sparks.",
             "Confetti sprays out and tumbles down.",
-            "A crackling bolt jumps across the screen.",
+            "A huge, bright bolt strikes across the whole screen and branches top to bottom. Has its own color.",
             "A thick neon line streaks out and fades.",
             "Bands of rainbow sweep across the screen.",
             "That whole edge of the screen glows.",
@@ -54,7 +54,7 @@ final class FxView extends View {
             "The screen glitches with shifted, colored bands.",
             "Sparks spray out like a grinder.",
             "A spinning spiral swirls where the swipe points."};
-    private static final int[] BASE_MS = {280, 520, 600, 6000, 650, 1000, 1300, 1400, 420, 500,
+    private static final int[] BASE_MS = {280, 520, 600, 6000, 650, 1000, 1300, 1400, 850, 500,
             700, 700, 380, 900, 320, 1400, 420, 550, 900, 420, 700, 900};
 
     /** Ready-made mixes for the "multiple animations" option. */
@@ -83,6 +83,8 @@ final class FxView extends View {
         RectF bar;
         int color;
         boolean rainbow;
+        /** Lightning has its own color (bright purple unless changed). */
+        int boltColor = 0xFFB44CFF;
         final ArrayList<float[]> trail = new ArrayList<>();
         long releasedAt;
 
@@ -102,6 +104,74 @@ final class FxView extends View {
         long start, dur;
         long seed;
         float[][] p;
+        ArrayList<Bolt> bolts;
+    }
+
+    /** One jagged line of a lightning strike (x,y pairs) and how thick it is. */
+    private static final class Bolt {
+        final float[] xy;
+        final float w;
+        Bolt(float[] xy, float w) { this.xy = xy; this.w = w; }
+    }
+
+    /** Midpoint displacement: a jagged line from (x0,y0) to (x1,y1). */
+    private static float[] jagged(float x0, float y0, float x1, float y1, float rough, int levels, Random r) {
+        ArrayList<float[]> pts = new ArrayList<>();
+        pts.add(new float[]{x0, y0});
+        pts.add(new float[]{x1, y1});
+        for (int lv = 0; lv < levels; lv++) {
+            ArrayList<float[]> next = new ArrayList<>();
+            for (int i = 0; i < pts.size() - 1; i++) {
+                float[] p0 = pts.get(i), p1 = pts.get(i + 1);
+                float mx = (p0[0] + p1[0]) / 2, my = (p0[1] + p1[1]) / 2;
+                float sx = p1[0] - p0[0], sy = p1[1] - p0[1];
+                float len = (float) Math.hypot(sx, sy);
+                float off = (r.nextFloat() * 2 - 1) * len * rough;
+                if (len > 0) { mx += -sy / len * off; my += sx / len * off; }
+                next.add(p0);
+                next.add(new float[]{mx, my});
+            }
+            next.add(pts.get(pts.size() - 1));
+            pts = next;
+        }
+        float[] out = new float[pts.size() * 2];
+        for (int i = 0; i < pts.size(); i++) { out[2 * i] = pts.get(i)[0]; out[2 * i + 1] = pts.get(i)[1]; }
+        return out;
+    }
+
+    /** A full-screen strike: a thick main bolt to the far side of the screen, with branches spreading up and down. */
+    private ArrayList<Bolt> makeLightning(Gest g, long seed) {
+        Random r = new Random(seed);
+        ArrayList<Bolt> out = new ArrayList<>();
+        float W = getWidth(), H = getHeight();
+        float k = Math.max(0.8f, Math.min(1.8f, g.k));
+        float tx = g.side == Zone.LEFT ? W + 10 * dp : -10 * dp;
+        float slope = Math.abs(g.dx) > 0.2f ? g.dy / Math.abs(g.dx) : (g.dy > 0 ? 1.5f : -1.5f);
+        float ty = g.y0 + slope * W * 0.7f + (r.nextFloat() - 0.5f) * H * 0.3f;
+        ty = Math.max(H * 0.06f, Math.min(H * 0.94f, ty));
+        float[] main = jagged(g.x0, g.y0, tx, ty, 0.2f, 7, r);
+        out.add(new Bolt(main, 5.5f * dp * k));
+        branch(out, main, 2, 3.2f * dp * k, 10, H, k, r);
+        return out;
+    }
+
+    private void branch(ArrayList<Bolt> out, float[] parent, int depth, float w, int count, float H, float k, Random r) {
+        int n = parent.length / 2;
+        if (n < 4) return;
+        for (int i = 0; i < count; i++) {
+            int idx = 1 + (int) ((0.08f + r.nextFloat() * 0.8f) * (n - 3));
+            float bx = parent[2 * idx], by = parent[2 * idx + 1];
+            float pdx = parent[2 * idx + 2] - parent[2 * idx - 2], pdy = parent[2 * idx + 3] - parent[2 * idx - 1];
+            double base = Math.atan2(pdy, pdx);
+            // alternate up and down so the strike fills the screen top to bottom
+            double turn = (0.45 + r.nextFloat() * 0.85) * (i % 2 == 0 ? 1 : -1);
+            double an = base + turn;
+            float len = (0.22f + r.nextFloat() * 0.38f) * H * Math.min(1.3f, k) * (depth == 2 ? 1f : 0.55f);
+            float ex = bx + (float) Math.cos(an) * len, ey = by + (float) Math.sin(an) * len;
+            float[] kid = jagged(bx, by, ex, ey, 0.24f, depth == 2 ? 6 : 5, r);
+            out.add(new Bolt(kid, w));
+            if (depth > 1) branch(out, kid, depth - 1, w * 0.5f, 3, H, k, r);
+        }
     }
 
     private final ArrayList<Fx> live = new ArrayList<>();
@@ -416,28 +486,28 @@ final class FxView extends View {
                 return true;
             }
             case "lightning": {
-                Random fr = new Random(f.seed + (now - f.start) / 70);
-                float L = U * 0.9f * k;
-                path.reset();
-                path.moveTo(ox, oy);
-                int n = 12;
-                float bxp = 0, byp = 0;
-                for (int i = 1; i <= n; i++) {
-                    float d = L * i / n;
-                    float off = i == n ? 0 : (fr.nextFloat() - 0.5f) * 36 * dp * k * (float) Math.sin(Math.PI * i / n);
-                    float x = ox + dx * d + px * off, y = oy + dy * d + py * off;
-                    path.lineTo(x, y);
-                    if (i == n / 2) { bxp = x; byp = y; }
+                if (f.bolts == null) f.bolts = makeLightning(g, f.seed);
+                // Strobe like real lightning: strike, dim, strike again, then fade.
+                float bright;
+                if (t < 0.07f) bright = 1f;
+                else if (t < 0.16f) bright = 0.3f;
+                else if (t < 0.26f) bright = 1f;
+                else bright = Math.max(0f, 1f - (t - 0.26f) / 0.74f);
+                Random fr = new Random(f.seed + (now - f.start) / 45);
+                if (t > 0.26f && fr.nextFloat() < 0.18f) bright *= 0.55f;
+                if (bright <= 0.02f) return true;
+                int bc = g.boltColor | 0xFF000000;
+                if (bright > 0.7f) c.drawColor(a(bc, 0.17f * bright));
+                for (Bolt bo : f.bolts) {
+                    path.reset();
+                    path.moveTo(bo.xy[0], bo.xy[1]);
+                    for (int i = 2; i < bo.xy.length; i += 2) path.lineTo(bo.xy[i], bo.xy[i + 1]);
+                    float w = bo.w;
+                    line.setColor(a(bc, 0.10f * bright)); line.setStrokeWidth(w * 7); c.drawPath(path, line);
+                    line.setColor(a(bc, 0.24f * bright)); line.setStrokeWidth(w * 3.5f); c.drawPath(path, line);
+                    line.setColor(a(bc, 0.9f * bright)); line.setStrokeWidth(w * 1.6f); c.drawPath(path, line);
+                    line.setColor(a(0xFFFFFFFF, bright)); line.setStrokeWidth(Math.max(1f, w * 0.7f)); c.drawPath(path, line);
                 }
-                // a side branch
-                float bl = L * 0.3f, bs = fr.nextBoolean() ? 1 : -1;
-                path.moveTo(bxp, byp);
-                path.lineTo(bxp + (dx * 0.6f + px * 0.8f * bs) * bl * 0.5f + (fr.nextFloat() - 0.5f) * 14 * dp,
-                        byp + (dy * 0.6f + py * 0.8f * bs) * bl * 0.5f);
-                path.lineTo(bxp + (dx * 0.7f + px * 0.7f * bs) * bl, byp + (dy * 0.7f + py * 0.7f * bs) * bl);
-                float flick = fr.nextFloat() > 0.25f ? 1 : 0.35f;
-                glowLine(c, path, col(g, 0, t), flick * (1 - t * t), 3 * dp);
-                if (t < 0.15f) c.drawColor(a(col(g, 0, t), 0.18f * (1 - t / 0.15f)));
                 return true;
             }
             case "neon": {

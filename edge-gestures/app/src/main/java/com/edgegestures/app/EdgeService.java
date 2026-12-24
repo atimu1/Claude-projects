@@ -391,6 +391,7 @@ public class EdgeService extends AccessibilityService
         if (list.isEmpty()) return;
         int mode = store.fxColorMode();
         g.rainbow = mode == 1;
+        g.boltColor = store.boltColor();
         g.color = mode == 2 ? store.fxColor() : z.color;
         float k = store.fxSpeedScale() ? Math.max(0.7f, Math.min(2.2f, g.k / 1.6f)) : 1f;
         g.k = k * store.fxSize() / 100f;

@@ -796,7 +796,10 @@ public class MainActivity extends Activity {
 
         LinearLayout look = section("fxlook", "Color & size", fxColorName() + " · " + store.fxSize() + "%");
         if (look != null) {
-            look.addView(text("Animation color", 13, MUTED, false));
+            look.addView(text("Lightning bolt color", 13, MUTED, false));
+            look.addView(colorSlider(store.boltColor(), c -> store.setInt("fx_bolt_color", c)));
+            look.addView(text("Far left is bright white. Starts at bright purple.", 11, MUTED, false));
+            look.addView(text("Animation color (everything else)", 13, MUTED, false));
             look.addView(choices(new String[]{"Bar's color", "Rainbow", "Custom"}, store.fxColorMode(), 3,
                     v -> { store.setInt("fx_color_mode", v); build(false); }));
             if (store.fxColorMode() == 2) {
@@ -936,6 +939,7 @@ public class MainActivity extends Activity {
     private void styleGest(FxView.Gest g, float speed) {
         int mode = store.fxColorMode();
         g.rainbow = mode == 1;
+        g.boltColor = store.boltColor();
         g.color = mode == 2 ? store.fxColor() : (zones.isEmpty() ? ACCENT : zones.get(0).color);
         float k = store.fxSpeedScale() ? Math.max(0.7f, Math.min(2.2f, speed / 1.6f)) : 1f;
         g.k = k * store.fxSize() / 100f * 0.75f;   // the preview box is smaller than the screen

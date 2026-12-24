@@ -206,6 +206,8 @@ final class Store {
         if (p.contains("fx_speed_pct")) return p.getInt("fx_speed_pct", 100);
         return Math.round(10000f / p.getInt("fx_length", 100));   // from the old Length slider
     }
+    /** Lightning bolt color: bright purple by default. */
+    int boltColor() { return p.getInt("fx_bolt_color", 0xFFB44CFF); }
     boolean fxSpeedScale() { return p.getBoolean("fx_speed", true); }
     /** 0 = solid, 1 = fades in from the edge, 2 = neon line at the edge. */
     int barStyle() { return p.getInt("bar_style", 0); }
