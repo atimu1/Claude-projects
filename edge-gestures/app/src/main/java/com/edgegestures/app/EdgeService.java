@@ -280,15 +280,7 @@ public class EdgeService extends AccessibilityService
     // ---- called by the strips
 
     void fire(Zone z, int slot, FxView.Gest g) {
-        try {
-            playFx(z, slot, g);
-        } catch (RuntimeException ignored) { }
-        if (vibrate && vib != null && vib.hasVibrator()) {
-            try {
-                if (Build.VERSION.SDK_INT >= 29) vib.vibrate(VibrationEffect.createPredefined(VibrationEffect.EFFECT_TICK));
-                else vib.vibrate(VibrationEffect.createOneShot(15, VibrationEffect.DEFAULT_AMPLITUDE));
-            } catch (RuntimeException ignored) { }
-        }
+        // 1. The action itself, right away.
         String code = z.actions[slot];
         if (testMode) {
             String gname = Zone.slotLabel(slot);
@@ -297,9 +289,22 @@ public class EdgeService extends AccessibilityService
             lastToast = android.widget.Toast.makeText(this, "Test · " + z.name + " · " + gname + " → " + what,
                     android.widget.Toast.LENGTH_SHORT);
             lastToast.show();
-            return;
+        } else {
+            Actions.perform(this, code);
         }
-        Actions.perform(this, code);
+        // 2. The buzz.
+        if (vibrate && vib != null && vib.hasVibrator()) {
+            try {
+                if (Build.VERSION.SDK_INT >= 29) vib.vibrate(VibrationEffect.createPredefined(VibrationEffect.EFFECT_TICK));
+                else vib.vibrate(VibrationEffect.createOneShot(15, VibrationEffect.DEFAULT_AMPLITUDE));
+            } catch (RuntimeException ignored) { }
+        }
+        // 3. Animations on the next frame, so they never hold up the action.
+        h.post(() -> {
+            try {
+                playFx(z, slot, g);
+            } catch (RuntimeException ignored) { }
+        });
     }
 
     // ---- animations
