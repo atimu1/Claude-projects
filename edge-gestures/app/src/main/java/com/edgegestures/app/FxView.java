@@ -169,7 +169,22 @@ final class FxView extends View {
 
     private int col(Gest g, int i, float t) {
         if (g.rainbow) return Color.HSVToColor(new float[]{(i * 37 + t * 360) % 360, 1f, 1f});
-        return g.color | 0xFF000000;
+        return vivid(g.color);
+    }
+
+    /** Animations always use a bright version of the color, so a dark bar color doesn't leave dark trails. */
+    static int vivid(int c) {
+        float[] hsv = new float[3];
+        Color.colorToHSV(c, hsv);
+        if (hsv[1] < 0.12f) return 0xFFFFFFFF;            // greys and black become white
+        hsv[1] = Math.max(hsv[1], 0.6f);
+        hsv[2] = 1f;
+        return Color.HSVToColor(hsv);
+    }
+
+    /** Fades out faster at the end so nothing lingers as a dim outline. */
+    private static float clean(float alpha) {
+        return alpha <= 0.3f ? 0f : (alpha - 0.3f) / 0.7f;
     }
 
     private static int a(int c, float alpha) {
@@ -223,6 +238,8 @@ final class FxView extends View {
     }
 
     private void glowLine(Canvas c, Path p, int color, float alpha, float width) {
+        alpha = clean(alpha);
+        if (alpha <= 0) return;
         line.setColor(a(color, alpha * 0.14f)); line.setStrokeWidth(width * 4); c.drawPath(p, line);
         line.setColor(a(color, alpha * 0.30f)); line.setStrokeWidth(width * 2.2f); c.drawPath(p, line);
         line.setColor(a(color, alpha * 0.95f)); line.setStrokeWidth(width); c.drawPath(p, line);
