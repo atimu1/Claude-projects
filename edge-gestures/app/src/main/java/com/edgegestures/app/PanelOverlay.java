@@ -35,6 +35,14 @@ import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
 
+import android.graphics.Bitmap;
+import android.graphics.Canvas;
+import android.graphics.Picture;
+import android.graphics.RectF;
+import android.view.VelocityTracker;
+import android.view.animation.AccelerateInterpolator;
+import android.view.animation.OvershootInterpolator;
+
 import java.util.ArrayList;
 import java.util.List;
 
@@ -47,7 +55,7 @@ final class PanelOverlay {
     private final float dp;
 
     private AppWidgetHost host;
-    private FrameLayout root;
+    private Root root;
     private View card;
     private List<Panel> panels;
     private int index;
@@ -69,6 +77,16 @@ final class PanelOverlay {
 
     private int dp(float v) { return Math.round(v * dp); }
 
+    /** Animation length at the chosen panel animation speed. */
+    private long ms(float base) {
+        return Math.max(30, Math.round(base * 100f / Math.max(10, store.panelAnimSpeed())));
+    }
+
+    private int screenW() { return svc.getResources().getDisplayMetrics().widthPixels; }
+
+    private int screenH() { return svc.getResources().getDisplayMetrics().heightPixels; }
+
+    /** Always opens on the panel the gesture points at. */
     void open(String panelId, int fromSide) {
         panels = store.panels();
         if (panels.isEmpty()) return;
@@ -76,24 +94,53 @@ final class PanelOverlay {
         for (int i = 0; i < panels.size(); i++) if (panels.get(i).id.equals(panelId)) index = i;
         side = fromSide;
         if (!shown) addWindow();
-        showCard(0);
+        if (root == null) return;
+        if (card != null) root.removeView(card);
+        card = buildCard(panels.get(index));
+        root.addView(card);
+        animateIn(card);
     }
 
     // ---------------------------------------------------------------- window
 
-    @SuppressLint("ClickableViewAccessibility")
-    private void addWindow() {
-        root = new FrameLayout(svc) {
-            @Override
-            public boolean dispatchKeyEvent(KeyEvent e) {
-                if (e.getKeyCode() == KeyEvent.KEYCODE_BACK) {
-                    if (e.getAction() == KeyEvent.ACTION_UP) close();
-                    return true;
-                }
-                return super.dispatchKeyEvent(e);
+    /**
+     * Full-screen layer: the dimmed/blurred background plus the panel. Touches that start on
+     * one of the edge bars are handed to that bar, so every gesture still works with a panel open.
+     */
+    final class Root extends FrameLayout {
+        private ZoneView target;
+
+        Root(Context c) { super(c); }
+
+        @Override
+        public boolean dispatchKeyEvent(KeyEvent e) {
+            if (e.getKeyCode() == KeyEvent.KEYCODE_BACK) {
+                if (e.getAction() == KeyEvent.ACTION_UP) close();
+                return true;
             }
-        };
-        root.setBackgroundColor(Math.round(store.panelDim() * 2.55f) << 24);
+            return super.dispatchKeyEvent(e);
+        }
+
+        @Override
+        public boolean dispatchTouchEvent(MotionEvent e) {
+            if (e.getActionMasked() == MotionEvent.ACTION_DOWN) {
+                target = svc.isReplaying() ? null : svc.zoneAt(e.getRawX(), e.getRawY());
+            }
+            if (target != null) {
+                ZoneView t = target;
+                int a = e.getActionMasked();
+                if (a == MotionEvent.ACTION_UP || a == MotionEvent.ACTION_CANCEL) target = null;
+                t.onTouchEvent(e);
+                return true;
+            }
+            return super.dispatchTouchEvent(e);
+        }
+    }
+
+    private void addWindow() {
+        root = new Root(svc);
+        int dim = Math.round(store.panelDim() * 2.55f);
+        root.setBackgroundColor((dim << 24) | (store.panelBgColor() & 0x00FFFFFF));
         root.setOnClickListener(v -> close());   // tap outside the panel
 
         WindowManager.LayoutParams lp = new WindowManager.LayoutParams(
@@ -121,77 +168,180 @@ final class PanelOverlay {
         } catch (RuntimeException e) {
             host = null;
         }
-        if (store.panelSlide()) {
-            root.setAlpha(0f);
-            root.animate().alpha(1f).setDuration(160).start();
+        root.setAlpha(0f);
+        root.animate().alpha(1f).setDuration(ms(180)).start();
+    }
+
+    private void removeWindow(Root r) {
+        try { wm.removeViewImmediate(r); } catch (RuntimeException ignored) { }
+        if (host != null) {
+            try { host.stopListening(); } catch (RuntimeException ignored) { }
+            host = null;
         }
     }
 
+    /** Closes with the chosen close animation. */
     void close() {
+        if (!shown) return;
+        if (store.panelCloseStyle() == 2 && card != null) {
+            int[] loc = new int[2];
+            card.getLocationOnScreen(loc);
+            shatter(loc[0] + card.getWidth() / 2f, loc[1] + card.getHeight() / 2f);
+            return;
+        }
+        shown = false;
+        h.removeCallbacks(saveNotes);
+        saveNow();
+        final Root r = root;
+        final View cd = card;
+        root = null;
+        card = null;
+        if (r == null) return;
+        Runnable remove = () -> removeWindow(r);
+        if (cd != null) {
+            if (store.panelCloseStyle() == 1) cd.animate().alpha(0f).scaleX(0.95f).scaleY(0.95f).setDuration(ms(170)).start();
+            else cd.animate().translationX(edgeOffset(cd)).setInterpolator(new AccelerateInterpolator()).setDuration(ms(200)).start();
+        }
+        r.animate().alpha(0f).setDuration(ms(210)).withEndAction(remove).start();
+    }
+
+    /** Breaks the panel into hundreds of pieces that fly out from (fx, fy). */
+    void shatter(float fx, float fy) {
         if (!shown) return;
         shown = false;
         h.removeCallbacks(saveNotes);
-        if (panels != null) store.savePanels(panels);
-        final FrameLayout r = root;
-        Runnable remove = () -> {
-            try { wm.removeViewImmediate(r); } catch (RuntimeException ignored) { }
-            if (host != null) {
-                try { host.stopListening(); } catch (RuntimeException ignored) { }
-                host = null;
-            }
-        };
-        if (store.panelSlide() && card != null && r != null) {
-            card.animate().translationX(edgeOffset()).setDuration(160).start();
-            r.animate().alpha(0f).setDuration(170).withEndAction(remove).start();
-        } else {
-            remove.run();
-        }
+        saveNow();
+        final Root r = root;
+        final View cd = card;
         root = null;
         card = null;
+        if (r == null) return;
+        if (cd != null && cd.getWidth() > 0) {
+            int[] loc = new int[2];
+            cd.getLocationOnScreen(loc);
+            RectF rect = new RectF(loc[0], loc[1], loc[0] + cd.getWidth(), loc[1] + cd.getHeight());
+            Panel p = (Panel) cd.getTag();
+            svc.fxShatter(snapshot(cd), rect, p != null ? p.colorWithAlpha() : 0xFF202326, fx, fy,
+                    store.panelAnimSpeed() / 100f);
+        }
+        r.setVisibility(View.INVISIBLE);
+        h.post(() -> removeWindow(r));
     }
 
-    /** How far off-screen the panel sits, toward its edge. */
-    private float edgeOffset() {
-        int w = card != null ? card.getWidth() + dp(20) : dp(400);
-        return currentSide() == Zone.LEFT ? -w : w;
+    /** A picture of the panel for the shatter effect (null if Android won't draw it off-screen). */
+    private Bitmap snapshot(View v) {
+        try {
+            Bitmap b = Bitmap.createBitmap(v.getWidth(), v.getHeight(), Bitmap.Config.ARGB_8888);
+            v.draw(new Canvas(b));
+            return b;
+        } catch (RuntimeException e) {
+            if (Build.VERSION.SDK_INT >= 28) {
+                try {
+                    Picture pic = new Picture();
+                    v.draw(pic.beginRecording(v.getWidth(), v.getHeight()));
+                    pic.endRecording();
+                    return Bitmap.createBitmap(pic);
+                } catch (RuntimeException ignored) { }
+            }
+            return null;
+        }
     }
 
-    private int currentSide() {
-        Panel p = panels.get(index);
-        return p.side == Panel.FOLLOW ? side : p.side;
+    /** How far off-screen a panel sits, toward its edge. */
+    private float edgeOffset(View v) {
+        int w = v.getWidth() + dp(24);
+        return sideOf(v) == Zone.LEFT ? -w : w;
+    }
+
+    private int sideOf(View v) {
+        Panel p = (Panel) v.getTag();
+        int s = p == null ? Panel.FOLLOW : p.side;
+        return s == Panel.FOLLOW ? side : s;
+    }
+
+    // ---------------------------------------------------------------- animations
+
+    private void animateIn(View v) {
+        int w = ((FrameLayout.LayoutParams) v.getLayoutParams()).width;
+        float from = sideOf(v) == Zone.LEFT ? -(w + dp(24)) : w + dp(24);
+        switch (store.panelOpenStyle()) {
+            case 1:
+                v.setAlpha(0f); v.setScaleX(0.96f); v.setScaleY(0.96f);
+                v.animate().alpha(1f).scaleX(1f).scaleY(1f).setDuration(ms(200)).start();
+                break;
+            case 2:
+                v.setAlpha(0f); v.setScaleX(0.6f); v.setScaleY(0.6f);
+                v.animate().alpha(1f).scaleX(1f).scaleY(1f).setInterpolator(new OvershootInterpolator(1.4f)).setDuration(ms(300)).start();
+                break;
+            case 3:
+                v.setTranslationX(from); v.setRotation(sideOf(v) == Zone.LEFT ? -25 : 25);
+                v.animate().translationX(0).rotation(0).setInterpolator(new OvershootInterpolator(1.2f)).setDuration(ms(380)).start();
+                break;
+            default:
+                v.setTranslationX(from);
+                v.animate().translationX(0).setInterpolator(new DecelerateInterpolator(2f)).setDuration(ms(230)).start();
+        }
+    }
+
+    /**
+     * Moves to the next (dir = -1, swiped left) or previous (dir = +1) panel, wrapping around.
+     * The old panel keeps going the way it was thrown; the new one comes in behind it.
+     */
+    private void switchTo(int dir, float startDx, float velocity) {
+        if (root == null || card == null || panels.size() < 2) {
+            if (card != null) card.animate().translationX(0).rotation(0).alpha(1f).setDuration(ms(160)).start();
+            return;
+        }
+        int n = panels.size();
+        index = ((index - dir) % n + n) % n;
+        final View old = card;
+        card = buildCard(panels.get(index));
+        root.addView(card);
+        View nw = card;
+        float sw = screenW();
+        float sign = dir;   // -1 = going left
+        long dur = ms(Math.max(140, Math.min(320, 260 - Math.abs(velocity) / dp(10))));
+        switch (store.panelSwitchStyle()) {
+            case 1: // slide
+                old.animate().translationX(sign * sw).setDuration(dur).withEndAction(() -> root(old)).start();
+                nw.setTranslationX(-sign * sw);
+                nw.animate().translationX(0).setInterpolator(new DecelerateInterpolator(2f)).setDuration(dur).start();
+                break;
+            case 2: // zoom
+                old.animate().scaleX(1.3f).scaleY(1.3f).alpha(0f).translationX(startDx + sign * dp(40)).setDuration(dur).withEndAction(() -> root(old)).start();
+                nw.setScaleX(0.7f); nw.setScaleY(0.7f); nw.setAlpha(0f);
+                nw.animate().scaleX(1f).scaleY(1f).alpha(1f).setDuration(dur).start();
+                break;
+            case 3: // flip
+                old.setCameraDistance(dp(1200));
+                nw.setCameraDistance(dp(1200));
+                old.animate().rotationY(-sign * 90).alpha(0.4f).setDuration(dur / 2).withEndAction(() -> root(old)).start();
+                nw.setRotationY(sign * 90);
+                nw.setAlpha(0.4f);
+                nw.animate().rotationY(0).alpha(1f).setStartDelay(dur / 2).setDuration(dur / 2).start();
+                break;
+            default: // fly through: thrown off with a spin, the next one flies in
+                old.animate().translationX(sign * (sw + old.getWidth())).rotation(sign * 22).scaleX(0.85f).scaleY(0.85f)
+                        .alpha(0.7f).setInterpolator(new AccelerateInterpolator(1.2f)).setDuration(dur).withEndAction(() -> root(old)).start();
+                nw.setTranslationX(-sign * (sw * 0.9f));
+                nw.setRotation(-sign * 14);
+                nw.setScaleX(0.85f); nw.setScaleY(0.85f);
+                nw.animate().translationX(0).rotation(0).scaleX(1f).scaleY(1f)
+                        .setInterpolator(new DecelerateInterpolator(2f)).setDuration(ms(300)).start();
+        }
+    }
+
+    private void root(View old) {
+        if (root != null) root.removeView(old);
     }
 
     // ---------------------------------------------------------------- cards
 
-    /** dir: 0 = slide in from the edge; -1/+1 = came from swiping to the next/previous panel. */
-    private void showCard(int dir) {
-        if (root == null) return;
-        if (card != null) root.removeView(card);
-        Panel p = panels.get(index);
-        int screenW = svc.getResources().getDisplayMetrics().widthPixels;
-        int screenH = svc.getResources().getDisplayMetrics().heightPixels;
-        int w = Math.min(dp(p.widthDp), screenW - dp(16));
-        int hgt = Math.round(screenH * p.heightPct / 100f);
-        FrameLayout.LayoutParams flp = new FrameLayout.LayoutParams(w, hgt,
-                Gravity.CENTER_VERTICAL | (currentSide() == Zone.LEFT ? Gravity.START : Gravity.END));
-        flp.setMargins(dp(8), 0, dp(8), 0);
-        card = buildCard(p, w, hgt);
-        root.addView(card, flp);
-        if (!store.panelSlide()) return;
-        float from = dir == 0 ? (currentSide() == Zone.LEFT ? -(w + dp(20)) : w + dp(20)) : -dir * w * 0.6f;
-        card.setTranslationX(from);
-        card.setAlpha(dir == 0 ? 1f : 0.3f);
-        card.animate().translationX(0).alpha(1f).setDuration(220).setInterpolator(new DecelerateInterpolator(2f)).start();
-    }
-
-    private void go(int newIndex, int dir) {
-        if (newIndex < 0 || newIndex >= panels.size()) return;
-        index = newIndex;
-        showCard(dir);
-    }
-
-    private View buildCard(Panel p, int w, int hgt) {
+    private View buildCard(Panel p) {
+        int w = Math.round(screenW() * Math.max(20, Math.min(100, p.widthPct)) / 100f) - dp(16);
+        int hgt = Math.round(screenH() * p.heightPct / 100f);
         Swipe s = new Swipe(svc);
+        s.setTag(p);
         boolean light = isLight(p.color);
         int ink = light ? 0xFF1F2933 : 0xFFF2F4F7;
         int muted = light ? 0xFF5B6670 : 0xFFA9B2BC;
@@ -204,15 +354,17 @@ final class PanelOverlay {
 
         LinearLayout col = new LinearLayout(svc);
         col.setOrientation(LinearLayout.VERTICAL);
-        col.setPadding(dp(10), dp(12), dp(10), dp(8));
+        col.setPadding(dp(10), dp(p.showTitle ? 12 : 10), dp(10), dp(8));
 
-        TextView title = new TextView(svc);
-        title.setText(p.name);
-        title.setTextColor(ink);
-        title.setTextSize(16);
-        title.setTypeface(Typeface.DEFAULT_BOLD);
-        title.setPadding(dp(6), 0, dp(6), dp(8));
-        col.addView(title);
+        if (p.showTitle) {
+            TextView title = new TextView(svc);
+            title.setText(p.name);
+            title.setTextColor(ink);
+            title.setTextSize(16);
+            title.setTypeface(Typeface.DEFAULT_BOLD);
+            title.setPadding(dp(6), 0, dp(6), dp(8));
+            col.addView(title);
+        }
 
         View body;
         switch (p.type) {
@@ -240,15 +392,28 @@ final class PanelOverlay {
         }
         s.addView(col, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
 
+        int sd = p.side == Panel.FOLLOW ? side : p.side;
+        FrameLayout.LayoutParams flp = new FrameLayout.LayoutParams(w, hgt,
+                Gravity.CENTER_VERTICAL | (sd == Zone.LEFT ? Gravity.START : Gravity.END));
+        flp.setMargins(dp(8), 0, dp(8), 0);
+        s.setLayoutParams(flp);
+
+        // Drag it: it follows your finger. Throw it, or drag it far, for the next panel.
         s.listener = new Swipe.Listener() {
-            @Override public void drag(float dx) { s.setTranslationX(dx); }
-            @Override public void done(float dx) {
-                float t = w * 0.22f;
-                boolean towardEdge = currentSide() == Zone.RIGHT ? dx > 0 : dx < 0;
-                if (dx < -t && index < panels.size() - 1) go(index + 1, -1);
-                else if (dx > t && index > 0) go(index - 1, 1);
-                else if (towardEdge && Math.abs(dx) > w * 0.3f) close();
-                else s.animate().translationX(0).setDuration(150).start();
+            @Override public void drag(float dx) {
+                s.setTranslationX(dx);
+                s.setRotation(dx / w * 8f);
+                s.setAlpha(1f - Math.min(0.35f, Math.abs(dx) / w * 0.35f));
+            }
+            @Override public void done(float dx, float vx) {
+                boolean thrown = Math.abs(vx) > dp(700);
+                boolean far = Math.abs(dx) > w * 0.3f;
+                if (thrown || far) {
+                    float dirVal = thrown ? vx : dx;
+                    switchTo(dirVal < 0 ? -1 : 1, dx, vx);
+                } else {
+                    s.animate().translationX(0).rotation(0).alpha(1f).setDuration(ms(160)).start();
+                }
             }
         };
         return s;
@@ -449,14 +614,15 @@ final class PanelOverlay {
         return l > 150;
     }
 
-    /** A panel card that can be dragged sideways to switch panels, without stealing taps or scrolling. */
+    /** A panel that follows your finger sideways, without stealing taps or up/down scrolling. */
     static final class Swipe extends FrameLayout {
-        interface Listener { void drag(float dx); void done(float dx); }
+        interface Listener { void drag(float dx); void done(float dx, float vx); }
 
         Listener listener;
         private float sx, sy;
         private boolean dragging;
         private final int slop;
+        private VelocityTracker vt;
 
         Swipe(Context c) {
             super(c);
@@ -465,7 +631,15 @@ final class PanelOverlay {
 
         private boolean horizontal(MotionEvent e) {
             float dx = e.getRawX() - sx, dy = e.getRawY() - sy;
-            return Math.abs(dx) > slop && Math.abs(dx) > Math.abs(dy) * 1.3f;
+            return Math.abs(dx) > slop && Math.abs(dx) > Math.abs(dy) * 1.2f;
+        }
+
+        private void track(MotionEvent e) {
+            if (vt == null) vt = VelocityTracker.obtain();
+            MotionEvent copy = MotionEvent.obtain(e);
+            copy.setLocation(e.getRawX(), e.getRawY());
+            vt.addMovement(copy);
+            copy.recycle();
         }
 
         @Override
@@ -475,8 +649,11 @@ final class PanelOverlay {
                     sx = e.getRawX();
                     sy = e.getRawY();
                     dragging = false;
+                    if (vt != null) vt.clear();
+                    track(e);
                     return false;
                 case MotionEvent.ACTION_MOVE:
+                    track(e);
                     if (!dragging && horizontal(e)) {
                         dragging = true;
                         return true;
@@ -495,14 +672,23 @@ final class PanelOverlay {
                     sx = e.getRawX();
                     sy = e.getRawY();
                     dragging = false;
+                    if (vt != null) vt.clear();
+                    track(e);
                     return true;
                 case MotionEvent.ACTION_MOVE:
+                    track(e);
                     if (!dragging && horizontal(e)) dragging = true;
                     if (dragging && listener != null) listener.drag(e.getRawX() - sx);
                     return true;
                 case MotionEvent.ACTION_UP:
                 case MotionEvent.ACTION_CANCEL:
-                    if (dragging && listener != null) listener.done(e.getRawX() - sx);
+                    track(e);
+                    float vx = 0;
+                    if (vt != null) {
+                        vt.computeCurrentVelocity(1000);
+                        vx = vt.getXVelocity();
+                    }
+                    if (dragging && listener != null) listener.done(e.getRawX() - sx, vx);
                     dragging = false;
                     return true;
                 default:

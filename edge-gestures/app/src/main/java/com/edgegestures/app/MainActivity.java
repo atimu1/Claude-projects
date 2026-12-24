@@ -53,7 +53,7 @@ public class MainActivity extends Activity {
     interface Fmt { String f(int v); }
     interface Pick { void pick(String code); }
 
-    private static final int TAB_FEEL = -1, TAB_UPDATE = -2, TAB_FX = -3, PTAB_LOOK = -10;
+    private static final int TAB_FEEL = -1, TAB_UPDATE = -2, TAB_FX = -3, PTAB_LOOK = -10, PTAB_FX = -11;
     private static final int REQ_BIND = 71, REQ_CONFIG = 72;
 
     /** Bottom bar: Gestures (false) or Panels (true). */
@@ -193,6 +193,7 @@ public class MainActivity extends Activity {
             if (ptab >= panels.size()) ptab = panels.isEmpty() ? PTAB_LOOK : panels.size() - 1;
             if (ptab >= 0) panelTab(panels.get(ptab));
             else if (ptab == PTAB_LOOK) panelLookTab();
+            else if (ptab == PTAB_FX) panelFxTab();
             else updateTab();
         } else if (tab >= 0) zoneTab(tab, zones.get(tab));
         else if (tab == TAB_FEEL) feelTab();
@@ -613,6 +614,23 @@ public class MainActivity extends Activity {
             Set<String> ex = store.excluded();
             feel.addView(button(ex.isEmpty() ? "Turn off in certain apps…"
                     : "Turned off in " + ex.size() + " app" + (ex.size() == 1 ? "" : "s") + "…", v -> pickExcluded(), false));
+        }
+
+        LinearLayout gaps = section("gaps", "Gaps for the phone's own swipes",
+                (store.gapOn(Zone.RIGHT) ? "Right " + store.gapTop(Zone.RIGHT) + "–" + store.gapBottom(Zone.RIGHT) + "%" : "Right off")
+                        + " · " + (store.gapOn(Zone.LEFT) ? "Left " + store.gapTop(Zone.LEFT) + "–" + store.gapBottom(Zone.LEFT) + "%" : "Left off"));
+        if (gaps != null) {
+            gaps.addView(text("Leaves a hole in your bars so a swipe there goes straight to the phone. Honor's sidebar handle sits on the right edge; put the gap where the handle is. Turn on Test bars (top right) to see the hole.", 11, MUTED, false));
+            for (int sideI = 0; sideI < 2; sideI++) {
+                final int sd = sideI == 0 ? Zone.RIGHT : Zone.LEFT;
+                final String k = sd == Zone.LEFT ? "l" : "r";
+                gaps.addView(toggle((sd == Zone.LEFT ? "Left" : "Right") + " edge gap", store.gapOn(sd),
+                        c -> { store.setBool("gap_" + k + "_on", c); build(false); }));
+                if (store.gapOn(sd)) {
+                    gaps.addView(slider("Gap starts", 0, 100, store.gapTop(sd), v -> v + "% down", v -> store.setInt("gap_" + k + "_top", v)));
+                    gaps.addView(slider("Gap ends", 0, 100, store.gapBottom(sd), v -> v + "% down", v -> store.setInt("gap_" + k + "_bot", v)));
+                }
+            }
         }
 
         LinearLayout pass = section("pass", "Tap pass-through", store.p.getInt("pass_delay", 60) + " ms");
@@ -1065,6 +1083,7 @@ public class MainActivity extends Activity {
         View gap = new View(this);
         rail.addView(gap, new LinearLayout.LayoutParams(1, dp(10)));
         rail.addView(plainTab("Panel look", ptab == PTAB_LOOK, v -> selectP(PTAB_LOOK)));
+        rail.addView(plainTab("Animations", ptab == PTAB_FX, v -> selectP(PTAB_FX)));
         rail.addView(plainTab("Update", ptab == TAB_UPDATE, v -> selectP(TAB_UPDATE)));
     }
 
@@ -1184,11 +1203,12 @@ public class MainActivity extends Activity {
 
         // size and side
         String sideName = p.side == Panel.FOLLOW ? "follows swipe" : p.side == Zone.LEFT ? "left" : "right";
-        LinearLayout size = section("psize", "Size & side", p.widthDp + " dp wide · " + p.heightPct + "% tall · " + sideName);
+        LinearLayout size = section("psize", "Size & side", p.widthPct + "% wide · " + p.heightPct + "% tall · " + sideName);
         if (size != null) {
             int maxW = Math.round(getResources().getDisplayMetrics().widthPixels / getResources().getDisplayMetrics().density);
-            size.addView(slider("Width", 120, Math.max(200, maxW), p.widthDp, v -> v + " dp", v -> { p.widthDp = v; savePanels(); }));
+            size.addView(slider("Width", 30, 100, p.widthPct, v -> v + "% of the screen", v -> { p.widthPct = v; savePanels(); }));
             size.addView(slider("Height", 25, 100, p.heightPct, v -> v + "% of the screen", v -> { p.heightPct = v; savePanels(); }));
+            size.addView(toggle("Show the panel's name at the top", p.showTitle, c -> { p.showTitle = c; savePanels(); }));
             size.addView(text("Slides in from", 13, MUTED, false));
             int sel = p.side == Panel.FOLLOW ? 0 : p.side == Zone.LEFT ? 1 : 2;
             size.addView(choices(new String[]{"Swiped side", "Left", "Right"}, sel, 3, v -> {
@@ -1426,14 +1446,45 @@ public class MainActivity extends Activity {
         LinearLayout c = card();
         c.addView(slider("Blur behind", 0, 60, store.panelBlur(), v -> v == 0 ? "off" : v + " dp", v -> store.setInt("pn_blur", v)));
         c.addView(text("Blurs the screen behind an open panel (Android 12 or newer).", 11, MUTED, false));
-        c.addView(slider("Darken behind", 0, 90, store.panelDim(), v -> v + "%", v -> store.setInt("pn_dim", v)));
+        c.addView(text("Background behind the panel", 13, MUTED, false));
+        c.addView(colorSlider(store.panelBgColor(), col -> store.setInt("pn_bg", col)));
+        c.addView(slider("Background see-through", 0, 95, store.panelDim(), v -> v == 0 ? "fully clear" : v + "% solid", v -> store.setInt("pn_dim", v)));
         c.addView(slider("Corner roundness", 0, 48, store.panelRadius(), v -> v + " dp", v -> store.setInt("pn_radius", v)));
-        c.addView(toggle("Slide in and out", store.panelSlide(), b -> store.setBool("pn_slide", b)));
+        c.addView(text("Each panel's own color and see-through sliders are in that panel's tab, under Panel color.", 11, MUTED, false));
         pane.addView(c);
         if (panels.isEmpty()) {
             pane.addView(button("+ Make your first panel", v -> addPanel(), true));
         }
-        pane.addView(text("Closing a panel: tap outside it, press Back, or drag it toward its edge. Swipe sideways inside a panel to reach your other panels.", 11, MUTED, false));
+        pane.addView(text("Closing a panel: tap outside it, press Back, or do any bar gesture. Drag or throw a panel sideways to reach your other panels; it loops around both ways.", 11, MUTED, false));
+    }
+
+    private void panelFxTab() {
+        pane.addView(text("Panel animations", 20, INK, true));
+        LinearLayout sp = card();
+        sp.addView(slider("Speed", 25, 500, store.panelAnimSpeed(), v -> v == 100 ? "normal" : (v < 100 ? "slower · " : "faster · ") + v + "%",
+                v -> store.setInt("pn_speed", v)));
+        pane.addView(sp);
+        LinearLayout o = card();
+        o.addView(text("Opening", 14, ACCENT, true));
+        o.addView(choices(Store.PANEL_OPEN, store.panelOpenStyle(), 2, v -> { store.setInt("pn_open", v); build(false); }));
+        o.addView(text("Switching panels", 14, ACCENT, true));
+        o.addView(choices(Store.PANEL_SWITCH, store.panelSwitchStyle(), 2, v -> { store.setInt("pn_switch", v); build(false); }));
+        o.addView(text("Fly through: the panel you throw keeps flying off with a spin while the next one flies in. You can also drag a panel and let go, or flick it.", 11, MUTED, false));
+        o.addView(text("Closing", 14, ACCENT, true));
+        o.addView(choices(Store.PANEL_CLOSE, store.panelCloseStyle(), 3, v -> { store.setInt("pn_close", v); build(false); }));
+        o.addView(toggle("Shatter when I use a bar gesture while a panel is open", store.panelShatterOnGesture(),
+                b -> store.setBool("pn_shatter", b)));
+        o.addView(text("The panel breaks into hundreds of pieces that fly out from your finger, then the gesture does its job. The gesture that opens a panel closes it this way.", 11, MUTED, false));
+        pane.addView(o);
+        if (!panels.isEmpty()) {
+            pane.addView(button("Open a panel to try it", v -> {
+                if (EdgeService.instance == null) {
+                    Toast.makeText(this, "Turn on Edge Gestures in Accessibility settings first", Toast.LENGTH_LONG).show();
+                    return;
+                }
+                EdgeService.instance.openPanelFrom(panels.get(0).id, Zone.RIGHT);
+            }, true));
+        }
     }
 
     // ---------------------------------------------------------------- update tab

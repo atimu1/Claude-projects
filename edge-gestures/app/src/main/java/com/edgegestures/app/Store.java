@@ -257,6 +257,27 @@ final class Store {
     int panelDim() { return p.getInt("pn_dim", 35); }
     int panelRadius() { return p.getInt("pn_radius", 26); }
     boolean panelSlide() { return p.getBoolean("pn_slide", true); }
+    // ---- gaps in the bars for the phone's own edge swipes (like Honor's sidebar)
+
+    private static String sk(int side) { return side == Zone.LEFT ? "l" : "r"; }
+    /** Right edge starts with a gap where Honor's sidebar handle sits. */
+    boolean gapOn(int side) { return p.getBoolean("gap_" + sk(side) + "_on", side == Zone.RIGHT); }
+    int gapTop(int side) { return p.getInt("gap_" + sk(side) + "_top", 40); }
+    int gapBottom(int side) { return p.getInt("gap_" + sk(side) + "_bot", 52); }
+
+    /** Color behind an open panel (with panelDim as how solid it is). */
+    int panelBgColor() { return p.getInt("pn_bg", 0xFF000000); }
+
+    static final String[] PANEL_OPEN = {"Slide in", "Fade", "Zoom", "Fly in"};
+    static final String[] PANEL_SWITCH = {"Fly through", "Slide", "Zoom", "Flip"};
+    static final String[] PANEL_CLOSE = {"Slide away", "Fade", "Shatter"};
+    int panelOpenStyle() { return p.getInt("pn_open", 0); }
+    int panelSwitchStyle() { return p.getInt("pn_switch", 0); }
+    int panelCloseStyle() { return p.getInt("pn_close", 0); }
+    /** A swipe on a bar while a panel is open shatters it. */
+    boolean panelShatterOnGesture() { return p.getBoolean("pn_shatter", true); }
+    /** Panel animation speed, %: 100 = normal. */
+    int panelAnimSpeed() { return p.getInt("pn_speed", 100); }
 
     boolean paused() { return p.getBoolean("paused", false); }
 

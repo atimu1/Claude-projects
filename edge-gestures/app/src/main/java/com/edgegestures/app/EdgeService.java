@@ -111,7 +111,7 @@ public class EdgeService extends AccessibilityService
     @Override
     public void onSharedPreferenceChanged(SharedPreferences sp, String key) {
         readSettings();
-        if (Store.K_ZONES.equals(key)) rebuild();
+        if (Store.K_ZONES.equals(key) || (key != null && key.startsWith("gap_") && key.endsWith("_on"))) rebuild();
         else {
             layoutAll();
             for (ZoneView v : views) v.invalidate();
@@ -177,7 +177,19 @@ public class EdgeService extends AccessibilityService
     private void rebuild() {
         removeAll();
         views.clear();
-        for (Zone z : store.zones()) views.add(new ZoneView(this, this, z));
+        for (Zone z : store.zones()) {
+            if (store.gapOn(z.side)) {
+                // two windows with a hole between them for the phone's own edge swipe
+                ZoneView a = new ZoneView(this, this, z);
+                a.part = 0;
+                ZoneView b = new ZoneView(this, this, z);
+                b.part = 1;
+                views.add(a);
+                views.add(b);
+            } else {
+                views.add(new ZoneView(this, this, z));
+            }
+        }
         layoutAll();
     }
 
@@ -221,6 +233,13 @@ public class EdgeService extends AccessibilityService
                 int hgt = bottom - top;
                 bottom = keyboard.top;
                 top = Math.max(0, bottom - hgt);
+                if (v.part == 1) show = false;
+            } else if (v.part >= 0) {
+                int gTop = s.height() * Math.min(store.gapTop(z.side), store.gapBottom(z.side)) / 100;
+                int gBot = s.height() * Math.max(store.gapTop(z.side), store.gapBottom(z.side)) / 100;
+                if (v.part == 0) bottom = Math.min(bottom, gTop);
+                else top = Math.max(top, gBot);
+                if (bottom - top < dp(12)) show = false;
             }
             int x = z.side == Zone.LEFT ? 0 : s.width() - w;
             if (show) attach(v, x, top, w, bottom - top);
@@ -285,8 +304,17 @@ public class EdgeService extends AccessibilityService
     // ---- called by the strips
 
     void fire(Zone z, int slot, FxView.Gest g) {
-        // 1. The action itself, right away.
         String code = z.actions[slot];
+        // 0. A gesture while a panel is open: the panel shatters (or closes) first.
+        if (panel != null && panel.shown) {
+            if (store.panelShatterOnGesture()) panel.shatter(g.x, g.y);
+            else panel.close();
+            if (code != null && code.startsWith(Actions.PANEL + ":")) {   // same kind of gesture = close it
+                buzz();
+                return;
+            }
+        }
+        // 1. The action itself, right away.
         if (testMode) {
             String gname = Zone.slotLabel(slot);
             String what = code == null || code.isEmpty() ? "nothing set" : Actions.label(this, code);
@@ -427,6 +455,25 @@ public class EdgeService extends AccessibilityService
         } catch (RuntimeException e) {
             for (String id : later) layer.play(id, g, len);
         }
+    }
+
+    void fxShatter(android.graphics.Bitmap pic, android.graphics.RectF where, int color, float fx, float fy, float speed) {
+        FxView layer = fxLayer();
+        if (layer == null) return;
+        h.removeCallbacks(removeFxIfIdle);
+        layer.shatter(pic, where, color, fx, fy, speed);
+    }
+
+    /** The bar (if any) under this screen point, for touches that land on an open panel. */
+    ZoneView zoneAt(float x, float y) {
+        for (int i = views.size() - 1; i >= 0; i--) {
+            ZoneView v = views.get(i);
+            if (!v.attached || v.getWidth() == 0) continue;
+            int[] loc = new int[2];
+            v.getLocationOnScreen(loc);
+            if (x >= loc[0] && x < loc[0] + v.getWidth() && y >= loc[1] && y < loc[1] + v.getHeight()) return v;
+        }
+        return null;
     }
 
     void fxTrack(float x, float y) {

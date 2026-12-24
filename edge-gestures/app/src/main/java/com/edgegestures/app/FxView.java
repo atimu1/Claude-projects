@@ -250,7 +250,79 @@ final class FxView extends View {
         line.setStrokeJoin(Paint.Join.ROUND);
     }
 
-    boolean busy() { return !live.isEmpty(); }
+    boolean busy() { return !live.isEmpty() || shards != null; }
+
+    // ---- shatter: a panel breaking into hundreds of pieces that fly outward
+
+    private Bitmap shardPic;
+    private RectF shardRect;
+    private int shardColor;
+    private float[][] shards;   // per piece: srcX, srcY, size, vx, vy, spin, startRot
+    private float shardCols, shardRows;
+    private long shardStart, shardDur;
+
+    void shatter(Bitmap pic, RectF where, int color, float fromX, float fromY, float speed) {
+        shardPic = pic;
+        shardRect = new RectF(where);
+        shardColor = color;
+        int cols = 18;
+        float cell = where.width() / cols;
+        int rows = Math.max(1, Math.round(where.height() / cell));
+        shardCols = cols;
+        shardRows = rows;
+        Random r = new Random();
+        shards = new float[cols * rows][7];
+        float U = Math.max(getWidth(), getHeight());
+        int i = 0;
+        for (int y = 0; y < rows; y++) {
+            for (int x = 0; x < cols; x++) {
+                float cx = where.left + (x + 0.5f) * cell, cy = where.top + (y + 0.5f) * cell;
+                float ddx = cx - fromX, ddy = cy - fromY;
+                float len = Math.max(1, (float) Math.hypot(ddx, ddy));
+                float sp = (0.45f + r.nextFloat() * 0.9f) * U;
+                float[] q = shards[i++];
+                q[0] = x * cell; q[1] = y * cell; q[2] = cell;
+                q[3] = ddx / len * sp + (r.nextFloat() - 0.5f) * U * 0.25f;
+                q[4] = ddy / len * sp + (r.nextFloat() - 0.5f) * U * 0.25f;
+                q[5] = (r.nextFloat() - 0.5f) * 1440;
+                q[6] = (r.nextFloat() - 0.5f) * 30;
+            }
+        }
+        shardStart = SystemClock.uptimeMillis();
+        shardDur = Math.max(120, Math.round(650 / Math.max(0.1f, speed)));
+        postInvalidateOnAnimation();
+    }
+
+    private void drawShards(Canvas c, long now) {
+        float t = (now - shardStart) / (float) shardDur;
+        if (t >= 1) {
+            shards = null;
+            shardPic = null;
+            return;
+        }
+        float e = 1 - (1 - t) * (1 - t);              // fast at first, then easing
+        float alpha = (1 - t) * (1 - t) * (2 - (1 - t) * (1 - t));
+        Rect src = new Rect();
+        for (float[] q : shards) {
+            float size = q[2] * (1 - t * 0.6f);
+            float cx = shardRect.left + q[0] + q[2] / 2 + q[3] * e;
+            float cy = shardRect.top + q[1] + q[2] / 2 + q[4] * e + t * t * 200 * dp;
+            c.save();
+            c.translate(cx, cy);
+            c.rotate(q[6] + q[5] * t);
+            rf.set(-size / 2, -size / 2, size / 2, size / 2);
+            if (shardPic != null) {
+                src.set(Math.round(q[0]), Math.round(q[1]), Math.round(q[0] + q[2]), Math.round(q[1] + q[2]));
+                fill.setAlpha(Math.round(255 * alpha));
+                c.drawBitmap(shardPic, src, rf, fill);
+                fill.setAlpha(255);
+            } else {
+                fill.setColor(a(shardColor | 0xFF000000, alpha * Color.alpha(shardColor) / 255f));
+                c.drawRect(rf, fill);
+            }
+            c.restore();
+        }
+    }
 
     void play(String id, Gest g, float lenMul) {
         int type = index(id);
@@ -353,7 +425,8 @@ final class FxView extends View {
             if (!alive || (t >= 1 && f.type != 3)) live.remove(i);
         }
         fill.setShader(null);
-        if (!live.isEmpty()) postInvalidateOnAnimation();
+        if (shards != null) drawShards(c, now);
+        if (busy()) postInvalidateOnAnimation();
         else {
             if (!keepBackdrop) backdrop = null;
             if (onIdle != null) onIdle.run();

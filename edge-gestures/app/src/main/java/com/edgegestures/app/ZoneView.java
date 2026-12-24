@@ -24,6 +24,8 @@ final class ZoneView extends View {
 
     final EdgeService svc;
     Zone zone;
+    /** -1 = the whole bar; 0 / 1 = the part above / below the gap left for the phone's own edge swipe. */
+    int part = -1;
     boolean attached;
 
     private final Paint paint = new Paint();

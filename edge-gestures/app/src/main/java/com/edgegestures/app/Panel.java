@@ -18,6 +18,10 @@ final class Panel {
     String name = "Panel";
     int type = WIDGETS;
     int widthDp = 300;
+    /** Width as % of the screen. */
+    int widthPct = 80;
+    /** Show the panel's name at the top. */
+    boolean showTitle = true;
     int heightPct = 85;
     int side = FOLLOW;
     int color = 0xFF202326;
@@ -45,6 +49,8 @@ final class Panel {
         p.iconDp = 46;
         p.appNames = false;
         p.widthDp = 340;
+        p.widthPct = 80;
+        p.showTitle = false;
         p.heightPct = 88;
         return p;
     }
@@ -60,6 +66,8 @@ final class Panel {
         o.put("name", name);
         o.put("type", type);
         o.put("w", widthDp);
+        o.put("wp", widthPct);
+        o.put("title", showTitle);
         o.put("h", heightPct);
         o.put("side", side);
         o.put("color", color);
@@ -82,6 +90,7 @@ final class Panel {
         p.name = o.optString("name", "Panel");
         p.type = o.optInt("type", WIDGETS);
         p.widthDp = o.optInt("w", 300);
+        p.widthPct = o.optInt("wp", 80);
         p.heightPct = o.optInt("h", 85);
         p.side = o.optInt("side", FOLLOW);
         p.color = o.optInt("color", 0xFF202326);
@@ -97,6 +106,7 @@ final class Panel {
         p.iconDp = o.optInt("icon", 48);
         p.appNames = o.optBoolean("names", true);
         p.allApps = o.optBoolean("all", false);
+        p.showTitle = o.optBoolean("title", !p.allApps);
         p.notes = o.optString("notes", "");
         return p;
     }
