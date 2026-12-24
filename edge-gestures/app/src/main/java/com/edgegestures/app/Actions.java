@@ -13,14 +13,16 @@ import android.widget.Toast;
 /** The things a gesture can do. Each is stored as a short code; apps are "app:<package>". */
 final class Actions {
     static final String APP = "app";
+    /** "panel:<id>" opens the edge panels at that panel. */
+    static final String PANEL = "panel";
 
     static final String[] CODES = {
             "", "back", "home", "recents", "prev_app", "notifications", "quick_settings",
-            "split", "screenshot", "lock", "power", APP};
+            "split", "screenshot", "lock", "power", APP, PANEL};
     static final String[] LABELS = {
             "Nothing (pass touches through)", "Back", "Home", "Recent apps",
             "Previous app", "Notifications", "Quick settings", "Split screen",
-            "Screenshot", "Lock screen", "Power menu", "Open an app…"};
+            "Screenshot", "Lock screen", "Power menu", "Open an app…", "Open an edge panel…"};
 
     private Actions() {}
 
@@ -51,6 +53,7 @@ final class Actions {
         if (code == null || code.isEmpty()) return "Nothing";
         if (code.startsWith(FIND)) return "\"" + code.substring(FIND.length()) + "\" not found · tap to pick";
         if (code.startsWith(APP + ":")) return "Open " + appName(c, code.substring(4));
+        if (code.startsWith(PANEL + ":")) return "Panel: " + new Store(c).panelName(code.substring(PANEL.length() + 1));
         for (int i = 0; i < CODES.length; i++) if (CODES[i].equals(code)) return LABELS[i];
         return code;
     }
@@ -73,6 +76,10 @@ final class Actions {
                 Toast.makeText(s, "No app called \"" + code.substring(FIND.length()) + "\" found", Toast.LENGTH_SHORT).show();
                 return;
             }
+        }
+        if (code.startsWith(PANEL + ":")) {
+            if (s instanceof EdgeService) ((EdgeService) s).openPanel(code.substring(PANEL.length() + 1));
+            return;
         }
         if (code.startsWith(APP + ":")) {
             String pkg = code.substring(4);

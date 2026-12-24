@@ -53,7 +53,16 @@ public class MainActivity extends Activity {
     interface Fmt { String f(int v); }
     interface Pick { void pick(String code); }
 
-    private static final int TAB_FEEL = -1, TAB_UPDATE = -2, TAB_FX = -3;
+    private static final int TAB_FEEL = -1, TAB_UPDATE = -2, TAB_FX = -3, PTAB_LOOK = -10;
+    private static final int REQ_BIND = 71, REQ_CONFIG = 72;
+
+    /** Bottom bar: Gestures (false) or Panels (true). */
+    private boolean panelsMode;
+    private int ptab = 0;
+    private List<Panel> panels;
+    private android.appwidget.AppWidgetHost whost;
+    private String pendingPanel;
+    private int pendingWidget = -1;
 
     private final Handler h = new Handler(Looper.getMainLooper());
     private Store store;
@@ -85,6 +94,9 @@ public class MainActivity extends Activity {
         store.upgradeLayout();
         zones = store.zones();
         if (!store.p.contains(Store.K_ZONES)) store.saveZones(zones);
+        panelsMode = store.p.getBoolean("ui_panels", false);
+        panels = store.panels();
+        whost = new android.appwidget.AppWidgetHost(this, Store.WIDGET_HOST_ID);
         open.add("swipes");
         open.add("fxrules");
 
@@ -124,6 +136,7 @@ public class MainActivity extends Activity {
     @Override
     protected void onResume() {
         super.onResume();
+        panels = store.panels();   // a note may have been typed in a panel
         build(false);
     }
 
@@ -170,11 +183,17 @@ public class MainActivity extends Activity {
         root.addView(topBar());
         if (!serviceOn()) root.addView(setupBanner());
         root.addView(body, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1));
+        root.addView(bottomNav());
         buildRail();
         pane.removeAllViews();
         sticky.removeAllViews();
         preview = null;
-        if (tab >= 0) zoneTab(tab, zones.get(tab));
+        if (panelsMode) {
+            if (ptab >= panels.size()) ptab = panels.isEmpty() ? PTAB_LOOK : panels.size() - 1;
+            if (ptab >= 0) panelTab(panels.get(ptab));
+            else if (ptab == PTAB_LOOK) panelLookTab();
+            else updateTab();
+        } else if (tab >= 0) zoneTab(tab, zones.get(tab));
         else if (tab == TAB_FEEL) feelTab();
         else if (tab == TAB_FX) fxTab();
         else updateTab();
@@ -242,8 +261,39 @@ public class MainActivity extends Activity {
 
     // ---------------------------------------------------------------- left tabs
 
+    private View bottomNav() {
+        LinearLayout nav = new LinearLayout(this);
+        nav.setOrientation(LinearLayout.HORIZONTAL);
+        nav.setPadding(dp(10), dp(6), dp(10), dp(6));
+        String[] labels = {"Gestures", "Panels"};
+        for (int i = 0; i < 2; i++) {
+            boolean sel = (i == 1) == panelsMode;
+            TextView t = text(labels[i], 15, sel ? (isLight(ACCENT) ? 0xFF1F2933 : 0xFFFFFFFF) : INK, true);
+            t.setGravity(Gravity.CENTER);
+            t.setPadding(0, dp(12), 0, dp(12));
+            GradientDrawable g = new GradientDrawable();
+            g.setCornerRadius(dp(16));
+            if (sel) g.setColor(ACCENT);
+            else g.setColor(CARD);
+            t.setBackground(g);
+            final boolean toPanels = i == 1;
+            t.setOnClickListener(v -> {
+                if (panelsMode == toPanels) return;
+                panelsMode = toPanels;
+                store.setBool("ui_panels", toPanels);
+                build(true);
+                railScroll.post(() -> railScroll.scrollTo(0, 0));
+            });
+            LinearLayout.LayoutParams lp = weight(1);
+            lp.setMargins(dp(4), 0, dp(4), 0);
+            nav.addView(t, lp);
+        }
+        return nav;
+    }
+
     private void buildRail() {
         rail.removeAllViews();
+        if (panelsMode) { buildPanelRail(); return; }
 
         Switch all = new Switch(this);
         all.setText("All on");
@@ -487,8 +537,22 @@ public class MainActivity extends Activity {
                 .setItems(Actions.LABELS, (d, w) -> {
                     String code = Actions.CODES[w];
                     if (Actions.APP.equals(code)) pickApp(done);
+                    else if (Actions.PANEL.equals(code)) pickPanel(done);
                     else done.pick(code);
                 }).show();
+    }
+
+    private void pickPanel(Pick done) {
+        panels = store.panels();
+        if (panels.isEmpty()) {
+            Toast.makeText(this, "Make a panel in the Panels tab (bottom) first", Toast.LENGTH_LONG).show();
+            return;
+        }
+        String[] names = new String[panels.size()];
+        for (int i = 0; i < names.length; i++) names[i] = panels.get(i).name;
+        dialog().setTitle("Open which panel?")
+                .setItems(names, (d, w) -> done.pick(Actions.PANEL + ":" + panels.get(w).id))
+                .show();
     }
 
     private void withApps(Runnable r) {
@@ -943,6 +1007,394 @@ public class MainActivity extends Activity {
             c.drawRoundRect(dp(42), top + dp(19), w * 0.5f, top + dp(24), dp(3), dp(3), pt);
         }
         return b;
+    }
+
+    // ---------------------------------------------------------------- panels
+
+    private void selectP(int t) {
+        ptab = t;
+        build(true);
+        if (t == TAB_UPDATE) check(true);
+    }
+
+    private void savePanels() {
+        store.savePanels(panels);
+    }
+
+    private void buildPanelRail() {
+        rail.addView(text("Panels", 13, MUTED, true));
+        for (int i = 0; i < panels.size(); i++) {
+            final int idx = i;
+            Panel p = panels.get(i);
+            LinearLayout t = new LinearLayout(this);
+            t.setOrientation(LinearLayout.VERTICAL);
+            t.setPadding(dp(10), dp(8), dp(8), dp(8));
+            t.setBackground(tabBg(ptab == i, 0));
+            t.setLayoutParams(tabLp());
+            TextView name = text(p.name, 13, INK, true);
+            name.setMaxLines(2);
+            name.setEllipsize(TextUtils.TruncateAt.END);
+            t.addView(name);
+            t.addView(text(Panel.TYPE_LABELS[p.type] + " · " + bindingCount(p) + " gesture" + (bindingCount(p) == 1 ? "" : "s"), 11, MUTED, false));
+            t.setOnClickListener(v -> selectP(idx));
+            rail.addView(t);
+        }
+        rail.addView(plainTab("+ Add panel", false, v -> addPanel()));
+        View gap = new View(this);
+        rail.addView(gap, new LinearLayout.LayoutParams(1, dp(10)));
+        rail.addView(plainTab("Panel look", ptab == PTAB_LOOK, v -> selectP(PTAB_LOOK)));
+        rail.addView(plainTab("Update", ptab == TAB_UPDATE, v -> selectP(TAB_UPDATE)));
+    }
+
+    private void addPanel() {
+        String[] kinds = {"Widgets (notes, to-do lists, weather…)", "Apps (a grid of app icons)", "Notes (a note you type in the panel)"};
+        dialog().setTitle("What kind of panel?")
+                .setItems(kinds, (d, w) -> {
+                    Panel p = new Panel();
+                    p.type = w;
+                    p.name = w == Panel.APPS ? "Apps" : w == Panel.NOTES ? "Notes" : "Widgets";
+                    if (w == Panel.APPS) p.widthDp = 320;
+                    panels.add(p);
+                    savePanels();
+                    open.add("pbind");
+                    open.add("pcontent");
+                    selectP(panels.size() - 1);
+                }).show();
+    }
+
+    private String panelCode(Panel p) { return Actions.PANEL + ":" + p.id; }
+
+    private int bindingCount(Panel p) {
+        int n = 0;
+        for (Zone z : zones) for (String a : z.actions) if (panelCode(p).equals(a)) n++;
+        return n;
+    }
+
+    private void panelTab(Panel p) {
+        // name + try it
+        LinearLayout top = new LinearLayout(this);
+        top.setGravity(Gravity.CENTER_VERTICAL);
+        EditText name = new EditText(this);
+        name.setText(p.name);
+        name.setTextColor(INK);
+        name.setTextSize(18);
+        name.setTypeface(Typeface.DEFAULT_BOLD);
+        name.setSingleLine(true);
+        name.addTextChangedListener(new TextWatcher() {
+            public void beforeTextChanged(CharSequence s, int a, int b, int c) { }
+            public void onTextChanged(CharSequence s, int a, int b, int c) { }
+            public void afterTextChanged(Editable e) { p.name = e.toString(); savePanels(); }
+        });
+        name.setOnFocusChangeListener((v, f) -> { if (!f) buildRail(); });
+        top.addView(name, weight(1));
+        TextView tryIt = text("Open ▶", 14, ACCENT, true);
+        tryIt.setPadding(dp(10), dp(8), dp(4), dp(8));
+        tryIt.setOnClickListener(v -> {
+            savePanels();
+            if (EdgeService.instance == null) {
+                Toast.makeText(this, "Turn on Edge Gestures in Accessibility settings first", Toast.LENGTH_LONG).show();
+                return;
+            }
+            EdgeService.instance.openPanelFrom(p.id, p.side == Panel.FOLLOW ? Zone.RIGHT : p.side);
+        });
+        top.addView(tryIt);
+        pane.addView(top);
+        pane.addView(text(Panel.TYPE_LABELS[p.type] + " panel. Open it with a swipe from any bar below; swipe sideways inside it to reach your other panels.", 12, MUTED, false));
+
+        // which gestures open it
+        int nb = bindingCount(p);
+        LinearLayout bind = section("pbind", "Opens with", nb == 0 ? "no gesture yet" : nb + " gesture" + (nb == 1 ? "" : "s"));
+        if (bind != null) {
+            for (Zone z : zones) {
+                for (int s = 0; s < z.actions.length; s++) {
+                    if (!panelCode(p).equals(z.actions[s])) continue;
+                    final int slot = s;
+                    LinearLayout r = new LinearLayout(this);
+                    r.setGravity(Gravity.CENTER_VERTICAL);
+                    r.addView(text(z.name + " · " + Zone.slotLabel(s), 14, INK, false), weight(1));
+                    TextView x = text("✕", 16, MUTED, true);
+                    x.setPadding(dp(12), dp(8), dp(6), dp(8));
+                    x.setContentDescription("Remove");
+                    x.setOnClickListener(v -> { z.actions[slot] = ""; saveNow(); build(false); });
+                    r.addView(x);
+                    bind.addView(r);
+                }
+            }
+            bind.addView(button("+ Add a gesture", v -> pickBinding(p), true));
+            bind.addView(text("Pick a bar (like Right top), then a swipe. That swipe then opens this panel instead of whatever it did before.", 11, MUTED, false));
+        }
+
+        // contents
+        String contentSum = p.type == Panel.WIDGETS ? p.widgets.size() + " widget" + (p.widgets.size() == 1 ? "" : "s")
+                : p.type == Panel.APPS ? p.apps.size() + " app" + (p.apps.size() == 1 ? "" : "s") : "note";
+        LinearLayout content = section("pcontent", p.type == Panel.WIDGETS ? "Widgets" : p.type == Panel.APPS ? "Apps" : "Note", contentSum);
+        if (content != null) {
+            if (p.type == Panel.WIDGETS) widgetsEditor(content, p);
+            else if (p.type == Panel.APPS) appsEditor(content, p);
+            else {
+                EditText note = new EditText(this);
+                note.setText(p.notes);
+                note.setTextColor(INK);
+                note.setMinLines(6);
+                note.setGravity(Gravity.TOP | Gravity.START);
+                note.addTextChangedListener(new TextWatcher() {
+                    public void beforeTextChanged(CharSequence s, int a, int b, int c) { }
+                    public void onTextChanged(CharSequence s, int a, int b, int c) { }
+                    public void afterTextChanged(Editable e) { p.notes = e.toString(); savePanels(); }
+                });
+                content.addView(note);
+                content.addView(text("You can also type straight into it while the panel is open.", 11, MUTED, false));
+            }
+        }
+
+        // size and side
+        String sideName = p.side == Panel.FOLLOW ? "follows swipe" : p.side == Zone.LEFT ? "left" : "right";
+        LinearLayout size = section("psize", "Size & side", p.widthDp + " dp wide · " + p.heightPct + "% tall · " + sideName);
+        if (size != null) {
+            int maxW = Math.round(getResources().getDisplayMetrics().widthPixels / getResources().getDisplayMetrics().density);
+            size.addView(slider("Width", 120, Math.max(200, maxW), p.widthDp, v -> v + " dp", v -> { p.widthDp = v; savePanels(); }));
+            size.addView(slider("Height", 25, 100, p.heightPct, v -> v + "% of the screen", v -> { p.heightPct = v; savePanels(); }));
+            size.addView(text("Slides in from", 13, MUTED, false));
+            int sel = p.side == Panel.FOLLOW ? 0 : p.side == Zone.LEFT ? 1 : 2;
+            size.addView(choices(new String[]{"Swiped side", "Left", "Right"}, sel, 3, v -> {
+                p.side = v == 0 ? Panel.FOLLOW : v == 1 ? Zone.LEFT : Zone.RIGHT;
+                savePanels();
+                build(false);
+            }));
+        }
+
+        // look
+        LinearLayout look = section("plook", "Panel color", p.opacity + "% solid");
+        if (look != null) {
+            look.addView(colorSlider(p.color, c -> { p.color = c; savePanels(); }));
+            look.addView(slider("See-through", 0, 100, p.opacity, v -> v == 0 ? "invisible" : v + "% solid",
+                    v -> { p.opacity = v; savePanels(); }));
+        }
+
+        pane.addView(button("Delete this panel", v -> dialog().setTitle("Delete \"" + p.name + "\"?")
+                .setPositiveButton("Delete", (d, w) -> {
+                    for (int[] wd : p.widgets) {
+                        try { whost.deleteAppWidgetId(wd[0]); } catch (RuntimeException ignored) { }
+                    }
+                    for (Zone z : zones) for (int s = 0; s < z.actions.length; s++) if (panelCode(p).equals(z.actions[s])) z.actions[s] = "";
+                    saveNow();
+                    panels.remove(p);
+                    savePanels();
+                    selectP(panels.isEmpty() ? PTAB_LOOK : 0);
+                }).setNegativeButton("Cancel", null).show(), false));
+    }
+
+    private void pickBinding(Panel p) {
+        if (zones.isEmpty()) {
+            Toast.makeText(this, "Add a bar in the Gestures tab first", Toast.LENGTH_LONG).show();
+            return;
+        }
+        String[] bars = new String[zones.size()];
+        for (int i = 0; i < bars.length; i++) bars[i] = zones.get(i).name;
+        dialog().setTitle("Which bar?")
+                .setItems(bars, (d, w) -> {
+                    Zone z = zones.get(w);
+                    String[] slots = new String[z.actions.length];
+                    for (int s = 0; s < slots.length; s++) {
+                        String cur = z.actions[s];
+                        slots[s] = Zone.slotLabel(s) + (cur == null || cur.isEmpty() ? "" : "   (now: " + Actions.label(this, cur) + ")");
+                    }
+                    dialog().setTitle(z.name + ": which swipe?")
+                            .setItems(slots, (d2, s) -> {
+                                z.actions[s] = panelCode(p);
+                                saveNow();
+                                build(false);
+                            }).show();
+                }).show();
+    }
+
+    private void appsEditor(LinearLayout box, Panel p) {
+        if (!p.apps.isEmpty()) {
+            StringBuilder sb = new StringBuilder();
+            for (String pkg : p.apps) sb.append(sb.length() > 0 ? ", " : "").append(Actions.appName(this, pkg));
+            box.addView(text(sb.toString(), 13, INK, false));
+        }
+        box.addView(button(p.apps.isEmpty() ? "Choose apps" : "Change apps", v -> withApps(() -> {
+            String[] labels = new String[apps.size()];
+            boolean[] on = new boolean[apps.size()];
+            for (int k = 0; k < labels.length; k++) {
+                labels[k] = apps.get(k)[0];
+                on[k] = p.apps.contains(apps.get(k)[1]);
+            }
+            dialog().setTitle("Apps in this panel")
+                    .setMultiChoiceItems(labels, on, (d, w, c) -> on[w] = c)
+                    .setPositiveButton("Save", (d, w) -> {
+                        List<String> keep = new ArrayList<>();
+                        for (String pkg : p.apps) {   // keep the order of ones already there
+                            for (int k = 0; k < on.length; k++) if (on[k] && apps.get(k)[1].equals(pkg)) keep.add(pkg);
+                        }
+                        for (int k = 0; k < on.length; k++) if (on[k] && !keep.contains(apps.get(k)[1])) keep.add(apps.get(k)[1]);
+                        p.apps.clear();
+                        p.apps.addAll(keep);
+                        savePanels();
+                        build(false);
+                    })
+                    .setNegativeButton("Cancel", null).show();
+        }), true));
+        box.addView(slider("Columns", 2, 7, p.columns, v -> String.valueOf(v), v -> { p.columns = v; savePanels(); }));
+        box.addView(slider("Icon size", 28, 80, p.iconDp, v -> v + " dp", v -> { p.iconDp = v; savePanels(); }));
+        box.addView(toggle("Show app names", p.appNames, c -> { p.appNames = c; savePanels(); }));
+    }
+
+    private void widgetsEditor(LinearLayout box, Panel p) {
+        android.appwidget.AppWidgetManager awm = android.appwidget.AppWidgetManager.getInstance(this);
+        for (int i = 0; i < p.widgets.size(); i++) {
+            final int idx = i;
+            int[] wd = p.widgets.get(i);
+            android.appwidget.AppWidgetProviderInfo info = awm.getAppWidgetInfo(wd[0]);
+            String label = info == null ? "(removed widget)" : Actions.appName(this, info.provider.getPackageName()) + " · " + info.loadLabel(getPackageManager());
+            LinearLayout r = new LinearLayout(this);
+            r.setGravity(Gravity.CENTER_VERTICAL);
+            r.setPadding(0, dp(10), 0, 0);
+            r.addView(text(label, 14, INK, true), weight(1));
+            TextView up = text("↑", 18, idx > 0 ? INK : MUTED, true);
+            up.setPadding(dp(10), dp(4), dp(6), dp(4));
+            up.setContentDescription("Move up");
+            up.setOnClickListener(v -> { if (idx > 0) { p.widgets.add(idx - 1, p.widgets.remove(idx)); savePanels(); build(false); } });
+            r.addView(up);
+            TextView down = text("↓", 18, idx < p.widgets.size() - 1 ? INK : MUTED, true);
+            down.setPadding(dp(6), dp(4), dp(6), dp(4));
+            down.setContentDescription("Move down");
+            down.setOnClickListener(v -> { if (idx < p.widgets.size() - 1) { p.widgets.add(idx + 1, p.widgets.remove(idx)); savePanels(); build(false); } });
+            r.addView(down);
+            TextView x = text("✕", 16, MUTED, true);
+            x.setPadding(dp(6), dp(4), dp(4), dp(4));
+            x.setContentDescription("Remove widget");
+            x.setOnClickListener(v -> {
+                try { whost.deleteAppWidgetId(wd[0]); } catch (RuntimeException ignored) { }
+                p.widgets.remove(idx);
+                savePanels();
+                build(false);
+            });
+            r.addView(x);
+            box.addView(r);
+            box.addView(slider("Height", 60, 700, wd[1], v -> v + " dp", v -> { wd[1] = v; savePanels(); }));
+        }
+        box.addView(button("+ Add a widget", v -> pickWidget(p), true));
+        box.addView(text("For notes and to-do lists like in your video, add Google Keep's widgets and pick the note when Keep asks.", 11, MUTED, false));
+    }
+
+    private void pickWidget(Panel p) {
+        Toast.makeText(this, "Loading widgets…", Toast.LENGTH_SHORT).show();
+        new Thread(() -> {
+            android.appwidget.AppWidgetManager awm = android.appwidget.AppWidgetManager.getInstance(this);
+            List<android.appwidget.AppWidgetProviderInfo> list = new ArrayList<>(awm.getInstalledProviders());
+            PackageManager pm = getPackageManager();
+            List<String> labels = new ArrayList<>();
+            List<android.appwidget.AppWidgetProviderInfo> infos = new ArrayList<>();
+            List<String[]> sortable = new ArrayList<>();
+            for (int i = 0; i < list.size(); i++) {
+                android.appwidget.AppWidgetProviderInfo info = list.get(i);
+                String lbl = Actions.appName(this, info.provider.getPackageName()) + " · " + info.loadLabel(pm);
+                sortable.add(new String[]{lbl, String.valueOf(i)});
+            }
+            Collections.sort(sortable, (a, b) -> a[0].compareToIgnoreCase(b[0]));
+            for (String[] s : sortable) {
+                labels.add(s[0]);
+                infos.add(list.get(Integer.parseInt(s[1])));
+            }
+            runOnUiThread(() -> dialog().setTitle("Add which widget?")
+                    .setItems(labels.toArray(new String[0]), (d, w) -> bindWidget(p, infos.get(w)))
+                    .show());
+        }).start();
+    }
+
+    private void bindWidget(Panel p, android.appwidget.AppWidgetProviderInfo info) {
+        android.appwidget.AppWidgetManager awm = android.appwidget.AppWidgetManager.getInstance(this);
+        int id = whost.allocateAppWidgetId();
+        pendingPanel = p.id;
+        pendingWidget = id;
+        boolean ok;
+        try {
+            ok = awm.bindAppWidgetIdIfAllowed(id, info.getProfile(), info.provider, null);
+        } catch (RuntimeException e) {
+            ok = false;
+        }
+        if (ok) {
+            configureWidget(id);
+        } else {
+            Intent i = new Intent(android.appwidget.AppWidgetManager.ACTION_APPWIDGET_BIND);
+            i.putExtra(android.appwidget.AppWidgetManager.EXTRA_APPWIDGET_ID, id);
+            i.putExtra(android.appwidget.AppWidgetManager.EXTRA_APPWIDGET_PROVIDER, info.provider);
+            i.putExtra(android.appwidget.AppWidgetManager.EXTRA_APPWIDGET_PROVIDER_PROFILE, info.getProfile());
+            try {
+                startActivityForResult(i, REQ_BIND);
+            } catch (RuntimeException e) {
+                whost.deleteAppWidgetId(id);
+                Toast.makeText(this, "Android wouldn't let the app add that widget", Toast.LENGTH_LONG).show();
+            }
+        }
+    }
+
+    private void configureWidget(int id) {
+        android.appwidget.AppWidgetProviderInfo info = android.appwidget.AppWidgetManager.getInstance(this).getAppWidgetInfo(id);
+        if (info != null && info.configure != null) {
+            try {
+                whost.startAppWidgetConfigureActivityForResult(this, id, 0, REQ_CONFIG, null);
+                return;
+            } catch (RuntimeException ignored) { }
+        }
+        finishWidget(id);
+    }
+
+    private void finishWidget(int id) {
+        for (Panel p : panels) {
+            if (!p.id.equals(pendingPanel)) continue;
+            android.appwidget.AppWidgetProviderInfo info = android.appwidget.AppWidgetManager.getInstance(this).getAppWidgetInfo(id);
+            int hDp = 180;
+            if (info != null) {
+                int minH = Math.round(info.minHeight / getResources().getDisplayMetrics().density);
+                hDp = Math.max(100, Math.min(420, minH + 40));
+            }
+            p.widgets.add(new int[]{id, hDp});
+            savePanels();
+        }
+        pendingPanel = null;
+        pendingWidget = -1;
+        build(false);
+    }
+
+    @Override
+    protected void onActivityResult(int req, int result, Intent data) {
+        super.onActivityResult(req, result, data);
+        if (pendingWidget < 0 || (req != REQ_BIND && req != REQ_CONFIG)) return;
+        int id = pendingWidget;
+        if (result != RESULT_OK) {
+            android.appwidget.AppWidgetProviderInfo info = android.appwidget.AppWidgetManager.getInstance(this).getAppWidgetInfo(id);
+            boolean optional = req == REQ_CONFIG && info != null && android.os.Build.VERSION.SDK_INT >= 28
+                    && (info.widgetFeatures & android.appwidget.AppWidgetProviderInfo.WIDGET_FEATURE_CONFIGURATION_OPTIONAL) != 0;
+            if (!optional) {
+                try { whost.deleteAppWidgetId(id); } catch (RuntimeException ignored) { }
+                pendingWidget = -1;
+                pendingPanel = null;
+                return;
+            }
+            finishWidget(id);
+            return;
+        }
+        if (req == REQ_BIND) configureWidget(id);
+        else finishWidget(id);
+    }
+
+    private void panelLookTab() {
+        pane.addView(text("Panel look", 20, INK, true));
+        pane.addView(text("Applies to every panel. Each panel's own color and size are in its tab.", 12, MUTED, false));
+        LinearLayout c = card();
+        c.addView(slider("Blur behind", 0, 60, store.panelBlur(), v -> v == 0 ? "off" : v + " dp", v -> store.setInt("pn_blur", v)));
+        c.addView(text("Blurs the screen behind an open panel (Android 12 or newer).", 11, MUTED, false));
+        c.addView(slider("Darken behind", 0, 90, store.panelDim(), v -> v + "%", v -> store.setInt("pn_dim", v)));
+        c.addView(slider("Corner roundness", 0, 48, store.panelRadius(), v -> v + " dp", v -> store.setInt("pn_radius", v)));
+        c.addView(toggle("Slide in and out", store.panelSlide(), b -> store.setBool("pn_slide", b)));
+        pane.addView(c);
+        if (panels.isEmpty()) {
+            pane.addView(button("+ Make your first panel", v -> addPanel(), true));
+        }
+        pane.addView(text("Closing a panel: tap outside it, press Back, or drag it toward its edge. Swipe sideways inside a panel to reach your other panels.", 11, MUTED, false));
     }
 
     // ---------------------------------------------------------------- update tab

@@ -90,6 +90,7 @@ public class EdgeService extends AccessibilityService
         removeAll();
         views.clear();
         removeFx();
+        closePanel();
         if (instance == this) instance = null;
     }
 
@@ -103,6 +104,7 @@ public class EdgeService extends AccessibilityService
         h.removeCallbacks(relayout);
         h.postDelayed(relayout, 120);
         removeFx();   // re-added at the new screen size next time
+        closePanel();
     }
 
     @Override
@@ -132,8 +134,10 @@ public class EdgeService extends AccessibilityService
         int type = e.getEventType();
         if (type == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED && e.getPackageName() != null) {
             String pkg = e.getPackageName().toString();
-            if (!pkg.equals("com.android.systemui") && !pkg.equals(imePackage())
-                    && !pkg.equals(foreground)) {
+            boolean other = !pkg.equals("com.android.systemui") && !pkg.equals(imePackage());
+            // An app opened (e.g. from a widget in a panel): put the panel away.
+            if (other && panel != null && panel.shown && !pkg.equals(getPackageName())) closePanel();
+            if (other && !pkg.equals(foreground)) {
                 foreground = pkg;
                 layoutAll();
             }
@@ -296,6 +300,7 @@ public class EdgeService extends AccessibilityService
             h.postDelayed(() -> { try { playFx(z, slot, g); } catch (RuntimeException ignored) { } }, 700);
             return;
         } else {
+            lastSide = z.side;
             Actions.perform(this, code);
         }
         buzz();
@@ -305,6 +310,27 @@ public class EdgeService extends AccessibilityService
                 playFx(z, slot, g);
             } catch (RuntimeException ignored) { }
         });
+    }
+
+    // ---- edge panels
+
+    private PanelOverlay panel;
+    private int lastSide = Zone.RIGHT;
+
+    /** Opens the edge panels at this panel, on the side of the bar that was swiped (or the panel's own side). */
+    void openPanel(String id) {
+        if (wm == null) return;
+        if (panel == null) panel = new PanelOverlay(this, wm, store);
+        panel.open(id, lastSide);
+    }
+
+    void openPanelFrom(String id, int side) {
+        lastSide = side;
+        openPanel(id);
+    }
+
+    void closePanel() {
+        if (panel != null) panel.close();
     }
 
     private void buzz() {

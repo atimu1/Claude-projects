@@ -204,6 +204,42 @@ final class Store {
     /** 0 = solid, 1 = fades in from the edge, 2 = neon line at the edge. */
     int barStyle() { return p.getInt("bar_style", 0); }
 
+    // ---- edge panels
+
+    static final String K_PANELS = "panels";
+    static final int WIDGET_HOST_ID = 4207;
+
+    List<Panel> panels() {
+        List<Panel> out = new ArrayList<>();
+        String s = p.getString(K_PANELS, null);
+        if (s == null) return out;
+        try {
+            JSONArray a = new JSONArray(s);
+            for (int i = 0; i < a.length(); i++) out.add(Panel.fromJson(a.getJSONObject(i)));
+        } catch (JSONException ignored) { }
+        return out;
+    }
+
+    void savePanels(List<Panel> list) {
+        JSONArray a = new JSONArray();
+        try {
+            for (Panel x : list) a.put(x.toJson());
+        } catch (JSONException ignored) { }
+        p.edit().putString(K_PANELS, a.toString()).apply();
+    }
+
+    String panelName(String id) {
+        for (Panel x : panels()) if (x.id.equals(id)) return x.name;
+        return "(deleted panel)";
+    }
+
+    /** Blur behind open panels, in dp (Android 12+). */
+    int panelBlur() { return p.getInt("pn_blur", 24); }
+    /** How much the screen behind darkens, %. */
+    int panelDim() { return p.getInt("pn_dim", 35); }
+    int panelRadius() { return p.getInt("pn_radius", 26); }
+    boolean panelSlide() { return p.getBoolean("pn_slide", true); }
+
     boolean paused() { return p.getBoolean("paused", false); }
 
     void setPaused(boolean v) {
