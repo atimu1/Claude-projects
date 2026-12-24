@@ -3,6 +3,9 @@ package com.edgegestures.app;
 import android.annotation.SuppressLint;
 import android.content.Context;
 import android.graphics.Canvas;
+import android.graphics.Color;
+import android.graphics.LinearGradient;
+import android.graphics.Shader;
 import android.graphics.Paint;
 import android.view.MotionEvent;
 import android.view.View;
@@ -40,7 +43,7 @@ final class ZoneView extends View {
         String hold = zone.actions[dir + Zone.DIRS];
         if (svc.testMode || (hold != null && !hold.isEmpty())) {
             done = true;
-            svc.fire(zone, dir + Zone.DIRS);
+            svc.fire(zone, dir + Zone.DIRS, gest(ax, ay));
         }
     }
 
@@ -61,7 +64,67 @@ final class ZoneView extends View {
         } else {
             paint.setColor(zone.colorWithAlpha(extra));
         }
-        c.drawRect(0, 0, getWidth(), getHeight(), paint);
+        int w = getWidth(), h = getHeight();
+        float outer = zone.side == Zone.LEFT ? 0 : w, inner = zone.side == Zone.LEFT ? w : 0;
+        int col = paint.getColor();
+        switch (svc.barStyle) {
+            case 1:   // fades in from the edge
+                paint.setShader(new LinearGradient(outer, 0, inner, 0, col, col & 0x00FFFFFF, Shader.TileMode.CLAMP));
+                c.drawRect(0, 0, w, h, paint);
+                paint.setShader(null);
+                break;
+            case 2: { // neon line at the very edge with a soft glow
+                int glow = ((Color.alpha(col) / 2) << 24) | (col & 0x00FFFFFF);
+                paint.setShader(new LinearGradient(outer, 0, inner, 0, glow, col & 0x00FFFFFF, Shader.TileMode.CLAMP));
+                c.drawRect(0, 0, w, h, paint);
+                paint.setShader(null);
+                float lw = Math.min(w, 3 * getResources().getDisplayMetrics().density);
+                paint.setColor(col);
+                if (zone.side == Zone.LEFT) c.drawRect(0, 0, lw, h, paint);
+                else c.drawRect(w - lw, 0, w, h, paint);
+                break;
+            }
+            default:
+                c.drawRect(0, 0, w, h, paint);
+        }
+    }
+
+    private void up(float x, float y, long t) {
+        if (done) return;
+        if (dir >= 0) {
+            String normal = zone.actions[dir];
+            String hold = zone.actions[dir + Zone.DIRS];
+            boolean hasNormal = normal != null && !normal.isEmpty();
+            boolean hasHold = hold != null && !hold.isEmpty();
+            if (hasNormal || svc.testMode) svc.fire(zone, dir, gest(x, y));
+            else if (!hasHold) svc.replay(new ArrayList<>(pts), t - t0, false);
+            // A swipe meant for a "& hold" action that wasn't held does nothing.
+            return;
+        }
+        boolean still = Math.hypot(x - x0, y - y0) <= slop;
+        boolean tap = still && (t - t0) < longPress;
+        svc.replay(new ArrayList<>(pts), t - t0, tap);
+    }
+
+    /** What the animations need: where it started, where it is, how fast, and this bar's box. */
+    private FxView.Gest gest(float x, float y) {
+        float speed = 0;   // px per ms over the last ~60 ms
+        if (pts.size() > 1) {
+            float[] last = pts.get(pts.size() - 1);
+            float[] from = pts.get(0);
+            for (int i = pts.size() - 2; i >= 0; i--) {
+                from = pts.get(i);
+                if (last[2] - from[2] >= 60) break;
+            }
+            float dt = Math.max(1, last[2] - from[2]);
+            speed = (float) Math.hypot(last[0] - from[0], last[1] - from[1]) / dt;
+        }
+        int[] loc = new int[2];
+        getLocationOnScreen(loc);
+        android.graphics.RectF bar = new android.graphics.RectF(loc[0], loc[1], loc[0] + getWidth(), loc[1] + getHeight());
+        FxView.Gest g = FxView.Gest.make(x0, y0, x, y, speed, zone.side, bar);
+        for (float[] q : pts) g.trail.add(new float[]{q[0], q[1]});
+        return g;
     }
 
     private float inward(float dx) {
@@ -121,7 +184,10 @@ final class ZoneView extends View {
                     add(e.getHistoricalX(i) + offX, e.getHistoricalY(i) + offY, e.getHistoricalEventTime(i));
                 }
                 add(x, y, t);
-                if (done) return true;
+                if (done) {
+                    svc.fxTrack(x, y);
+                    return true;
+                }
                 if (dir == NONE) {
                     float in = inward(x - x0), dy = y - y0;
                     if (Math.hypot(in, dy) > svc.swipePx) dir = classify(in, dy);
@@ -132,7 +198,7 @@ final class ZoneView extends View {
                         if (hasNormal && !hasHold && !svc.testMode) {
                             // Nothing to wait for: act now so it feels instant.
                             done = true;
-                            svc.fire(zone, dir);
+                            svc.fire(zone, dir, gest(x, y));
                         } else if (hasHold || svc.testMode) {
                             ax = x;
                             ay = y;
@@ -156,26 +222,15 @@ final class ZoneView extends View {
                 pressed = false;
                 invalidate();
                 add(x, y, t);
-                if (done) return true;
-                if (dir >= 0) {
-                    String normal = zone.actions[dir];
-                    String hold = zone.actions[dir + Zone.DIRS];
-                    boolean hasNormal = normal != null && !normal.isEmpty();
-                    boolean hasHold = hold != null && !hold.isEmpty();
-                    if (hasNormal || svc.testMode) svc.fire(zone, dir);
-                    else if (!hasHold) svc.replay(new ArrayList<>(pts), t - t0, false);
-                    // A swipe meant for a "& hold" action that wasn't held does nothing.
-                    return true;
-                }
-                boolean still = Math.hypot(x - x0, y - y0) <= slop;
-                boolean tap = still && (t - t0) < longPress;
-                svc.replay(new ArrayList<>(pts), t - t0, tap);
+                up(x, y, t);
+                svc.fxRelease();
                 return true;
 
             case MotionEvent.ACTION_CANCEL:
                 removeCallbacks(holdCheck);
                 pressed = false;
                 invalidate();
+                svc.fxRelease();
                 return true;
 
             default:

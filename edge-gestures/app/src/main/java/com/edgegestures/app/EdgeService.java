@@ -49,6 +49,7 @@ public class EdgeService extends AccessibilityService
     /** Test mode: every bar shows (even ones that are off), swipes buzz and say what they'd do, nothing launches. */
     boolean testMode;
     int testOpacity = 35;
+    int barStyle;
     private android.widget.Toast lastToast;
     private boolean vibrate = true;
 
@@ -88,6 +89,7 @@ public class EdgeService extends AccessibilityService
         h.removeCallbacksAndMessages(null);
         removeAll();
         views.clear();
+        removeFx();
         if (instance == this) instance = null;
     }
 
@@ -100,6 +102,7 @@ public class EdgeService extends AccessibilityService
         // Rotation or folding/unfolding: the screen size changed.
         h.removeCallbacks(relayout);
         h.postDelayed(relayout, 120);
+        removeFx();   // re-added at the new screen size next time
     }
 
     @Override
@@ -120,6 +123,7 @@ public class EdgeService extends AccessibilityService
         passDelay = store.p.getInt("pass_delay", 60);
         testMode = store.p.getBoolean("test_mode", false);
         testOpacity = store.p.getInt("test_opacity", 35);
+        barStyle = store.barStyle();
     }
 
     @Override
@@ -275,7 +279,10 @@ public class EdgeService extends AccessibilityService
 
     // ---- called by the strips
 
-    void fire(Zone z, int slot) {
+    void fire(Zone z, int slot, FxView.Gest g) {
+        try {
+            playFx(z, slot, g);
+        } catch (RuntimeException ignored) { }
         if (vibrate && vib != null && vib.hasVibrator()) {
             try {
                 if (Build.VERSION.SDK_INT >= 29) vib.vibrate(VibrationEffect.createPredefined(VibrationEffect.EFFECT_TICK));
@@ -293,6 +300,99 @@ public class EdgeService extends AccessibilityService
             return;
         }
         Actions.perform(this, code);
+    }
+
+    // ---- animations
+
+    private FxView fx;
+    private boolean fxAttached;
+    private final Runnable removeFxIfIdle = () -> { if (fx != null && !fx.busy()) removeFx(); };
+
+    private void removeFx() {
+        if (fx != null && fxAttached) {
+            try { wm.removeViewImmediate(fx); } catch (RuntimeException ignored) { }
+        }
+        fxAttached = false;
+        fx = null;
+    }
+
+    private FxView fxLayer() {
+        if (fx != null && fxAttached) return fx;
+        fx = new FxView(this);
+        fx.onIdle = () -> { h.removeCallbacks(removeFxIfIdle); h.postDelayed(removeFxIfIdle, 600); };
+        Rect s = screen();
+        WindowManager.LayoutParams lp = new WindowManager.LayoutParams(
+                s.width(), s.height(),
+                WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
+                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
+                        | WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
+                        | WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN
+                        | WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS
+                        | WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED,
+                PixelFormat.TRANSLUCENT);
+        lp.gravity = Gravity.TOP | Gravity.START;
+        if (Build.VERSION.SDK_INT >= 30) {
+            lp.layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS;
+        } else if (Build.VERSION.SDK_INT >= 28) {
+            lp.layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES;
+        }
+        try {
+            wm.addView(fx, lp);
+            fxAttached = true;
+        } catch (RuntimeException e) {
+            fx = null;
+        }
+        return fx;
+    }
+
+    private void playFx(Zone z, int slot, FxView.Gest g) {
+        if (!store.fxOn() || g == null) return;
+        List<String> list = store.effectsFor(z, slot);
+        if (list.isEmpty()) return;
+        int mode = store.fxColorMode();
+        g.rainbow = mode == 1;
+        g.color = mode == 2 ? store.fxColor() : z.color;
+        float k = store.fxSpeedScale() ? Math.max(0.7f, Math.min(2.2f, g.k / 1.6f)) : 1f;
+        g.k = k * store.fxSize() / 100f;
+        float len = store.fxLength() / 100f;
+        FxView layer = fxLayer();
+        if (layer == null) return;
+        h.removeCallbacks(removeFxIfIdle);
+        List<String> later = new ArrayList<>();
+        for (String id : list) {
+            if (FxView.needsBackdrop(id) && Build.VERSION.SDK_INT >= 30) later.add(id);
+            else layer.play(id, g, len);
+        }
+        if (later.isEmpty()) return;
+        // Shake, earthquake and glitch move a picture of the screen. The picture is only kept in memory.
+        try {
+            takeScreenshot(Display.DEFAULT_DISPLAY, getMainExecutor(), new TakeScreenshotCallback() {
+                @Override public void onSuccess(ScreenshotResult r) {
+                    try {
+                        android.graphics.Bitmap b = android.graphics.Bitmap.wrapHardwareBuffer(
+                                r.getHardwareBuffer(), r.getColorSpace());
+                        FxView l = fxLayer();
+                        if (l == null) return;
+                        l.backdrop = b;
+                        for (String id : later) l.play(id, g, len);
+                    } catch (RuntimeException ignored) { }
+                }
+                @Override public void onFailure(int code) {
+                    FxView l = fxLayer();
+                    if (l != null) for (String id : later) l.play(id, g, len);
+                }
+            });
+        } catch (RuntimeException e) {
+            for (String id : later) layer.play(id, g, len);
+        }
+    }
+
+    void fxTrack(float x, float y) {
+        if (fx != null && fxAttached) fx.track(x, y);
+    }
+
+    void fxRelease() {
+        if (fx != null && fxAttached) fx.release();
     }
 
     // ---- tap pass-through

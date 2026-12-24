@@ -21,6 +21,10 @@ final class Zone {
     static final String[] DIR_LABELS = {
             "Out from the edge", "Up", "Down", "Diagonal up", "Diagonal down"};
 
+    /** Stable id, so animation rules keep pointing at the right bar after renames and reorders. */
+    String id = newId();
+    /** True when the id was just made up while loading (so the store saves it). */
+    transient boolean freshId;
     String name = "Zone";
     int side = LEFT;
     /** Top and bottom of the strip, as % of the screen height (0 = top). */
@@ -35,6 +39,14 @@ final class Zone {
     boolean enabled = true;
     /** Action codes per gesture slot ("" = nothing; see Actions). */
     final String[] actions = {"", "", "", "", "", "", "", "", "", ""};
+
+    static String newId() {
+        return Long.toString(System.nanoTime() ^ (long) (Math.random() * Long.MAX_VALUE), 36);
+    }
+
+    static String slotLabel(int slot) {
+        return slot < DIRS ? DIR_LABELS[slot] : DIR_LABELS[slot - DIRS] + " & hold";
+    }
 
     boolean has(int dir) {
         return !actions[dir].isEmpty() || !actions[dir + DIRS].isEmpty();
@@ -58,6 +70,7 @@ final class Zone {
 
     JSONObject toJson() throws JSONException {
         JSONObject o = new JSONObject();
+        o.put("id", id);
         o.put("name", name);
         o.put("side", side);
         o.put("top", top);
@@ -75,6 +88,9 @@ final class Zone {
 
     static Zone fromJson(JSONObject o) {
         Zone z = new Zone();
+        String id = o.optString("id", "");
+        if (id.isEmpty()) z.freshId = true;
+        else z.id = id;
         z.name = o.optString("name", "Zone");
         z.side = o.optInt("side", LEFT);
         z.top = o.optInt("top", 20);

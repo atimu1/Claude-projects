@@ -1,0 +1,611 @@
+package com.edgegestures.app;
+
+import android.content.Context;
+import android.graphics.Bitmap;
+import android.graphics.Canvas;
+import android.graphics.Color;
+import android.graphics.LinearGradient;
+import android.graphics.Paint;
+import android.graphics.Path;
+import android.graphics.Rect;
+import android.graphics.RectF;
+import android.graphics.Shader;
+import android.os.SystemClock;
+import android.view.View;
+
+import java.util.ArrayList;
+import java.util.Random;
+
+/**
+ * Draws the gesture animations. The gesture service puts one of these over the
+ * whole screen (it never catches touches); the Animations tab uses one as a
+ * preview box.
+ */
+final class FxView extends View {
+
+    static final String[] IDS = {"flash", "ripple", "shockwave", "knuckle", "comet", "rocket",
+            "fireworks", "confetti", "lightning", "neon", "rainbow", "edgeglow", "shake", "quake",
+            "colorflash", "bubbles", "laser", "starburst", "drop", "glitch", "sparks", "vortex"};
+    static final String[] NAMES = {"Bar flash", "Speed ripple", "Shockwave ring",
+            "Sparkle line (knuckle style)", "Comet", "Rocket launch", "Fireworks", "Confetti",
+            "Lightning bolt", "Neon streak", "Rainbow sweep", "Edge glow", "Screen shake",
+            "Earthquake", "Color flash", "Bubbles", "Laser beam", "Starburst", "Water drop",
+            "Glitch", "Spark spray", "Vortex"};
+    static final String[] BLURBS = {
+            "The bar lights up for a split second, even if it's invisible.",
+            "Fast ripples roll out the way you swiped. Faster swipe, bigger ripples.",
+            "Rings blast out from where you started.",
+            "A glowing, twinkling line follows your finger, like Honor's knuckle gesture.",
+            "A bright head with a fading tail shoots along the swipe.",
+            "A rocket fires out of the bar with flame and smoke.",
+            "A shell shoots out and bursts into colored sparks.",
+            "Confetti sprays out and tumbles down.",
+            "A crackling bolt jumps across the screen.",
+            "A thick neon line streaks out and fades.",
+            "Bands of rainbow sweep across the screen.",
+            "That whole edge of the screen glows.",
+            "The screen shakes for a moment.",
+            "A big shake with cracks spreading from your finger.",
+            "The whole screen flashes your color.",
+            "Bubbles float out along the swipe.",
+            "A laser fires straight across the screen.",
+            "Rays burst out from where you started.",
+            "A drop flies out and splashes into ripples.",
+            "The screen glitches with shifted, colored bands.",
+            "Sparks spray out like a grinder.",
+            "A spinning spiral swirls where the swipe points."};
+    private static final int[] BASE_MS = {280, 520, 600, 6000, 650, 1000, 1300, 1400, 420, 500,
+            700, 700, 380, 900, 320, 1400, 420, 550, 900, 420, 700, 900};
+
+    /** Ready-made mixes for the "multiple animations" option. */
+    static final String[][] COMBOS = {
+            {"Flash + rocket", "flash", "rocket"},
+            {"Flash + ripple", "flash", "ripple"},
+            {"Knuckle + sparks", "knuckle", "sparks"},
+            {"Quake + shockwave", "quake", "shockwave"},
+            {"Party", "confetti", "fireworks", "colorflash"},
+            {"Storm", "lightning", "shake", "colorflash"},
+            {"Laser show", "flash", "laser", "starburst"}};
+
+    static int index(String id) {
+        for (int i = 0; i < IDS.length; i++) if (IDS[i].equals(id)) return i;
+        return -1;
+    }
+
+    static boolean needsBackdrop(String id) {
+        return id.equals("shake") || id.equals("quake") || id.equals("glitch");
+    }
+
+    /** One gesture, in this view's coordinates. Shared by every effect it plays. */
+    static final class Gest {
+        float x0, y0, x, y, dx, dy, k = 1;
+        int side;
+        RectF bar;
+        int color;
+        boolean rainbow;
+        final ArrayList<float[]> trail = new ArrayList<>();
+        long releasedAt;
+
+        static Gest make(float x0, float y0, float x, float y, float strength, int side, RectF bar) {
+            Gest g = new Gest();
+            g.x0 = x0; g.y0 = y0; g.x = x; g.y = y; g.k = strength; g.side = side; g.bar = bar;
+            float len = (float) Math.hypot(x - x0, y - y0);
+            if (len < 1) { g.dx = side == Zone.LEFT ? 1 : -1; g.dy = 0; }
+            else { g.dx = (x - x0) / len; g.dy = (y - y0) / len; }
+            return g;
+        }
+    }
+
+    private static final class Fx {
+        int type;
+        Gest g;
+        long start, dur;
+        long seed;
+        float[][] p;
+    }
+
+    private final ArrayList<Fx> live = new ArrayList<>();
+    private final Paint fill = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Paint line = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Path path = new Path();
+    private final RectF rf = new RectF();
+    private final Random rnd = new Random();
+    private final float dp;
+    private Gest current;
+
+    /** A picture of the screen, shown shaking/glitching (a screenshot, or the preview's fake screen). */
+    Bitmap backdrop;
+    /** Preview mode: the backdrop is always drawn. */
+    boolean keepBackdrop;
+    Runnable onIdle;
+
+    FxView(Context c) {
+        super(c);
+        dp = c.getResources().getDisplayMetrics().density;
+        line.setStyle(Paint.Style.STROKE);
+        line.setStrokeCap(Paint.Cap.ROUND);
+        line.setStrokeJoin(Paint.Join.ROUND);
+    }
+
+    boolean busy() { return !live.isEmpty(); }
+
+    void play(String id, Gest g, float lenMul) {
+        int type = index(id);
+        if (type < 0) return;
+        Fx f = new Fx();
+        f.type = type;
+        f.g = g;
+        f.start = SystemClock.uptimeMillis();
+        float speedUp = id.equals("ripple") ? (float) Math.sqrt(Math.max(1, g.k)) : 1f;
+        f.dur = type == 3 ? BASE_MS[type] : Math.max(120, Math.round(BASE_MS[type] * lenMul / speedUp));
+        f.seed = rnd.nextLong();
+        Random r = new Random(f.seed);
+        int n = id.equals("fireworks") ? 48 : id.equals("confetti") ? 60 : id.equals("bubbles") ? 22
+                : id.equals("sparks") ? 50 : id.equals("rocket") ? 24 : id.equals("quake") ? 5 : 0;
+        f.p = new float[n][6];
+        for (float[] q : f.p) for (int j = 0; j < 6; j++) q[j] = r.nextFloat();
+        current = g;
+        live.add(f);
+        postInvalidateOnAnimation();
+    }
+
+    /** The finger moved (for the sparkle line). */
+    void track(float x, float y) {
+        if (current != null && current.releasedAt == 0) current.trail.add(new float[]{x, y});
+        if (busy()) postInvalidateOnAnimation();
+    }
+
+    /** The finger lifted. */
+    void release() {
+        if (current != null && current.releasedAt == 0) current.releasedAt = SystemClock.uptimeMillis();
+    }
+
+    void clear() {
+        live.clear();
+        invalidate();
+    }
+
+    // ---------------------------------------------------------------- drawing
+
+    private int col(Gest g, int i, float t) {
+        if (g.rainbow) return Color.HSVToColor(new float[]{(i * 37 + t * 360) % 360, 1f, 1f});
+        return g.color | 0xFF000000;
+    }
+
+    private static int a(int c, float alpha) {
+        int al = Math.round(Math.max(0, Math.min(1, alpha)) * 255);
+        return (al << 24) | (c & 0x00FFFFFF);
+    }
+
+    private static float easeOut(float t) { return 1 - (1 - t) * (1 - t); }
+
+    private float unit() { return Math.min(getWidth(), getHeight()); }
+
+    private float diag() { return (float) Math.hypot(getWidth(), getHeight()); }
+
+    @Override
+    protected void onDraw(Canvas c) {
+        long now = SystemClock.uptimeMillis();
+        // Shake: how far to push the backdrop this frame.
+        float sx = 0, sy = 0;
+        boolean shaking = false;
+        for (Fx f : live) {
+            if (f.type != 12 && f.type != 13) continue;
+            float t = (now - f.start) / (float) f.dur;
+            if (t > 1) continue;
+            float amp = (f.type == 13 ? 26 : 10) * dp * f.g.k * (1 - t);
+            sx += (rnd.nextFloat() * 2 - 1) * amp;
+            sy += (rnd.nextFloat() * 2 - 1) * amp * (f.type == 13 ? 1f : 0.5f);
+            shaking = true;
+        }
+        if (backdrop != null && (keepBackdrop || shaking)) {
+            c.drawColor(0xFF000000);
+            c.drawBitmap(backdrop, sx, sy, null);
+        }
+
+        for (int i = live.size() - 1; i >= 0; i--) {
+            Fx f = live.get(i);
+            float t = (now - f.start) / (float) f.dur;
+            boolean alive;
+            try {
+                alive = draw(c, f, Math.min(1f, t), now, sx, sy);
+            } catch (RuntimeException e) {
+                alive = false;
+            }
+            if (!alive || (t >= 1 && f.type != 3)) live.remove(i);
+        }
+        fill.setShader(null);
+        if (!live.isEmpty()) postInvalidateOnAnimation();
+        else {
+            if (!keepBackdrop) backdrop = null;
+            if (onIdle != null) onIdle.run();
+        }
+    }
+
+    private void glowLine(Canvas c, Path p, int color, float alpha, float width) {
+        line.setColor(a(color, alpha * 0.14f)); line.setStrokeWidth(width * 4); c.drawPath(p, line);
+        line.setColor(a(color, alpha * 0.30f)); line.setStrokeWidth(width * 2.2f); c.drawPath(p, line);
+        line.setColor(a(color, alpha * 0.95f)); line.setStrokeWidth(width); c.drawPath(p, line);
+        line.setColor(a(0xFFFFFFFF, alpha)); line.setStrokeWidth(Math.max(1, width * 0.35f)); c.drawPath(p, line);
+    }
+
+    private void star(Canvas c, float x, float y, float s, int color) {
+        line.setColor(color);
+        line.setStrokeWidth(Math.max(1, s * 0.22f));
+        c.drawLine(x - s, y, x + s, y, line);
+        c.drawLine(x, y - s, x, y + s, line);
+        line.setStrokeWidth(Math.max(1, s * 0.14f));
+        float d = s * 0.5f;
+        c.drawLine(x - d, y - d, x + d, y + d, line);
+        c.drawLine(x - d, y + d, x + d, y - d, line);
+    }
+
+    /** Draws one effect. Returns false when it has finished. */
+    private boolean draw(Canvas c, Fx f, float t, long now, float sx, float sy) {
+        Gest g = f.g;
+        float k = g.k, U = unit();
+        float ox = g.x0, oy = g.y0, dx = g.dx, dy = g.dy, px = -dy, py = dx;
+        double ang = Math.toDegrees(Math.atan2(dy, dx));
+        Random r = new Random(f.seed);
+        switch (IDS[f.type]) {
+            case "flash": {
+                if (g.bar == null) return false;
+                float grow = (1 - t) * 6 * dp;
+                rf.set(g.bar.left - grow, g.bar.top - grow, g.bar.right + grow, g.bar.bottom + grow);
+                fill.setColor(a(col(g, 0, t), 0.95f * (1 - t)));
+                c.drawRoundRect(rf, 6 * dp, 6 * dp, fill);
+                rf.inset(rf.width() * 0.3f, 0);
+                fill.setColor(a(0xFFFFFFFF, 0.6f * (1 - t)));
+                c.drawRoundRect(rf, 4 * dp, 4 * dp, fill);
+                return true;
+            }
+            case "ripple": {
+                int n = 3 + Math.round(k * 1.5f);
+                for (int i = 0; i < n; i++) {
+                    float ti = t * 1.4f - i * 0.1f;
+                    if (ti <= 0 || ti >= 1) continue;
+                    float rad = easeOut(ti) * U * 0.6f * k;
+                    float sweep = 110 - ti * 40;
+                    line.setColor(a(col(g, i, t), (1 - ti) * 0.9f));
+                    line.setStrokeWidth((1 - ti) * 9 * dp * Math.min(1.6f, k) + 1);
+                    rf.set(ox - rad, oy - rad, ox + rad, oy + rad);
+                    c.drawArc(rf, (float) ang - sweep / 2, sweep, false, line);
+                }
+                return true;
+            }
+            case "shockwave": {
+                for (int i = 0; i < 2; i++) {
+                    float ti = t * 1.2f - i * 0.2f;
+                    if (ti <= 0 || ti >= 1) continue;
+                    line.setColor(a(col(g, i * 3, t), 1 - ti));
+                    line.setStrokeWidth((1 - ti) * 10 * dp + 1);
+                    c.drawCircle(ox, oy, easeOut(ti) * U * 0.7f * k, line);
+                }
+                return true;
+            }
+            case "knuckle": {
+                float alpha = 1;
+                if (g.releasedAt > 0) alpha = 1 - (now - g.releasedAt) / 550f;
+                if (alpha <= 0 || now - f.start > 8000) return false;
+                ArrayList<float[]> tr = g.trail;
+                if (tr.size() < 2) return true;
+                path.reset();
+                path.moveTo(tr.get(0)[0], tr.get(0)[1]);
+                for (int i = 1; i < tr.size(); i++) path.lineTo(tr.get(i)[0], tr.get(i)[1]);
+                glowLine(c, path, col(g, 0, t), alpha, 4 * dp);
+                Random tw = new Random(f.seed + now / 60);
+                for (int i = 0; i < 16; i++) {
+                    float[] q = tr.get(tw.nextInt(tr.size()));
+                    float s = (3 + tw.nextFloat() * 6) * dp;
+                    star(c, q[0] + (tw.nextFloat() - 0.5f) * 14 * dp, q[1] + (tw.nextFloat() - 0.5f) * 14 * dp,
+                            s, a(tw.nextBoolean() ? 0xFFFFFFFF : col(g, i, t), alpha));
+                }
+                return true;
+            }
+            case "comet": {
+                float head = easeOut(t) * U * 1.1f * k;
+                for (int j = 14; j >= 0; j--) {
+                    float d = Math.max(0, head - j * 9 * dp * k);
+                    fill.setColor(a(col(g, j, t), (1 - j / 15f) * (1 - t * 0.6f)));
+                    c.drawCircle(ox + dx * d, oy + dy * d, (1 - j / 15f) * 8 * dp * k + 1, fill);
+                }
+                fill.setColor(a(0xFFFFFFFF, 1 - t * 0.5f));
+                c.drawCircle(ox + dx * head, oy + dy * head, 4 * dp * k, fill);
+                return true;
+            }
+            case "rocket": {
+                float dist = t * t * U * 1.7f;
+                // smoke left behind
+                for (int i = 0; i < f.p.length; i++) {
+                    float ti = i / (float) f.p.length * 0.9f;
+                    if (t < ti) continue;
+                    float age = t - ti;
+                    float d = ti * ti * U * 1.7f;
+                    float drift = (f.p[i][0] - 0.5f) * 30 * dp * age;
+                    fill.setColor(a(0xFFB0B4BA, Math.max(0, 0.5f - age * 0.8f)));
+                    c.drawCircle(ox + dx * d + px * drift, oy + dy * d + py * drift, (4 + age * 40) * dp, fill);
+                }
+                if (t < 0.18f) {
+                    fill.setColor(a(0xFFFFE08A, 1 - t / 0.18f));
+                    c.drawCircle(ox, oy, (1 - t / 0.18f) * 26 * dp, fill);
+                }
+                float L = 30 * dp * Math.min(1.5f, k), W = 11 * dp * Math.min(1.5f, k);
+                c.save();
+                c.translate(ox + dx * dist, oy + dy * dist);
+                c.rotate((float) ang);
+                // flame
+                float fl = L * (0.5f + rnd.nextFloat() * 0.5f);
+                path.reset();
+                path.moveTo(-L / 2, -W * 0.35f); path.lineTo(-L / 2 - fl, 0); path.lineTo(-L / 2, W * 0.35f); path.close();
+                fill.setColor(0xFFFF7A00); c.drawPath(path, fill);
+                path.reset();
+                path.moveTo(-L / 2, -W * 0.2f); path.lineTo(-L / 2 - fl * 0.55f, 0); path.lineTo(-L / 2, W * 0.2f); path.close();
+                fill.setColor(0xFFFFE45C); c.drawPath(path, fill);
+                // fins
+                path.reset();
+                path.moveTo(-L / 2, -W / 2); path.lineTo(-L / 2 - W * 0.4f, -W); path.lineTo(-L / 6, -W / 2); path.close();
+                path.moveTo(-L / 2, W / 2); path.lineTo(-L / 2 - W * 0.4f, W); path.lineTo(-L / 6, W / 2); path.close();
+                fill.setColor(col(g, 0, t)); c.drawPath(path, fill);
+                // body + nose
+                rf.set(-L / 2, -W / 2, L / 4, W / 2);
+                fill.setColor(0xFFF2F4F7); c.drawRect(rf, fill);
+                path.reset();
+                path.moveTo(L / 4, -W / 2); path.lineTo(L / 2 + W * 0.3f, 0); path.lineTo(L / 4, W / 2); path.close();
+                fill.setColor(col(g, 0, t)); c.drawPath(path, fill);
+                fill.setColor(0xFF4FC3F7); c.drawCircle(0, 0, W * 0.22f, fill);
+                c.restore();
+                return true;
+            }
+            case "fireworks": {
+                float bx = ox + dx * U * 0.55f * k, by = oy + dy * U * 0.55f * k;
+                if (t < 0.28f) {
+                    float e = easeOut(t / 0.28f);
+                    float x = ox + (bx - ox) * e, y = oy + (by - oy) * e;
+                    fill.setColor(0xFFFFFFFF);
+                    c.drawCircle(x, y, 3.5f * dp, fill);
+                    fill.setColor(a(col(g, 0, t), 0.6f));
+                    c.drawCircle(x - dx * 8 * dp, y - dy * 8 * dp, 2.5f * dp, fill);
+                    return true;
+                }
+                float tb = (t - 0.28f) / 0.72f;
+                for (int i = 0; i < f.p.length; i++) {
+                    double an = i * Math.PI * 2 / f.p.length + f.p[i][0] * 0.2;
+                    float sp = (0.6f + f.p[i][1] * 0.5f) * U * 0.35f * k * easeOut(tb);
+                    float x = bx + (float) Math.cos(an) * sp;
+                    float y = by + (float) Math.sin(an) * sp + tb * tb * 60 * dp;
+                    int cc = g.rainbow || f.p[i][2] > 0.5f ? Color.HSVToColor(new float[]{f.p[i][3] * 360, 0.9f, 1f}) : col(g, i, t);
+                    fill.setColor(a(cc, 1 - tb));
+                    c.drawCircle(x, y, 3 * dp * (1 - tb * 0.6f), fill);
+                    if (f.p[i][4] > 0.7f) star(c, x, y, 5 * dp, a(0xFFFFFFFF, (1 - tb) * (rnd.nextBoolean() ? 1 : 0.3f)));
+                }
+                return true;
+            }
+            case "confetti": {
+                for (int i = 0; i < f.p.length; i++) {
+                    float[] q = f.p[i];
+                    double an = Math.atan2(dy, dx) + (q[0] - 0.5) * Math.toRadians(80);
+                    float sp = (0.4f + q[1] * 0.8f) * U * 0.9f * k;
+                    float x = ox + (float) Math.cos(an) * sp * easeOut(t);
+                    float y = oy + (float) Math.sin(an) * sp * easeOut(t) + t * t * U * 0.5f;
+                    int cc = q[2] > 0.4f || g.rainbow ? Color.HSVToColor(new float[]{q[3] * 360, 0.85f, 1f}) : col(g, i, t);
+                    fill.setColor(a(cc, t > 0.7f ? (1 - t) / 0.3f : 1));
+                    c.save();
+                    c.translate(x, y);
+                    c.rotate(q[4] * 360 + t * 720 * (q[5] - 0.5f) * 2);
+                    rf.set(-3 * dp, -5 * dp, 3 * dp, 5 * dp);
+                    c.drawRect(rf, fill);
+                    c.restore();
+                }
+                return true;
+            }
+            case "lightning": {
+                Random fr = new Random(f.seed + (now - f.start) / 70);
+                float L = U * 0.9f * k;
+                path.reset();
+                path.moveTo(ox, oy);
+                int n = 12;
+                float bxp = 0, byp = 0;
+                for (int i = 1; i <= n; i++) {
+                    float d = L * i / n;
+                    float off = i == n ? 0 : (fr.nextFloat() - 0.5f) * 36 * dp * k * (float) Math.sin(Math.PI * i / n);
+                    float x = ox + dx * d + px * off, y = oy + dy * d + py * off;
+                    path.lineTo(x, y);
+                    if (i == n / 2) { bxp = x; byp = y; }
+                }
+                // a side branch
+                float bl = L * 0.3f, bs = fr.nextBoolean() ? 1 : -1;
+                path.moveTo(bxp, byp);
+                path.lineTo(bxp + (dx * 0.6f + px * 0.8f * bs) * bl * 0.5f + (fr.nextFloat() - 0.5f) * 14 * dp,
+                        byp + (dy * 0.6f + py * 0.8f * bs) * bl * 0.5f);
+                path.lineTo(bxp + (dx * 0.7f + px * 0.7f * bs) * bl, byp + (dy * 0.7f + py * 0.7f * bs) * bl);
+                float flick = fr.nextFloat() > 0.25f ? 1 : 0.35f;
+                glowLine(c, path, col(g, 0, t), flick * (1 - t * t), 3 * dp);
+                if (t < 0.15f) c.drawColor(a(col(g, 0, t), 0.18f * (1 - t / 0.15f)));
+                return true;
+            }
+            case "neon": {
+                float e = Math.min(1, t * 3);
+                float alpha = t < 0.33f ? 1 : 1 - (t - 0.33f) / 0.67f;
+                float L = U * 1.2f * k * e;
+                path.reset();
+                path.moveTo(ox, oy);
+                path.lineTo(ox + dx * L, oy + dy * L);
+                glowLine(c, path, col(g, 0, t), alpha, 6 * dp);
+                return true;
+            }
+            case "rainbow": {
+                float D = diag();
+                float center = t * D * 1.3f;
+                for (int i = 0; i < 7; i++) {
+                    float d = center - i * 11 * dp * k;
+                    float cx = ox + dx * d, cy = oy + dy * d;
+                    line.setColor(a(Color.HSVToColor(new float[]{i * 51, 1f, 1f}), 0.55f * (1 - t * 0.7f)));
+                    line.setStrokeWidth(11 * dp * k);
+                    c.drawLine(cx - px * D, cy - py * D, cx + px * D, cy + py * D, line);
+                }
+                return true;
+            }
+            case "edgeglow": {
+                float alpha = (float) Math.sin(Math.PI * t);
+                float w = 46 * dp * k;
+                float x0 = g.side == Zone.LEFT ? 0 : getWidth(), x1 = g.side == Zone.LEFT ? w : getWidth() - w;
+                fill.setShader(new LinearGradient(x0, 0, x1, 0, a(col(g, 0, t), 0.9f * alpha), 0x00000000, Shader.TileMode.CLAMP));
+                c.drawRect(Math.min(x0, x1), 0, Math.max(x0, x1), getHeight(), fill);
+                fill.setShader(null);
+                return true;
+            }
+            case "shake": {
+                if (backdrop == null) {
+                    line.setColor(a(col(g, 0, t), 0.6f * (1 - t)));
+                    line.setStrokeWidth(4 * dp);
+                    c.drawRect(sx + 2 * dp, sy + 2 * dp, getWidth() + sx - 2 * dp, getHeight() + sy - 2 * dp, line);
+                }
+                return true;
+            }
+            case "quake": {
+                float reveal = Math.min(1, t * 2.5f);
+                float alpha = t > 0.7f ? (1 - t) / 0.3f : 1;
+                for (int i = 0; i < f.p.length; i++) {
+                    Random cr = new Random(f.seed + i * 31L);
+                    double an = Math.atan2(dy, dx) + (cr.nextFloat() - 0.5) * 2.2;
+                    float x = ox + sx, y = oy + sy;
+                    path.reset();
+                    path.moveTo(x, y);
+                    int segs = 7;
+                    for (int s = 0; s < segs * reveal; s++) {
+                        an += (cr.nextFloat() - 0.5) * 1.1;
+                        float len = (14 + cr.nextFloat() * 26) * dp * k;
+                        x += (float) Math.cos(an) * len;
+                        y += (float) Math.sin(an) * len;
+                        path.lineTo(x, y);
+                    }
+                    line.setColor(a(0xFF000000, 0.85f * alpha));
+                    line.setStrokeWidth(3 * dp);
+                    c.drawPath(path, line);
+                    line.setColor(a(0xFFFFFFFF, 0.35f * alpha));
+                    line.setStrokeWidth(1 * dp);
+                    c.drawPath(path, line);
+                }
+                if (backdrop == null) {
+                    line.setColor(a(col(g, 0, t), 0.7f * (1 - t)));
+                    line.setStrokeWidth(6 * dp);
+                    c.drawRect(sx + 3 * dp, sy + 3 * dp, getWidth() + sx - 3 * dp, getHeight() + sy - 3 * dp, line);
+                }
+                return true;
+            }
+            case "colorflash": {
+                c.drawColor(a(col(g, 0, t), 0.5f * (1 - t) * (1 - t)));
+                return true;
+            }
+            case "bubbles": {
+                for (int i = 0; i < f.p.length; i++) {
+                    float[] q = f.p[i];
+                    float ti = q[0] * 0.4f;
+                    if (t < ti) continue;
+                    float life = (t - ti) / (1 - ti);
+                    float d = life * U * 0.9f * k * (0.5f + q[1]);
+                    float wob = (float) Math.sin(life * 9 + q[2] * 6) * 12 * dp;
+                    float spread = (q[3] - 0.5f) * 60 * dp;
+                    float x = ox + dx * d + px * (wob + spread), y = oy + dy * d + py * (wob + spread);
+                    float rad = (6 + q[4] * 12) * dp * Math.min(1.5f, k);
+                    float alpha = life > 0.75f ? (1 - life) / 0.25f : 1;
+                    line.setColor(a(col(g, i, t), 0.85f * alpha));
+                    line.setStrokeWidth(2 * dp);
+                    c.drawCircle(x, y, rad, line);
+                    fill.setColor(a(0xFFFFFFFF, 0.7f * alpha));
+                    c.drawCircle(x - rad * 0.35f, y - rad * 0.35f, rad * 0.22f, fill);
+                }
+                return true;
+            }
+            case "laser": {
+                float alpha = t < 0.15f ? t / 0.15f : 1 - (t - 0.15f) / 0.85f;
+                float D = diag();
+                path.reset();
+                path.moveTo(ox, oy);
+                path.lineTo(ox + dx * D, oy + dy * D);
+                float w = 5 * dp * k * (1 + 0.3f * (float) Math.sin(now / 18.0));
+                glowLine(c, path, col(g, 0, t), alpha, w);
+                fill.setColor(a(0xFFFFFFFF, alpha));
+                c.drawCircle(ox, oy, w * 1.6f, fill);
+                return true;
+            }
+            case "starburst": {
+                for (int i = 0; i < 18; i++) {
+                    double an = Math.toRadians(i * 20 + r.nextFloat() * 10);
+                    float len = easeOut(t) * U * 0.5f * k * (0.6f + r.nextFloat() * 0.6f);
+                    float in = len * 0.3f;
+                    line.setColor(a(col(g, i, t), 1 - t));
+                    line.setStrokeWidth(3.5f * dp * (1 - t) + 1);
+                    float cs = (float) Math.cos(an), sn = (float) Math.sin(an);
+                    c.drawLine(ox + cs * in, oy + sn * in, ox + cs * len, oy + sn * len, line);
+                }
+                return true;
+            }
+            case "drop": {
+                float bx = ox + dx * U * 0.45f * k, by = oy + dy * U * 0.45f * k;
+                if (t < 0.35f) {
+                    float e = (t / 0.35f) * (t / 0.35f);
+                    fill.setColor(col(g, 0, t));
+                    c.drawCircle(ox + (bx - ox) * e, oy + (by - oy) * e, 7 * dp * Math.min(1.5f, k), fill);
+                    return true;
+                }
+                float tb = (t - 0.35f) / 0.65f;
+                for (int i = 0; i < 3; i++) {
+                    float ti = tb * 1.3f - i * 0.15f;
+                    if (ti <= 0 || ti >= 1) continue;
+                    line.setColor(a(col(g, i, t), 1 - ti));
+                    line.setStrokeWidth((1 - ti) * 5 * dp + 1);
+                    float rad = easeOut(ti) * U * 0.3f * k;
+                    rf.set(bx - rad, by - rad * 0.55f, bx + rad, by + rad * 0.55f);
+                    c.drawOval(rf, line);
+                }
+                return true;
+            }
+            case "glitch": {
+                Random fr = new Random(f.seed + (now - f.start) / 50);
+                for (int i = 0; i < 9; i++) {
+                    int y = fr.nextInt(Math.max(1, getHeight()));
+                    int h = Math.round((4 + fr.nextFloat() * 40) * dp);
+                    int off = Math.round((fr.nextFloat() - 0.5f) * 60 * dp * k);
+                    if (backdrop != null) {
+                        Rect src = new Rect(0, y, backdrop.getWidth(), Math.min(backdrop.getHeight(), y + h));
+                        Rect dst = new Rect(off, y, backdrop.getWidth() + off, Math.min(backdrop.getHeight(), y + h));
+                        c.drawBitmap(backdrop, src, dst, null);
+                    }
+                    fill.setColor(a(i % 3 == 0 ? 0xFF00FFFF : i % 3 == 1 ? 0xFFFF00FF : col(g, i, t), 0.35f * (1 - t)));
+                    c.drawRect(off, y, getWidth() + off, y + h, fill);
+                }
+                return true;
+            }
+            case "sparks": {
+                for (int i = 0; i < f.p.length; i++) {
+                    float[] q = f.p[i];
+                    double an = Math.atan2(dy, dx) + (q[0] - 0.5) * Math.toRadians(80);
+                    float sp = (0.3f + q[1] * 0.9f) * U * 0.7f * k;
+                    float vx = (float) Math.cos(an), vy = (float) Math.sin(an);
+                    float x = ox + vx * sp * easeOut(t), y = oy + vy * sp * easeOut(t) + t * t * 50 * dp;
+                    float tail = 12 * dp * (1 - t) + 2;
+                    int cc = g.rainbow ? col(g, i, t) : (q[2] > 0.5f ? 0xFFFFD54F : (q[2] > 0.25f ? 0xFFFFFFFF : col(g, i, t)));
+                    line.setColor(a(cc, 1 - t));
+                    line.setStrokeWidth(2 * dp);
+                    c.drawLine(x, y, x - vx * tail, y - vy * tail, line);
+                }
+                return true;
+            }
+            case "vortex": {
+                float cx = ox + dx * U * 0.35f * k, cy = oy + dy * U * 0.35f * k;
+                for (int arm = 0; arm < 3; arm++) {
+                    for (int j = 0; j < 16; j++) {
+                        double an = Math.toRadians(arm * 120 + j * 22 + t * 720);
+                        float rad = j * 5 * dp * k * (1 - t * 0.6f);
+                        fill.setColor(a(col(g, j + arm * 5, t), (1 - t) * (1 - j / 20f)));
+                        c.drawCircle(cx + (float) Math.cos(an) * rad, cy + (float) Math.sin(an) * rad, 3 * dp, fill);
+                    }
+                }
+                return true;
+            }
+            default:
+                return false;
+        }
+    }
+}

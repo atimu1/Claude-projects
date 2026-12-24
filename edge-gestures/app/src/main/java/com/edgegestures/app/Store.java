@@ -28,12 +28,18 @@ final class Store {
         String s = p.getString(K_ZONES, null);
         if (s == null) return defaults();
         List<Zone> out = new ArrayList<>();
+        boolean fresh = false;
         try {
             JSONArray a = new JSONArray(s);
-            for (int i = 0; i < a.length(); i++) out.add(Zone.fromJson(a.getJSONObject(i)));
+            for (int i = 0; i < a.length(); i++) {
+                Zone z = Zone.fromJson(a.getJSONObject(i));
+                fresh |= z.freshId;
+                out.add(z);
+            }
         } catch (JSONException e) {
             return defaults();
         }
+        if (fresh) saveZones(out);   // keep the new ids
         return out;
     }
 
@@ -124,6 +130,79 @@ final class Store {
         }
         return best;
     }
+
+    // ---- animations
+
+    /** Which animations play for which bars and gestures. Empty bars/slots = all of them. */
+    static final class Rule {
+        final Set<String> bars = new HashSet<>();
+        final Set<Integer> slots = new HashSet<>();
+        final List<String> fx = new ArrayList<>();
+    }
+
+    List<Rule> fxRules() {
+        List<Rule> out = new ArrayList<>();
+        String s = p.getString("fx_rules", null);
+        if (s == null) {
+            Rule r = new Rule();
+            r.fx.add("flash");
+            r.fx.add("ripple");
+            out.add(r);
+            return out;
+        }
+        try {
+            JSONArray a = new JSONArray(s);
+            for (int i = 0; i < a.length(); i++) {
+                org.json.JSONObject o = a.getJSONObject(i);
+                Rule r = new Rule();
+                JSONArray b = o.optJSONArray("bars");
+                if (b != null) for (int j = 0; j < b.length(); j++) r.bars.add(b.getString(j));
+                JSONArray sl = o.optJSONArray("slots");
+                if (sl != null) for (int j = 0; j < sl.length(); j++) r.slots.add(sl.getInt(j));
+                JSONArray f = o.optJSONArray("fx");
+                if (f != null) for (int j = 0; j < f.length(); j++) r.fx.add(f.getString(j));
+                out.add(r);
+            }
+        } catch (JSONException ignored) { }
+        return out;
+    }
+
+    void saveFxRules(List<Rule> rules) {
+        JSONArray a = new JSONArray();
+        try {
+            for (Rule r : rules) {
+                org.json.JSONObject o = new org.json.JSONObject();
+                o.put("bars", new JSONArray(r.bars));
+                o.put("slots", new JSONArray(r.slots));
+                o.put("fx", new JSONArray(r.fx));
+                a.put(o);
+            }
+        } catch (JSONException ignored) { }
+        p.edit().putString("fx_rules", a.toString()).apply();
+    }
+
+    /** Every animation that should play for this bar and gesture (from all matching rules). */
+    List<String> effectsFor(Zone z, int slot) {
+        List<String> out = new ArrayList<>();
+        for (Rule r : fxRules()) {
+            if (!r.bars.isEmpty() && !r.bars.contains(z.id)) continue;
+            if (!r.slots.isEmpty() && !r.slots.contains(slot)) continue;
+            for (String f : r.fx) if (!out.contains(f)) out.add(f);
+        }
+        return out;
+    }
+
+    boolean fxOn() { return p.getBoolean("fx_on", true); }
+    /** 0 = each bar's own color, 1 = rainbow, 2 = one custom color. */
+    int fxColorMode() { return p.getInt("fx_color_mode", 0); }
+    int fxColor() { return p.getInt("fx_color", 0xFF00E5FF); }
+    /** % */
+    int fxSize() { return p.getInt("fx_size", 100); }
+    /** % of each animation's normal length. */
+    int fxLength() { return p.getInt("fx_length", 100); }
+    boolean fxSpeedScale() { return p.getBoolean("fx_speed", true); }
+    /** 0 = solid, 1 = fades in from the edge, 2 = neon line at the edge. */
+    int barStyle() { return p.getInt("bar_style", 0); }
 
     boolean paused() { return p.getBoolean("paused", false); }
 

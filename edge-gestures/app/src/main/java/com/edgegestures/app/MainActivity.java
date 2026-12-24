@@ -53,7 +53,7 @@ public class MainActivity extends Activity {
     interface Fmt { String f(int v); }
     interface Pick { void pick(String code); }
 
-    private static final int TAB_FEEL = -1, TAB_UPDATE = -2;
+    private static final int TAB_FEEL = -1, TAB_UPDATE = -2, TAB_FX = -3;
 
     private final Handler h = new Handler(Looper.getMainLooper());
     private Store store;
@@ -62,7 +62,11 @@ public class MainActivity extends Activity {
     /** Which collapsible sections are open, e.g. "swipes". */
     private final Set<String> open = new HashSet<>();
 
-    private LinearLayout root, body, rail, pane;
+    private LinearLayout root, body, rail, pane, sticky;
+    private FxView preview;
+    private android.graphics.Bitmap mock;
+    /** What a swipe in the preview box plays. */
+    private List<String> previewFx;
     private ScrollView railScroll, paneScroll;
     private int BG, INK, MUTED, ACCENT, CARD;
     private boolean light;
@@ -82,6 +86,7 @@ public class MainActivity extends Activity {
         zones = store.zones();
         if (!store.p.contains(Store.K_ZONES)) store.saveZones(zones);
         open.add("swipes");
+        open.add("fxrules");
 
         root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
@@ -99,7 +104,14 @@ public class MainActivity extends Activity {
         pane.setPadding(dp(8), dp(4), dp(14), dp(28));
         paneScroll.addView(pane);
         body.addView(railScroll, new LinearLayout.LayoutParams(dp(118), ViewGroup.LayoutParams.MATCH_PARENT));
-        body.addView(paneScroll, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1));
+        LinearLayout rightCol = new LinearLayout(this);
+        rightCol.setOrientation(LinearLayout.VERTICAL);
+        sticky = new LinearLayout(this);
+        sticky.setOrientation(LinearLayout.VERTICAL);
+        sticky.setPadding(dp(8), 0, dp(14), 0);
+        rightCol.addView(sticky, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        rightCol.addView(paneScroll, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1));
+        body.addView(rightCol, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1));
         root.setOnApplyWindowInsetsListener((v, in) -> {
             root.setPadding(0, in.getSystemWindowInsetTop() + dp(6), 0, in.getSystemWindowInsetBottom());
             return in;
@@ -160,8 +172,11 @@ public class MainActivity extends Activity {
         root.addView(body, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1));
         buildRail();
         pane.removeAllViews();
+        sticky.removeAllViews();
+        preview = null;
         if (tab >= 0) zoneTab(tab, zones.get(tab));
         else if (tab == TAB_FEEL) feelTab();
+        else if (tab == TAB_FX) fxTab();
         else updateTab();
         paneScroll.post(() -> paneScroll.scrollTo(0, keepY));
         railScroll.post(() -> railScroll.scrollTo(0, railY));
@@ -245,6 +260,7 @@ public class MainActivity extends Activity {
         View gap = new View(this);
         rail.addView(gap, new LinearLayout.LayoutParams(1, dp(10)));
         rail.addView(plainTab("Feel & colors", tab == TAB_FEEL, v -> select(TAB_FEEL)));
+        rail.addView(plainTab("Animations", tab == TAB_FX, v -> select(TAB_FX)));
         rail.addView(plainTab("Update", tab == TAB_UPDATE, v -> select(TAB_UPDATE)));
     }
 
@@ -398,6 +414,7 @@ public class MainActivity extends Activity {
         row.setPadding(0, dp(14), 0, 0);
         row.addView(button("Duplicate", v -> {
             Zone c = z.copy();
+            c.id = Zone.newId();
             c.name = z.name + " copy";
             zones.add(i + 1, c);
             saveNow();
@@ -539,6 +556,10 @@ public class MainActivity extends Activity {
             bars.addView(slider("Test bars see-through", 5, 100, store.p.getInt("test_opacity", 35),
                     v -> v + "% solid", v -> store.setInt("test_opacity", v)));
             bars.addView(text("How solid the bars look while the Test bars button (top right) is on. Each bar keeps its own color.", 11, MUTED, false));
+            bars.addView(text("Bar style", 13, MUTED, false));
+            bars.addView(choices(new String[]{"Solid", "Fade", "Neon edge"}, store.barStyle(), 3,
+                    v -> { store.setInt("bar_style", v); build(false); }));
+            bars.addView(text("Fade: brightest at the screen edge, fading inward. Neon edge: a bright line on the very edge with a soft glow. The color sliders below go through full-strength colors for vivid bars.", 11, MUTED, false));
             for (Zone z : zones) {
                 bars.addView(text(z.name, 14, INK, true));
                 bars.addView(colorSlider(z.color, c -> { z.color = c; save(); }));
@@ -586,6 +607,342 @@ public class MainActivity extends Activity {
                     })
                     .setNegativeButton("Cancel", null).show();
         });
+    }
+
+    // ---------------------------------------------------------------- animations tab
+
+    private void fxTab() {
+        List<Store.Rule> rules = store.fxRules();
+        if (previewFx == null) previewFx = rules.isEmpty() ? new ArrayList<>() : new ArrayList<>(rules.get(0).fx);
+
+        // Preview box stays at the top while the list scrolls.
+        LinearLayout head = new LinearLayout(this);
+        head.setGravity(Gravity.CENTER_VERTICAL);
+        head.addView(text("Animations", 20, INK, true), weight(1));
+        Switch on = new Switch(this);
+        on.setText(store.fxOn() ? "On" : "Off");
+        on.setTextColor(MUTED);
+        on.setChecked(store.fxOn());
+        on.setOnCheckedChangeListener((b, c) -> { store.setBool("fx_on", c); build(false); });
+        head.addView(on);
+        sticky.addView(head);
+        preview = new FxView(this);
+        preview.keepBackdrop = true;
+        GradientDrawable pg = new GradientDrawable();
+        pg.setCornerRadius(dp(16));
+        pg.setStroke(dp(1), MUTED);
+        preview.setBackground(pg);
+        preview.setClipToOutline(true);
+        preview.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) -> {
+            if (r - l > 0 && (mock == null || mock.getWidth() != r - l || mock.getHeight() != b - t)) {
+                mock = mockScreen(r - l, b - t);
+            }
+            preview.backdrop = mock;
+            preview.invalidate();
+        });
+        previewTouch(preview);
+        sticky.addView(preview, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(190)));
+        sticky.addView(text("Swipe in the box to try: " + names(previewFx) + ". Tap ▶ on anything below to preview it.", 11, MUTED, false));
+
+        // Rules: which bars and gestures get which animations.
+        LinearLayout where = section("fxrules", "Where they play", rules.size() + " rule" + (rules.size() == 1 ? "" : "s"));
+        if (where != null) {
+            where.addView(text("Each rule picks bars, gestures and one or more animations. If several rules match a swipe, all their animations play together.", 11, MUTED, false));
+            for (int i = 0; i < rules.size(); i++) ruleCard(where, rules, i);
+            where.addView(button("+ Add a rule", v -> {
+                Store.Rule r = new Store.Rule();
+                r.fx.add("flash");
+                rules.add(r);
+                store.saveFxRules(rules);
+                build(false);
+            }, true));
+        }
+
+        LinearLayout all = section("fxall", "All animations", FxView.IDS.length + " to try");
+        if (all != null) {
+            for (int i = 0; i < FxView.IDS.length; i++) {
+                final String id = FxView.IDS[i];
+                LinearLayout r = new LinearLayout(this);
+                r.setGravity(Gravity.CENTER_VERTICAL);
+                r.setPadding(0, dp(6), 0, dp(6));
+                LinearLayout txt = new LinearLayout(this);
+                txt.setOrientation(LinearLayout.VERTICAL);
+                txt.addView(text(FxView.NAMES[i], 14, INK, true));
+                txt.addView(text(FxView.BLURBS[i], 11, MUTED, false));
+                r.addView(txt, weight(1));
+                r.addView(playButton(() -> {
+                    List<String> one = new ArrayList<>();
+                    one.add(id);
+                    tryFx(one);
+                }));
+                all.addView(r);
+            }
+        }
+
+        LinearLayout combos = section("fxcombos", "Combos", FxView.COMBOS.length + " mixes");
+        if (combos != null) {
+            combos.addView(text("Several animations at once. \"Use\" adds it as a new rule for every bar and gesture; narrow it down under Where they play.", 11, MUTED, false));
+            for (String[] combo : FxView.COMBOS) {
+                List<String> ids = new ArrayList<>();
+                for (int j = 1; j < combo.length; j++) ids.add(combo[j]);
+                LinearLayout r = new LinearLayout(this);
+                r.setGravity(Gravity.CENTER_VERTICAL);
+                r.setPadding(0, dp(4), 0, dp(4));
+                LinearLayout txt = new LinearLayout(this);
+                txt.setOrientation(LinearLayout.VERTICAL);
+                txt.addView(text(combo[0], 14, INK, true));
+                txt.addView(text(names(ids), 11, MUTED, false));
+                r.addView(txt, weight(1));
+                r.addView(playButton(() -> tryFx(ids)));
+                TextView use = text("Use", 13, ACCENT, true);
+                use.setPadding(dp(10), dp(8), dp(4), dp(8));
+                use.setOnClickListener(v -> {
+                    Store.Rule rule = new Store.Rule();
+                    rule.fx.addAll(ids);
+                    rules.add(rule);
+                    store.saveFxRules(rules);
+                    Toast.makeText(this, "Added for all bars and gestures. Narrow it down under Where they play.", Toast.LENGTH_LONG).show();
+                    open.add("fxrules");
+                    previewFx = new ArrayList<>(ids);
+                    build(false);
+                });
+                r.addView(use);
+                combos.addView(r);
+            }
+        }
+
+        LinearLayout look = section("fxlook", "Color & size", fxColorName() + " · " + store.fxSize() + "%");
+        if (look != null) {
+            look.addView(text("Animation color", 13, MUTED, false));
+            look.addView(choices(new String[]{"Bar's color", "Rainbow", "Custom"}, store.fxColorMode(), 3,
+                    v -> { store.setInt("fx_color_mode", v); build(false); }));
+            if (store.fxColorMode() == 2) {
+                look.addView(colorSlider(store.fxColor(), c -> store.setInt("fx_color", c)));
+            }
+            look.addView(slider("Size", 50, 200, store.fxSize(), v -> v + "%", v -> store.setInt("fx_size", v)));
+            look.addView(slider("Length", 50, 200, store.fxLength(), v -> v + "% of normal", v -> store.setInt("fx_length", v)));
+            look.addView(toggle("Bigger on faster swipes", store.fxSpeedScale(), c -> store.setBool("fx_speed", c)));
+            look.addView(text("Screen shake, Earthquake and Glitch move a picture of your screen (Android 11 or newer). The picture stays in memory for a second and is never saved.", 11, MUTED, false));
+        }
+    }
+
+    private String fxColorName() {
+        int m = store.fxColorMode();
+        return m == 1 ? "Rainbow" : m == 2 ? "Custom color" : "Bar's color";
+    }
+
+    private String names(List<String> ids) {
+        if (ids == null || ids.isEmpty()) return "nothing";
+        StringBuilder sb = new StringBuilder();
+        for (String id : ids) {
+            int i = FxView.index(id);
+            if (i < 0) continue;
+            if (sb.length() > 0) sb.append(" + ");
+            sb.append(FxView.NAMES[i]);
+        }
+        return sb.toString();
+    }
+
+    private View playButton(Runnable r) {
+        TextView b = text("▶", 18, ACCENT, true);
+        b.setPadding(dp(12), dp(6), dp(8), dp(6));
+        b.setContentDescription("Preview");
+        b.setOnClickListener(v -> r.run());
+        return b;
+    }
+
+    private void ruleCard(LinearLayout parent, List<Store.Rule> rules, int i) {
+        Store.Rule rule = rules.get(i);
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setPadding(dp(10), dp(6), dp(10), dp(6));
+        GradientDrawable g = new GradientDrawable();
+        g.setCornerRadius(dp(12));
+        g.setStroke(dp(1), MUTED);
+        box.setBackground(g);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        lp.setMargins(0, dp(6), 0, dp(4));
+        box.setLayoutParams(lp);
+
+        StringBuilder bars = new StringBuilder();
+        if (rule.bars.isEmpty()) bars.append("All bars");
+        else for (Zone z : zones) if (rule.bars.contains(z.id)) bars.append(bars.length() > 0 ? ", " : "").append(z.name);
+        if (bars.length() == 0) bars.append("(bar deleted)");
+        StringBuilder gs = new StringBuilder();
+        if (rule.slots.isEmpty()) gs.append("All gestures");
+        else for (int s = 0; s < 2 * Zone.DIRS; s++) if (rule.slots.contains(s)) gs.append(gs.length() > 0 ? ", " : "").append(Zone.slotLabel(s));
+
+        box.addView(ruleRow("Bars", bars.toString(), v -> pickBars(rules, rule)));
+        box.addView(ruleRow("Gestures", gs.toString(), v -> pickSlots(rules, rule)));
+        box.addView(ruleRow("Animations", names(rule.fx), v -> pickFx(rules, rule)));
+        LinearLayout row = new LinearLayout(this);
+        row.addView(button("▶ Try", v -> tryFx(new ArrayList<>(rule.fx)), false), weight(1));
+        row.addView(button("Delete", v -> { rules.remove(i); store.saveFxRules(rules); build(false); }, false), weight(1));
+        box.addView(row);
+        parent.addView(box);
+    }
+
+    private View ruleRow(String label, String value, View.OnClickListener l) {
+        LinearLayout r = new LinearLayout(this);
+        r.setGravity(Gravity.CENTER_VERTICAL);
+        r.setPadding(0, dp(6), 0, dp(6));
+        r.addView(text(label, 13, MUTED, false), new LinearLayout.LayoutParams(dp(78), ViewGroup.LayoutParams.WRAP_CONTENT));
+        TextView v = text(value + "  ›", 13, INK, true);
+        r.addView(v, weight(1));
+        r.setOnClickListener(l);
+        return r;
+    }
+
+    private void pickBars(List<Store.Rule> rules, Store.Rule rule) {
+        String[] labels = new String[zones.size() + 1];
+        boolean[] on = new boolean[labels.length];
+        labels[0] = "All bars";
+        on[0] = rule.bars.isEmpty();
+        for (int k = 0; k < zones.size(); k++) {
+            labels[k + 1] = zones.get(k).name;
+            on[k + 1] = rule.bars.contains(zones.get(k).id);
+        }
+        dialog().setTitle("Which bars?")
+                .setMultiChoiceItems(labels, on, (d, w, c) -> on[w] = c)
+                .setPositiveButton("Save", (d, w) -> {
+                    rule.bars.clear();
+                    if (!on[0]) for (int k = 0; k < zones.size(); k++) if (on[k + 1]) rule.bars.add(zones.get(k).id);
+                    store.saveFxRules(rules);
+                    build(false);
+                })
+                .setNegativeButton("Cancel", null).show();
+    }
+
+    private void pickSlots(List<Store.Rule> rules, Store.Rule rule) {
+        int n = 2 * Zone.DIRS;
+        String[] labels = new String[n + 1];
+        boolean[] on = new boolean[n + 1];
+        labels[0] = "All gestures";
+        on[0] = rule.slots.isEmpty();
+        for (int s = 0; s < n; s++) {
+            labels[s + 1] = Zone.slotLabel(s);
+            on[s + 1] = rule.slots.contains(s);
+        }
+        dialog().setTitle("Which gestures?")
+                .setMultiChoiceItems(labels, on, (d, w, c) -> on[w] = c)
+                .setPositiveButton("Save", (d, w) -> {
+                    rule.slots.clear();
+                    if (!on[0]) for (int s = 0; s < n; s++) if (on[s + 1]) rule.slots.add(s);
+                    store.saveFxRules(rules);
+                    build(false);
+                })
+                .setNegativeButton("Cancel", null).show();
+    }
+
+    private void pickFx(List<Store.Rule> rules, Store.Rule rule) {
+        boolean[] on = new boolean[FxView.IDS.length];
+        for (int k = 0; k < on.length; k++) on[k] = rule.fx.contains(FxView.IDS[k]);
+        dialog().setTitle("Which animations? (pick any number)")
+                .setMultiChoiceItems(FxView.NAMES, on, (d, w, c) -> on[w] = c)
+                .setPositiveButton("Save", (d, w) -> {
+                    rule.fx.clear();
+                    for (int k = 0; k < on.length; k++) if (on[k]) rule.fx.add(FxView.IDS[k]);
+                    store.saveFxRules(rules);
+                    previewFx = new ArrayList<>(rule.fx);
+                    build(false);
+                })
+                .setNegativeButton("Cancel", null).show();
+    }
+
+    /** Colors and strength the same way the real bars do. */
+    private void styleGest(FxView.Gest g, float speed) {
+        int mode = store.fxColorMode();
+        g.rainbow = mode == 1;
+        g.color = mode == 2 ? store.fxColor() : (zones.isEmpty() ? ACCENT : zones.get(0).color);
+        float k = store.fxSpeedScale() ? Math.max(0.7f, Math.min(2.2f, speed / 1.6f)) : 1f;
+        g.k = k * store.fxSize() / 100f * 0.75f;   // the preview box is smaller than the screen
+    }
+
+    /** Plays animations in the preview box with a made-up swipe out of the right edge. */
+    private void tryFx(List<String> ids) {
+        previewFx = new ArrayList<>(ids);
+        if (preview == null || preview.getWidth() == 0) return;
+        FxView p = preview;
+        int w = p.getWidth(), hh = p.getHeight();
+        float sx = w - dp(6), sy = hh * 0.62f;
+        float ex = w * 0.35f, ey = hh * 0.35f;
+        android.graphics.RectF bar = new android.graphics.RectF(w - dp(14), hh * 0.45f, w, hh * 0.8f);
+        FxView.Gest g = FxView.Gest.make(sx, sy, sx - (sx - ex) * 0.15f, sy - (sy - ey) * 0.15f, 2f, Zone.RIGHT, bar);
+        styleGest(g, 2f);
+        g.trail.add(new float[]{sx, sy});
+        for (String id : ids) p.play(id, g, store.fxLength() / 100f);
+        for (int i = 1; i <= 12; i++) {
+            final float f = i / 12f;
+            h.postDelayed(() -> p.track(sx + (ex - sx) * f, sy + (ey - sy) * f + (float) Math.sin(f * 3.14) * dp(10)), i * 22L);
+        }
+        h.postDelayed(p::release, 300);
+        sticky.post(() -> { if (sticky.getChildCount() > 2) ((TextView) sticky.getChildAt(2)).setText(
+                "Swipe in the box to try: " + names(previewFx) + ". Tap ▶ on anything below to preview it."); });
+    }
+
+    /** A real swipe inside the preview box. */
+    @android.annotation.SuppressLint("ClickableViewAccessibility")
+    private void previewTouch(FxView p) {
+        final float[] st = new float[3];
+        final boolean[] fired = {false};
+        p.setOnTouchListener((v, e) -> {
+            float x = e.getX(), y = e.getY();
+            switch (e.getActionMasked()) {
+                case android.view.MotionEvent.ACTION_DOWN:
+                    st[0] = x; st[1] = y; st[2] = e.getEventTime();
+                    fired[0] = false;
+                    v.getParent().requestDisallowInterceptTouchEvent(true);
+                    return true;
+                case android.view.MotionEvent.ACTION_MOVE:
+                    if (!fired[0] && Math.hypot(x - st[0], y - st[1]) > dp(22)) {
+                        fired[0] = true;
+                        float speed = (float) Math.hypot(x - st[0], y - st[1]) / Math.max(1, e.getEventTime() - st[2]);
+                        int side = st[0] > p.getWidth() / 2f ? Zone.RIGHT : Zone.LEFT;
+                        float bw = dp(14);
+                        android.graphics.RectF bar = side == Zone.RIGHT
+                                ? new android.graphics.RectF(p.getWidth() - bw, st[1] - dp(40), p.getWidth(), st[1] + dp(40))
+                                : new android.graphics.RectF(0, st[1] - dp(40), bw, st[1] + dp(40));
+                        FxView.Gest g = FxView.Gest.make(st[0], st[1], x, y, speed, side, bar);
+                        styleGest(g, speed);
+                        g.trail.add(new float[]{st[0], st[1]});
+                        g.trail.add(new float[]{x, y});
+                        for (String id : previewFx) p.play(id, g, store.fxLength() / 100f);
+                    } else if (fired[0]) {
+                        p.track(x, y);
+                    }
+                    return true;
+                case android.view.MotionEvent.ACTION_UP:
+                case android.view.MotionEvent.ACTION_CANCEL:
+                    p.release();
+                    return true;
+                default:
+                    return true;
+            }
+        });
+    }
+
+    /** A pretend app screen for the preview box, so shake and glitch have something to move. */
+    private android.graphics.Bitmap mockScreen(int w, int hh) {
+        android.graphics.Bitmap b = android.graphics.Bitmap.createBitmap(w, hh, android.graphics.Bitmap.Config.ARGB_8888);
+        android.graphics.Canvas c = new android.graphics.Canvas(b);
+        android.graphics.Paint pt = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
+        c.drawColor(light ? 0xFFEDEFF2 : 0xFF1B1F24);
+        pt.setColor(light ? 0xFFD5DAE0 : 0xFF2A3038);
+        c.drawRect(0, 0, w, dp(26), pt);
+        int card = light ? 0xFFFFFFFF : 0xFF262B33;
+        int lineC = light ? 0xFFC7CDD4 : 0xFF3A414B;
+        for (int i = 0; i < 4; i++) {
+            float top = dp(34) + i * dp(40);
+            pt.setColor(card);
+            c.drawRoundRect(dp(10), top, w - dp(10), top + dp(32), dp(8), dp(8), pt);
+            pt.setColor(Color.HSVToColor(new float[]{i * 80 + 20, 0.5f, 0.9f}));
+            c.drawCircle(dp(26), top + dp(16), dp(9), pt);
+            pt.setColor(lineC);
+            c.drawRoundRect(dp(42), top + dp(8), w * 0.7f, top + dp(13), dp(3), dp(3), pt);
+            c.drawRoundRect(dp(42), top + dp(19), w * 0.5f, top + dp(24), dp(3), dp(3), pt);
+        }
+        return b;
     }
 
     // ---------------------------------------------------------------- update tab
