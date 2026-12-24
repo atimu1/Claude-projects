@@ -19,7 +19,7 @@ final class Zone {
     // Swipe directions. The "& hold" version of a direction is at index + DIRS.
     static final int OUT = 0, UP = 1, DOWN = 2, DIAG_UP = 3, DIAG_DOWN = 4, DIRS = 5;
     static final String[] DIR_LABELS = {
-            "Out from the edge", "Up", "Down", "Diagonal up", "Diagonal down"};
+            "Out", "Up", "Down", "Diagonal up", "Diagonal down"};
 
     /** Stable id, so animation rules keep pointing at the right bar after renames and reorders. */
     String id = newId();

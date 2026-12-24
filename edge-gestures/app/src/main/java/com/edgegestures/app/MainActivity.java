@@ -428,7 +428,7 @@ public class MainActivity extends Activity {
         LinearLayout sw = section("swipes", "Swipes", z.count(0, Zone.DIRS) + " set");
         if (sw != null) {
             for (int d = 0; d < Zone.DIRS; d++) actionRow(sw, z, d, Zone.DIR_LABELS[d]);
-            sw.addView(text("\"Out from the edge\" = toward the middle of the screen. A diagonal with nothing set acts like the nearest straight swipe.", 11, MUTED, false));
+            sw.addView(text("\"Out\" = away from the edge, toward the middle of the screen. A diagonal with nothing set acts like the nearest straight swipe.", 11, MUTED, false));
         }
 
         // Swipe & hold
