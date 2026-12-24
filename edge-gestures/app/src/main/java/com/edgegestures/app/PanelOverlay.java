@@ -310,7 +310,8 @@ final class PanelOverlay {
         LinearLayout grid = new LinearLayout(svc);
         grid.setOrientation(LinearLayout.VERTICAL);
         sv.addView(grid);
-        if (p.apps.isEmpty()) {
+        List<String> list = p.allApps ? allApps(svc) : p.apps;
+        if (list.isEmpty()) {
             grid.addView(emptyText("No apps yet. Pick them in Edge Gestures → Panels → " + p.name + ".", ink));
             return sv;
         }
@@ -318,7 +319,7 @@ final class PanelOverlay {
         int cols = Math.max(1, p.columns);
         LinearLayout row = null;
         int n = 0;
-        for (String pkg : p.apps) {
+        for (String pkg : list) {
             Intent launch = pm.getLaunchIntentForPackage(pkg);
             if (launch == null) continue;
             if (n % cols == 0) {
@@ -332,11 +333,11 @@ final class PanelOverlay {
             cell.setGravity(Gravity.CENTER_HORIZONTAL);
             cell.setPadding(0, dp(6), 0, dp(6));
             ImageView icon = new ImageView(svc);
-            try { icon.setImageDrawable(pm.getApplicationIcon(pkg)); } catch (PackageManager.NameNotFoundException ignored) { }
+            icon.setImageDrawable(iconFor(svc, pkg));
             cell.addView(icon, new LinearLayout.LayoutParams(dp(p.iconDp), dp(p.iconDp)));
             if (p.appNames) {
                 TextView t = new TextView(svc);
-                t.setText(Actions.appName(svc, pkg));
+                t.setText(labelFor(svc, pkg));
                 t.setTextColor(ink);
                 t.setTextSize(10);
                 t.setMaxLines(1);
@@ -357,6 +358,68 @@ final class PanelOverlay {
             n++;
         }
         return sv;
+    }
+
+    // ---- app list + icon cache (so the All apps panel opens fast)
+
+    private static final java.util.Map<String, android.graphics.drawable.Drawable> ICONS = new java.util.concurrent.ConcurrentHashMap<>();
+    private static final java.util.Map<String, String> LABELS = new java.util.concurrent.ConcurrentHashMap<>();
+    private static volatile List<String> allCache;
+
+    /** Every launchable app except this one, A to Z. Cached; refreshed in the background. */
+    static List<String> allApps(Context c) {
+        List<String> cached = allCache;
+        if (cached != null) {
+            new Thread(() -> loadAll(c.getApplicationContext())).start();
+            return cached;
+        }
+        return loadAll(c);
+    }
+
+    static List<String> loadAll(Context c) {
+        PackageManager pm = c.getPackageManager();
+        Intent main = new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER);
+        java.util.Set<String> seen = new java.util.HashSet<>();
+        List<String[]> rows = new ArrayList<>();
+        for (android.content.pm.ResolveInfo r : pm.queryIntentActivities(main, 0)) {
+            String pkg = r.activityInfo.packageName;
+            if (pkg.equals(c.getPackageName()) || !seen.add(pkg)) continue;
+            String label = r.loadLabel(pm).toString();
+            LABELS.put(pkg, label);
+            rows.add(new String[]{label, pkg});
+        }
+        java.util.Collections.sort(rows, (a, b) -> a[0].compareToIgnoreCase(b[0]));
+        List<String> out = new ArrayList<>();
+        for (String[] r : rows) out.add(r[1]);
+        allCache = out;
+        return out;
+    }
+
+    /** Loads the list and every icon ahead of time, off the main thread. */
+    static void warmUp(Context c) {
+        new Thread(() -> {
+            try {
+                for (String pkg : loadAll(c)) iconFor(c, pkg);
+            } catch (RuntimeException ignored) { }
+        }).start();
+    }
+
+    static android.graphics.drawable.Drawable iconFor(Context c, String pkg) {
+        android.graphics.drawable.Drawable d = ICONS.get(pkg);
+        if (d != null) return d;
+        try {
+            d = c.getPackageManager().getApplicationIcon(pkg);
+            ICONS.put(pkg, d);
+        } catch (PackageManager.NameNotFoundException ignored) { }
+        return d;
+    }
+
+    static String labelFor(Context c, String pkg) {
+        String l = LABELS.get(pkg);
+        if (l != null) return l;
+        l = Actions.appName(c, pkg);
+        LABELS.put(pkg, l);
+        return l;
     }
 
     private View notesBody(Panel p, int ink, int muted) {

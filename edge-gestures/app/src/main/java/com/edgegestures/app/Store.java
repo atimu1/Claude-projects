@@ -79,6 +79,16 @@ final class Store {
 
     /** Version 2 switched to the top/bottom-half layout; older layouts are replaced once. */
     void upgradeLayout() {
+        if (!p.getBoolean("all_apps_added", false)) {
+            p.edit().putBoolean("all_apps_added", true).apply();
+            List<Panel> ps = panels();
+            boolean has = false;
+            for (Panel x : ps) if (x.allApps) has = true;
+            if (!has) {
+                ps.add(0, Panel.allAppsPanel());
+                savePanels(ps);
+            }
+        }
         int v = p.getInt("layout_v", 1);
         if (v >= 3) return;
         p.edit().putInt("layout_v", 3).apply();

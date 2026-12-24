@@ -31,8 +31,23 @@ final class Panel {
     int columns = 4;
     int iconDp = 48;
     boolean appNames = true;
+    /** Show every app on the phone, A to Z, instead of a picked list. */
+    boolean allApps;
 
     String notes = "";
+
+    static Panel allAppsPanel() {
+        Panel p = new Panel();
+        p.type = APPS;
+        p.name = "All apps";
+        p.allApps = true;
+        p.columns = 5;
+        p.iconDp = 46;
+        p.appNames = false;
+        p.widthDp = 340;
+        p.heightPct = 88;
+        return p;
+    }
 
     int colorWithAlpha() {
         int a = Math.round(opacity * 255 / 100f);
@@ -56,6 +71,7 @@ final class Panel {
         o.put("cols", columns);
         o.put("icon", iconDp);
         o.put("names", appNames);
+        o.put("all", allApps);
         o.put("notes", notes);
         return o;
     }
@@ -80,6 +96,7 @@ final class Panel {
         p.columns = o.optInt("cols", 4);
         p.iconDp = o.optInt("icon", 48);
         p.appNames = o.optBoolean("names", true);
+        p.allApps = o.optBoolean("all", false);
         p.notes = o.optString("notes", "");
         return p;
     }

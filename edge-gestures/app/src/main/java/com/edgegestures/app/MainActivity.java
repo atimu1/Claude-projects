@@ -1069,9 +1069,17 @@ public class MainActivity extends Activity {
     }
 
     private void addPanel() {
-        String[] kinds = {"Widgets (notes, to-do lists, weather…)", "Apps (a grid of app icons)", "Notes (a note you type in the panel)"};
+        String[] kinds = {"Widgets (notes, to-do lists, weather…)", "Apps (a grid of app icons you pick)",
+                "Notes (a note you type in the panel)", "All apps (every app, A to Z)"};
         dialog().setTitle("What kind of panel?")
                 .setItems(kinds, (d, w) -> {
+                    if (w == 3) {
+                        panels.add(Panel.allAppsPanel());
+                        savePanels();
+                        open.add("pbind");
+                        selectP(panels.size() - 1);
+                        return;
+                    }
                     Panel p = new Panel();
                     p.type = w;
                     p.name = w == Panel.APPS ? "Apps" : w == Panel.NOTES ? "Notes" : "Widgets";
@@ -1236,12 +1244,16 @@ public class MainActivity extends Activity {
     }
 
     private void appsEditor(LinearLayout box, Panel p) {
-        if (!p.apps.isEmpty()) {
+        box.addView(toggle("Show all my apps (A to Z)", p.allApps, c -> { p.allApps = c; savePanels(); build(false); }));
+        if (p.allApps) {
+            box.addView(text("Every app on your phone, kept up to date by itself as you install or remove apps.", 11, MUTED, false));
+        }
+        if (!p.allApps && !p.apps.isEmpty()) {
             StringBuilder sb = new StringBuilder();
             for (String pkg : p.apps) sb.append(sb.length() > 0 ? ", " : "").append(Actions.appName(this, pkg));
             box.addView(text(sb.toString(), 13, INK, false));
         }
-        box.addView(button(p.apps.isEmpty() ? "Choose apps" : "Change apps", v -> withApps(() -> {
+        if (!p.allApps) box.addView(button(p.apps.isEmpty() ? "Choose apps" : "Change apps", v -> withApps(() -> {
             String[] labels = new String[apps.size()];
             boolean[] on = new boolean[apps.size()];
             for (int k = 0; k < labels.length; k++) {
