@@ -199,7 +199,13 @@ final class Store {
     /** % */
     int fxSize() { return p.getInt("fx_size", 100); }
     /** % of each animation's normal length. */
-    int fxLength() { return p.getInt("fx_length", 100); }
+    int fxLength() { return Math.round(10000f / fxSpeed()); }
+
+    /** Animation speed, %: 100 = normal, 200 = twice as fast, 50 = half speed. */
+    int fxSpeed() {
+        if (p.contains("fx_speed_pct")) return p.getInt("fx_speed_pct", 100);
+        return Math.round(10000f / p.getInt("fx_length", 100));   // from the old Length slider
+    }
     boolean fxSpeedScale() { return p.getBoolean("fx_speed", true); }
     /** 0 = solid, 1 = fades in from the edge, 2 = neon line at the edge. */
     int barStyle() { return p.getInt("bar_style", 0); }

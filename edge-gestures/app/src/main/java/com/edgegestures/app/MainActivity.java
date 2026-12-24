@@ -722,6 +722,12 @@ public class MainActivity extends Activity {
         sticky.addView(text("Swipe in the box to try: " + names(previewFx) + ". Tap \u25B6\uFE0E on anything below to preview it.", 11, MUTED, false));
 
         // Rules: which bars and gestures get which animations.
+        LinearLayout speed = card();
+        speed.addView(slider("Speed", 25, 300, store.fxSpeed(), v -> v == 100 ? "normal" : (v < 100 ? "slower · " : "faster · ") + v + "%",
+                v -> store.setInt("fx_speed_pct", v)));
+        speed.addView(text("Left = slow motion, right = snappier. Applies to every animation; try it in the box above.", 11, MUTED, false));
+        pane.addView(speed);
+
         LinearLayout where = section("fxrules", "Where they play", rules.size() + " rule" + (rules.size() == 1 ? "" : "s"));
         if (where != null) {
             where.addView(text("Each rule picks bars, gestures and one or more animations. If several rules match a swipe, all their animations play together.", 11, MUTED, false));
@@ -797,7 +803,6 @@ public class MainActivity extends Activity {
                 look.addView(colorSlider(store.fxColor(), c -> store.setInt("fx_color", c)));
             }
             look.addView(slider("Size", 50, 200, store.fxSize(), v -> v + "%", v -> store.setInt("fx_size", v)));
-            look.addView(slider("Length", 50, 200, store.fxLength(), v -> v + "% of normal", v -> store.setInt("fx_length", v)));
             look.addView(toggle("Bigger on faster swipes", store.fxSpeedScale(), c -> store.setBool("fx_speed", c)));
             look.addView(text("Screen shake, Earthquake and Glitch move a picture of your screen (Android 11 or newer). The picture stays in memory for a second and is never saved.", 11, MUTED, false));
         }
