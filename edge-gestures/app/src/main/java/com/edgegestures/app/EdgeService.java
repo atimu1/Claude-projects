@@ -291,10 +291,10 @@ public class EdgeService extends AccessibilityService
         }
         String code = z.actions[slot];
         if (testMode) {
-            String g = slot < Zone.DIRS ? Zone.DIR_LABELS[slot] : Zone.DIR_LABELS[slot - Zone.DIRS] + " & hold";
+            String gname = Zone.slotLabel(slot);
             String what = code == null || code.isEmpty() ? "nothing set" : Actions.label(this, code);
             if (lastToast != null) lastToast.cancel();
-            lastToast = android.widget.Toast.makeText(this, "Test · " + z.name + " · " + g + " → " + what,
+            lastToast = android.widget.Toast.makeText(this, "Test · " + z.name + " · " + gname + " → " + what,
                     android.widget.Toast.LENGTH_SHORT);
             lastToast.show();
             return;
