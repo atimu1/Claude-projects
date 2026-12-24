@@ -40,7 +40,7 @@ final class FxView extends View {
             "A rocket fires out of the bar with flame and smoke.",
             "A shell shoots out and bursts into colored sparks.",
             "Confetti sprays out and tumbles down.",
-            "A huge, bright bolt strikes across the whole screen and branches top to bottom. Has its own color.",
+            "3 or 4 huge, bright bolts strike across the whole screen, top to bottom. Has its own color.",
             "A thick neon line streaks out and fades.",
             "Bands of rainbow sweep across the screen.",
             "That whole edge of the screen glows.",
@@ -143,19 +143,32 @@ final class FxView extends View {
         return out;
     }
 
-    /** A full-screen strike: a thick main bolt to the far side of the screen, with branches spreading up and down. */
+    /**
+     * A full-screen strike: 3 or 4 big, thick bolts that fan out from the swipe to the far side
+     * of the screen, spread from top to bottom, each with one short fork.
+     */
     private ArrayList<Bolt> makeLightning(Gest g, long seed) {
         Random r = new Random(seed);
         ArrayList<Bolt> out = new ArrayList<>();
         float W = getWidth(), H = getHeight();
-        float k = Math.max(0.8f, Math.min(1.8f, g.k));
-        float tx = g.side == Zone.LEFT ? W + 10 * dp : -10 * dp;
-        float slope = Math.abs(g.dx) > 0.2f ? g.dy / Math.abs(g.dx) : (g.dy > 0 ? 1.5f : -1.5f);
-        float ty = g.y0 + slope * W * 0.7f + (r.nextFloat() - 0.5f) * H * 0.3f;
-        ty = Math.max(H * 0.06f, Math.min(H * 0.94f, ty));
-        float[] main = jagged(g.x0, g.y0, tx, ty, 0.2f, 7, r);
-        out.add(new Bolt(main, 5.5f * dp * k));
-        branch(out, main, 2, 3.2f * dp * k, 10, H, k, r);
+        float k = Math.max(0.8f, Math.min(1.6f, g.k));
+        float tx = g.side == Zone.LEFT ? W + 20 * dp : -20 * dp;
+        int n = 3 + r.nextInt(2);
+        for (int i = 0; i < n; i++) {
+            float frac = (i + 0.5f + (r.nextFloat() - 0.5f) * 0.5f) / n;
+            float ty = H * (0.03f + 0.94f * frac);
+            // Few, big zigzags instead of many small squiggles.
+            float[] main = jagged(g.x0, g.y0, tx, ty, 0.12f, 5, r);
+            float w = (i % 2 == 0 ? 7.5f : 6f) * dp * k;
+            out.add(new Bolt(main, w));
+            int pts = main.length / 2;
+            int idx = (int) ((0.3f + r.nextFloat() * 0.4f) * (pts - 2)) + 1;
+            float bx = main[2 * idx], by = main[2 * idx + 1];
+            double an = Math.atan2(main[2 * idx + 3] - main[2 * idx - 1], main[2 * idx + 2] - main[2 * idx - 2])
+                    + (0.5 + r.nextFloat() * 0.4) * (r.nextBoolean() ? 1 : -1);
+            float len = (0.12f + r.nextFloat() * 0.1f) * H;
+            out.add(new Bolt(jagged(bx, by, bx + (float) Math.cos(an) * len, by + (float) Math.sin(an) * len, 0.15f, 3, r), w * 0.45f));
+        }
         return out;
     }
 
