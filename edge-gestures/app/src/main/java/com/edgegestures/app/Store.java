@@ -2,6 +2,7 @@ package com.edgegestures.app;
 
 import android.content.Context;
 import android.content.SharedPreferences;
+import android.content.pm.PackageManager;
 
 import org.json.JSONArray;
 import org.json.JSONException;
@@ -78,7 +79,113 @@ final class Store {
     }
 
     /** Version 2 switched to the top/bottom-half layout; older layouts are replaced once. */
+    /** His apps panel, in his exact order (Dec 23). "pick:" = an icon to choose by hand. */
+    static final String[] HIS_APPS = {
+            "pick:Red C",
+            "pick:Blue robot chat face",
+            "find:InBody|com.inbody.inbody",
+            "find:Health|com.hihonor.health|com.huawei.health",
+            "find:Fit|com.google.android.apps.fitness",
+            "find:Domino's|com.dominospizza",
+            "find:Burger King|com.emn8.mobilem8.nativeapp.bk",
+            "find:McDonald's|com.mcdonalds.app",
+            "pick:Black W on pink",
+            "find:eBay|com.ebay.mobile",
+            "find:KFC|com.yum.kfc|com.kfc.us",
+            "pick:Purple M",
+            "find:GitHub|com.github.android",
+            "find:Files|com.google.android.apps.nbu.files",
+            "find:MacroDroid|com.arlosoft.macrodroid",
+            "find:PUBG MOBILE|com.tencent.ig",
+            "find:Walmart|com.walmart.android",
+            "pick:Heart on fire",
+            "pick:Red Chinese-character icon",
+            "pick:White angel car",
+            "pick:Colorful speech bubbles",
+            "pick:Green leaves",
+            "find:Drive|com.google.android.apps.docs",
+            "find:Car Scanner|com.ovz.carscanner",
+            "find:Google Lens|com.google.ar.lens",
+            "find:Todaii",
+            "find:Temu|com.einnovation.temu",
+            "find:Docs|com.google.android.apps.docs.editors.docs",
+            "pick:Green T (battery shape)",
+            "find:Gmail|com.google.android.gm",
+            "pick:Yellow ring",
+            "find:Planet Fitness|com.planetfitness",
+            "find:Meetup|com.meetup",
+            "pick:Red hexagon play button",
+            "find:Chrome|com.android.chrome",
+            "find:小红书|com.xingin.xhs",
+            "find:TikTok|com.zhiliaoapp.musically",
+            "find:Facebook|com.facebook.katana",
+            "find:Messenger|com.facebook.orca",
+            "find:Instagram|com.instagram.android",
+            "pick:Blue 音",
+            "find:OBD Check",
+            "find:CapCut|com.lemon.lvoverseas",
+            "find:Maps|com.google.android.apps.maps",
+            "find:Waze|com.waze",
+            "pick:Green 人-like symbol",
+            "pick:Beige flower",
+            "find:Amazon Shopping|com.amazon.mShop.android.shopping",
+            "find:Indego",
+            "find:Messages|com.google.android.apps.messaging",
+            "pick:Green P",
+            "find:Venmo|com.venmo",
+            "find:Discord|com.discord",
+            "pick:Phone (green and blue)",
+            "pick:Phone (all green)",
+            "find:T-Mobile|com.tmobile.pr.mytmobile",
+            "find:Airbnb|com.airbnb.android",
+            "find:Opera|com.opera.browser",
+            "find:Brave|com.brave.browser",
+            "pick:Red AB shield (2026)"};
+
+    /**
+     * Turns "find:Label|package|package" into a package name: an installed package from the list
+     * first, else an app whose name is exactly (or starts with) Label. Unmatched entries stay as they are.
+     */
+    static String resolveEntry(Context c, String e) {
+        if (e == null || !e.startsWith("find:")) return e;
+        String[] parts = e.substring(5).split("\\|");
+        PackageManager pm = c.getPackageManager();
+        for (int i = 1; i < parts.length; i++) {
+            if (pm.getLaunchIntentForPackage(parts[i]) != null) return parts[i];
+        }
+        String want = parts[0].trim().toLowerCase();
+        android.content.Intent main = new android.content.Intent(android.content.Intent.ACTION_MAIN)
+                .addCategory(android.content.Intent.CATEGORY_LAUNCHER);
+        String starts = null;
+        for (android.content.pm.ResolveInfo r : pm.queryIntentActivities(main, 0)) {
+            String label = r.loadLabel(pm).toString().trim().toLowerCase();
+            if (label.equals(want)) return r.activityInfo.packageName;
+            if (starts == null && label.startsWith(want)) starts = r.activityInfo.packageName;
+        }
+        return starts != null ? starts : e;
+    }
+
+    /** True for an entry that is a real app (not a "find:" or "pick:" placeholder). */
+    static boolean isPackage(String e) {
+        return e != null && !e.startsWith("find:") && !e.startsWith("pick:");
+    }
+
     void upgradeLayout() {
+        if (!p.getBoolean("his_apps_v1", false)) {
+            p.edit().putBoolean("his_apps_v1", true).apply();
+            List<Panel> ps = panels();
+            Panel target = null;
+            for (Panel x : ps) if (x.allApps) { target = x; break; }
+            if (target == null) {
+                target = Panel.allAppsPanel();
+                ps.add(0, target);
+            }
+            target.allApps = false;
+            target.name = "Apps";
+            target.apps.clear();
+            for (String e : HIS_APPS) target.apps.add(resolveEntry(ctx, e));
+            savePanels(ps);
+        }
         if (!p.getBoolean("all_apps_added", false)) {
             p.edit().putBoolean("all_apps_added", true).apply();
             List<Panel> ps = panels();

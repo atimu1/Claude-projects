@@ -1269,9 +1269,18 @@ public class MainActivity extends Activity {
             box.addView(text("Every app on your phone, kept up to date by itself as you install or remove apps.", 11, MUTED, false));
         }
         if (!p.allApps && !p.apps.isEmpty()) {
-            StringBuilder sb = new StringBuilder();
-            for (String pkg : p.apps) sb.append(sb.length() > 0 ? ", " : "").append(Actions.appName(this, pkg));
-            box.addView(text(sb.toString(), 13, INK, false));
+            int missing = 0;
+            for (String e : p.apps) if (!Store.isPackage(e)) missing++;
+            if (missing > 0) {
+                box.addView(text(missing + " spot" + (missing == 1 ? "" : "s") + " marked ? need an app picked: tap one to choose. Until then the panel just skips it.", 12, ACCENT, true));
+            }
+            box.addView(text("In order, left to right, top to bottom. Tap an app to swap it.", 11, MUTED, false));
+            for (int i = 0; i < p.apps.size(); i++) arrangeRow(box, p, i);
+            box.addView(button("+ Add an app at the end", v -> pickApp(code -> {
+                p.apps.add(code.substring(Actions.APP.length() + 1));
+                savePanels();
+                build(false);
+            }), false));
         }
         if (!p.allApps) box.addView(button(p.apps.isEmpty() ? "Choose apps" : "Change apps", v -> withApps(() -> {
             String[] labels = new String[apps.size()];
@@ -1284,7 +1293,8 @@ public class MainActivity extends Activity {
                     .setMultiChoiceItems(labels, on, (d, w, c) -> on[w] = c)
                     .setPositiveButton("Save", (d, w) -> {
                         List<String> keep = new ArrayList<>();
-                        for (String pkg : p.apps) {   // keep the order of ones already there
+                        for (String pkg : p.apps) {   // keep the order of ones already there, and unfilled spots
+                            if (!Store.isPackage(pkg)) { keep.add(pkg); continue; }
                             for (int k = 0; k < on.length; k++) if (on[k] && apps.get(k)[1].equals(pkg)) keep.add(pkg);
                         }
                         for (int k = 0; k < on.length; k++) if (on[k] && !keep.contains(apps.get(k)[1])) keep.add(apps.get(k)[1]);
@@ -1298,6 +1308,49 @@ public class MainActivity extends Activity {
         box.addView(slider("Columns", 2, 7, p.columns, v -> String.valueOf(v), v -> { p.columns = v; savePanels(); }));
         box.addView(slider("Icon size", 28, 80, p.iconDp, v -> v + " dp", v -> { p.iconDp = v; savePanels(); }));
         box.addView(toggle("Show app names", p.appNames, c -> { p.appNames = c; savePanels(); }));
+    }
+
+    /** One app in an apps panel: icon, name (or what to pick), and up / down / remove. */
+    private void arrangeRow(LinearLayout box, Panel p, int i) {
+        String e = p.apps.get(i);
+        boolean real = Store.isPackage(e);
+        LinearLayout r = new LinearLayout(this);
+        r.setGravity(Gravity.CENTER_VERTICAL);
+        r.setPadding(0, dp(3), 0, dp(3));
+        TextView num = text(String.valueOf(i + 1), 11, MUTED, false);
+        r.addView(num, new LinearLayout.LayoutParams(dp(22), ViewGroup.LayoutParams.WRAP_CONTENT));
+        android.widget.ImageView icon = new android.widget.ImageView(this);
+        if (real) {
+            try { icon.setImageDrawable(getPackageManager().getApplicationIcon(e)); } catch (PackageManager.NameNotFoundException ignored) { }
+        }
+        r.addView(icon, new LinearLayout.LayoutParams(dp(28), dp(28)));
+        String label = real ? Actions.appName(this, e)
+                : "? " + (e.startsWith("find:") ? e.substring(5).split("\\|")[0] + " (not found)" : e.substring(5)) + " · tap to pick";
+        TextView name = text(label, 13, real ? INK : ACCENT, !real);
+        name.setPadding(dp(8), 0, 0, 0);
+        name.setMaxLines(2);
+        r.addView(name, weight(1));
+        name.setOnClickListener(v -> pickApp(code -> {
+            p.apps.set(i, code.substring(Actions.APP.length() + 1));
+            savePanels();
+            build(false);
+        }));
+        TextView up = text("↑", 17, i > 0 ? INK : MUTED, true);
+        up.setPadding(dp(8), dp(4), dp(4), dp(4));
+        up.setContentDescription("Move up");
+        up.setOnClickListener(v -> { if (i > 0) { p.apps.add(i - 1, p.apps.remove(i)); savePanels(); build(false); } });
+        r.addView(up);
+        TextView down = text("↓", 17, i < p.apps.size() - 1 ? INK : MUTED, true);
+        down.setPadding(dp(4), dp(4), dp(4), dp(4));
+        down.setContentDescription("Move down");
+        down.setOnClickListener(v -> { if (i < p.apps.size() - 1) { p.apps.add(i + 1, p.apps.remove(i)); savePanels(); build(false); } });
+        r.addView(down);
+        TextView x = text("✕", 15, MUTED, true);
+        x.setPadding(dp(4), dp(4), dp(2), dp(4));
+        x.setContentDescription("Remove");
+        x.setOnClickListener(v -> { p.apps.remove(i); savePanels(); build(false); });
+        r.addView(x);
+        box.addView(r);
     }
 
     private void widgetsEditor(LinearLayout box, Panel p) {

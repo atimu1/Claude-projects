@@ -485,6 +485,7 @@ final class PanelOverlay {
         LinearLayout row = null;
         int n = 0;
         for (String pkg : list) {
+            if (!Store.isPackage(pkg)) continue;
             Intent launch = pm.getLaunchIntentForPackage(pkg);
             if (launch == null) continue;
             if (n % cols == 0) {
