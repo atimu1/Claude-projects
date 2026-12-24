@@ -896,7 +896,7 @@ final class PanelOverlay {
                 va.setDuration(ms(160));
                 va.addUpdateListener(an -> {
                     float b = (float) an.getAnimatedValue();
-                    cd.setRenderEffect(android.graphics.RenderEffect.createBlurEffect(b, b, Shader.TileMode.CLAMP));
+                    cd.setRenderEffect(android.graphics.RenderEffect.createBlurEffect(b, b, android.graphics.Shader.TileMode.CLAMP));
                 });
                 va.start();
             }
