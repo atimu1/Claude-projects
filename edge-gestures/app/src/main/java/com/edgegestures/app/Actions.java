@@ -73,6 +73,18 @@ final class Actions {
      * Then checks the app really came up; if not, explains the Honor setting that blocks it.
      */
     static boolean launchApp(Context c, String pkg) {
+        if (c.getPackageManager().getLaunchIntentForPackage(pkg) == null) return false;
+        // 1. through our own invisible screen (works even if the app is already running)
+        try {
+            Intent t = new Intent(c, LaunchActivity.class)
+                    .putExtra("pkg", pkg)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_NO_ANIMATION
+                            | Intent.FLAG_ACTIVITY_CLEAR_TASK);
+            c.startActivity(t);
+            if (EdgeService.instance != null) EdgeService.instance.expectLaunch(pkg);
+            return true;
+        } catch (RuntimeException ignored) { }
+        // 2. the way a home screen does it, 3. a plain launch
         boolean started = false;
         try {
             android.content.pm.LauncherApps la = c.getSystemService(android.content.pm.LauncherApps.class);
