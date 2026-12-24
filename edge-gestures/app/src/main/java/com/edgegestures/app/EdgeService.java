@@ -141,6 +141,7 @@ public class EdgeService extends AccessibilityService
             boolean other = !pkg.equals("com.android.systemui") && !pkg.equals(imePackage());
             // An app opened (e.g. from a widget in a panel): put the panel away.
             if (other && panel != null && panel.shown && !pkg.equals(getPackageName())) panel.flyAway();
+            if (pkg.equals(expectedApp)) expectedApp = null;
             if (other && !pkg.equals(foreground)) {
                 foreground = pkg;
                 layoutAll();
@@ -363,6 +364,24 @@ public class EdgeService extends AccessibilityService
 
     void closePanel() {
         if (panel != null) panel.close();
+    }
+
+    // ---- making sure an app we opened really opened
+
+    private String expectedApp;
+    private final Runnable checkLaunch = () -> {
+        String pkg = expectedApp;
+        expectedApp = null;
+        if (pkg == null || pkg.equals(foreground)) return;
+        String name = Actions.appName(this, pkg);
+        android.widget.Toast.makeText(this, name + " didn't open. Your phone may be blocking it: Settings → Apps → App launch → "
+                + name + " → Manage manually → turn on \"Secondary launch\".", android.widget.Toast.LENGTH_LONG).show();
+    };
+
+    void expectLaunch(String pkg) {
+        expectedApp = pkg;
+        h.removeCallbacks(checkLaunch);
+        h.postDelayed(checkLaunch, 2500);
     }
 
     private void buzz() {

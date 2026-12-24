@@ -825,11 +825,12 @@ final class PanelOverlay {
 
     private final AppsPanelView.Host appsHost = new AppsPanelView.Host() {
         @Override public void launch(String pkg) {
-            Intent i = svc.getPackageManager().getLaunchIntentForPackage(pkg);
-            if (i == null) return;
-            i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED);
-            try { svc.startActivity(i); } catch (RuntimeException ignored) { }
-            close();
+            if (!Actions.launchApp(svc, pkg)) {
+                android.widget.Toast.makeText(svc, "Can't open " + Actions.appName(svc, pkg), android.widget.Toast.LENGTH_SHORT).show();
+                return;
+            }
+            // put the panel away a moment later, so it isn't vanishing while the app starts
+            h.postDelayed(PanelOverlay.this::close, 250);
         }
         @Override public void appInfo(String pkg) {
             Intent i = new Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,

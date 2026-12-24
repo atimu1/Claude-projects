@@ -68,6 +68,36 @@ final class Actions {
         }
     }
 
+    /**
+     * Opens an app the way a home screen does (LauncherApps), falling back to a normal launch.
+     * Then checks the app really came up; if not, explains the Honor setting that blocks it.
+     */
+    static boolean launchApp(Context c, String pkg) {
+        boolean started = false;
+        try {
+            android.content.pm.LauncherApps la = c.getSystemService(android.content.pm.LauncherApps.class);
+            android.os.UserHandle me = android.os.Process.myUserHandle();
+            java.util.List<android.content.pm.LauncherActivityInfo> acts = la.getActivityList(pkg, me);
+            if (acts != null && !acts.isEmpty()) {
+                la.startMainActivity(acts.get(0).getComponentName(), me, null, null);
+                started = true;
+            }
+        } catch (RuntimeException ignored) { }
+        if (!started) {
+            Intent i = c.getPackageManager().getLaunchIntentForPackage(pkg);
+            if (i == null) return false;
+            i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED);
+            try {
+                c.startActivity(i);
+                started = true;
+            } catch (RuntimeException e) {
+                return false;
+            }
+        }
+        if (EdgeService.instance != null) EdgeService.instance.expectLaunch(pkg);
+        return true;
+    }
+
     static void perform(AccessibilityService s, String code) {
         if (code == null || code.isEmpty()) return;
         if (code.startsWith(FIND)) {
@@ -83,17 +113,7 @@ final class Actions {
         }
         if (code.startsWith(APP + ":")) {
             String pkg = code.substring(4);
-            Intent i = s.getPackageManager().getLaunchIntentForPackage(pkg);
-            if (i == null) {
-                Toast.makeText(s, "Can't open " + pkg, Toast.LENGTH_SHORT).show();
-                return;
-            }
-            i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED);
-            try {
-                s.startActivity(i);
-            } catch (RuntimeException e) {
-                Toast.makeText(s, "Can't open that app", Toast.LENGTH_SHORT).show();
-            }
+            if (!launchApp(s, pkg)) Toast.makeText(s, "Can't open " + appName(s, pkg), Toast.LENGTH_SHORT).show();
             return;
         }
         switch (code) {
