@@ -87,6 +87,12 @@ final class PanelOverlay {
     private int screenH() { return svc.getResources().getDisplayMetrics().heightPixels; }
 
     /** Always opens on the panel the gesture points at. */
+    /** A text box in the panel has the cursor (search, notes, to-do): the keyboard is ours. */
+    boolean typing() {
+        View f = root == null ? null : root.findFocus();
+        return f instanceof android.widget.EditText;
+    }
+
     void open(String panelId, int fromSide) {
         panels = store.panels();
         if (panels.isEmpty()) return;

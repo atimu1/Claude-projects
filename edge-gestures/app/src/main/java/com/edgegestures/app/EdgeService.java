@@ -140,7 +140,8 @@ public class EdgeService extends AccessibilityService
             String pkg = e.getPackageName().toString();
             boolean other = !pkg.equals("com.android.systemui") && !pkg.equals(imePackage());
             // An app opened (e.g. from a widget in a panel): put the panel away.
-            if (other && panel != null && panel.shown && !pkg.equals(getPackageName())) panel.flyAway();
+            if (other && panel != null && panel.shown && !pkg.equals(getPackageName())
+                    && keyboard == null && !panel.typing() && isAppWindow(e)) panel.flyAway();
             if (pkg.equals(expectedApp)) expectedApp = null;
             if (other && !pkg.equals(foreground)) {
                 foreground = pkg;
@@ -148,6 +149,18 @@ public class EdgeService extends AccessibilityService
             }
         }
         checkKeyboard();
+    }
+
+    /** True when the event is a real app screen opening (not a keyboard, popup or suggestion strip). */
+    private boolean isAppWindow(AccessibilityEvent e) {
+        CharSequence cls = e.getClassName();
+        if (cls == null) return false;
+        String c = cls.toString();
+        if (c.contains("Toast") || c.contains("PopupWindow") || c.contains("Dialog") || c.contains("InputMethod")
+                || c.contains("Keyboard") || c.contains("Autofill") || c.contains("FrameLayout") || c.contains("LinearLayout")) {
+            return false;
+        }
+        return true;
     }
 
     private String imePackage() {
