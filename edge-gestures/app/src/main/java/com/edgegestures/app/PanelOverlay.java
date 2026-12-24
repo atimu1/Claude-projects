@@ -823,14 +823,84 @@ final class PanelOverlay {
         }
     }
 
+    private void openNow(String pkg) {
+        if (!Actions.launchApp(svc, pkg)) {
+            android.widget.Toast.makeText(svc, "Can't open " + Actions.appName(svc, pkg), android.widget.Toast.LENGTH_SHORT).show();
+            return;
+        }
+        // put the panel away a moment later, so it isn't vanishing while the app starts
+        h.postDelayed(this::close, 250);
+    }
+
+    private static ImageView findIcon(View v) {
+        if (v instanceof ImageView) return (ImageView) v;
+        if (v instanceof ViewGroup) {
+            ViewGroup g = (ViewGroup) v;
+            for (int i = 0; i < g.getChildCount(); i++) {
+                ImageView f = findIcon(g.getChildAt(i));
+                if (f != null) return f;
+            }
+        }
+        return null;
+    }
+
+    /** A bright version of the icon's main color, for ripples and ink. */
+    private static int iconColor(android.graphics.drawable.Drawable d) {
+        if (d == null) return 0xFF7FD6CC;
+        try {
+            Bitmap b = Bitmap.createBitmap(12, 12, Bitmap.Config.ARGB_8888);
+            Canvas cv = new Canvas(b);
+            android.graphics.Rect old = d.copyBounds();
+            d.setBounds(0, 0, 12, 12);
+            d.draw(cv);
+            d.setBounds(old);
+            float[] best = null;
+            float bestScore = -1;
+            for (int y = 0; y < 12; y++) for (int x = 0; x < 12; x++) {
+                int px = b.getPixel(x, y);
+                if (Color.alpha(px) < 128) continue;
+                float[] hsv = new float[3];
+                Color.colorToHSV(px, hsv);
+                float score = hsv[1] * hsv[2];
+                if (score > bestScore) { bestScore = score; best = hsv; }
+            }
+            if (best == null || bestScore < 0.15f) return 0xFFFFFFFF;
+            best[1] = Math.max(best[1], 0.6f);
+            best[2] = 1f;
+            return Color.HSVToColor(best);
+        } catch (RuntimeException e) {
+            return 0xFF7FD6CC;
+        }
+    }
+
     private final AppsPanelView.Host appsHost = new AppsPanelView.Host() {
-        @Override public void launch(String pkg) {
-            if (!Actions.launchApp(svc, pkg)) {
-                android.widget.Toast.makeText(svc, "Can't open " + Actions.appName(svc, pkg), android.widget.Toast.LENGTH_SHORT).show();
+        @Override public void launch(String pkg, View cell) {
+            int style = store.panelTapFx();
+            ImageView iv = cell == null ? null : findIcon(cell);
+            if (style <= 0 || iv == null || root == null || card == null) {
+                openNow(pkg);
                 return;
             }
-            // put the panel away a moment later, so it isn't vanishing while the app starts
-            h.postDelayed(PanelOverlay.this::close, 250);
+            // the effect: a sharp copy of the icon over the panel, the rest blurred
+            int[] at = new int[2], base = new int[2];
+            iv.getLocationOnScreen(at);
+            root.getLocationOnScreen(base);
+            RectF r = new RectF(at[0] - base[0], at[1] - base[1], at[0] - base[0] + iv.getWidth(), at[1] - base[1] + iv.getHeight());
+            long dur = ms(480);
+            TapFx fx = new TapFx(svc, style, iv.getDrawable(), r, iconColor(iv.getDrawable()), dur);
+            root.addView(fx, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+            iv.setVisibility(View.INVISIBLE);
+            if (store.panelTapBlur() && Build.VERSION.SDK_INT >= 31) {
+                final View cd = card;
+                android.animation.ValueAnimator va = android.animation.ValueAnimator.ofFloat(0.1f, dp(14));
+                va.setDuration(ms(160));
+                va.addUpdateListener(an -> {
+                    float b = (float) an.getAnimatedValue();
+                    cd.setRenderEffect(android.graphics.RenderEffect.createBlurEffect(b, b, Shader.TileMode.CLAMP));
+                });
+                va.start();
+            }
+            h.postDelayed(() -> openNow(pkg), Math.round(dur * 0.7f));
         }
         @Override public void appInfo(String pkg) {
             Intent i = new Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
@@ -1044,6 +1114,8 @@ final class PanelOverlay {
         setCycle(c, "Opening", Store.PANEL_OPEN, store.panelOpenStyle(), v -> store.setInt("pn_open", v));
         setCycle(c, "Switching", Store.PANEL_SWITCH, store.panelSwitchStyle(), v -> store.setInt("pn_switch", v));
         setCycle(c, "Closing", Store.PANEL_CLOSE, store.panelCloseStyle(), v -> store.setInt("pn_close", v));
+        setCycle(c, "Tapping an app", TapFx.NAMES, store.panelTapFx(), v -> store.setInt("pn_tap", v));
+        setSwitch(c, "Blur the rest when an app is tapped", store.panelTapBlur(), on -> store.setBool("pn_tap_blur", on));
         setSeek(c, "Animation speed %", 25, 500, store.panelAnimSpeed(), v -> store.setInt("pn_speed", v));
 
         int sd = panels.get(index).side == Panel.FOLLOW ? side : panels.get(index).side;

@@ -483,6 +483,10 @@ final class Store {
     static final String[] PANEL_OPEN = {"Slide in", "Fade", "Zoom", "Fly in"};
     static final String[] PANEL_SWITCH = {"Fly through", "Slide", "Zoom", "Flip"};
     static final String[] PANEL_CLOSE = {"Slide away", "Fade", "Shatter"};
+    /** What plays when you tap an app in a panel (TapFx.NAMES). Water drop by default. */
+    int panelTapFx() { return p.getInt("pn_tap", 1); }
+    /** Blur the rest of the panel while the tapped app stays sharp. */
+    boolean panelTapBlur() { return p.getBoolean("pn_tap_blur", true); }
     int panelOpenStyle() { return p.getInt("pn_open", 0); }
     int panelSwitchStyle() { return p.getInt("pn_switch", 0); }
     int panelCloseStyle() { return p.getInt("pn_close", 0); }

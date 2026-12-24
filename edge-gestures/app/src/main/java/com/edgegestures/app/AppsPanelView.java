@@ -39,7 +39,7 @@ import java.util.Set;
 final class AppsPanelView extends FrameLayout {
 
     interface Host {
-        void launch(String pkg);
+        void launch(String pkg, View cell);
         void appInfo(String pkg);
         void changed();
         void requestEdit(boolean on);
@@ -191,7 +191,7 @@ final class AppsPanelView extends FrameLayout {
             if (edit) {
                 f.addView(badge("✕"), new LayoutParams(dp(20), dp(20), Gravity.TOP | Gravity.END));
             } else {
-                f.setOnClickListener(v -> host.launch(e));
+                f.setOnClickListener(v -> host.launch(e, v));
                 f.setOnLongClickListener(v -> {
                     performHapticFeedback(HapticFeedbackConstants.LONG_PRESS);
                     host.appInfo(e);

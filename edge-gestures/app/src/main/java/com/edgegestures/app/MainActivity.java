@@ -1689,6 +1689,10 @@ public class MainActivity extends Activity {
         o.addView(text("Switching panels", 14, ACCENT, true));
         o.addView(choices(Store.PANEL_SWITCH, store.panelSwitchStyle(), 2, v -> { store.setInt("pn_switch", v); build(false); }));
         o.addView(text("Fly through: the panel you throw keeps flying off with a spin while the next one flies in. You can also drag a panel and let go, or flick it.", 11, MUTED, false));
+        o.addView(text("Tapping an app", 14, ACCENT, true));
+        o.addView(choices(TapFx.NAMES, store.panelTapFx(), 2, v -> { store.setInt("pn_tap", v); build(false); }));
+        o.addView(toggle("Blur everything except the tapped app", store.panelTapBlur(), b -> store.setBool("pn_tap_blur", b)));
+        o.addView(text("Water drop: the rest of the panel blurs while the app stays sharp, and ripples spread out from it like a drop hitting a pool. Blur needs Android 12 or newer.", 11, MUTED, false));
         o.addView(text("Closing", 14, ACCENT, true));
         o.addView(choices(Store.PANEL_CLOSE, store.panelCloseStyle(), 3, v -> { store.setInt("pn_close", v); build(false); }));
         o.addView(toggle("Shatter when I use a bar gesture while a panel is open", store.panelShatterOnGesture(),
