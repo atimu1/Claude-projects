@@ -448,6 +448,14 @@ final class PanelOverlay {
                 float d = (float) Math.hypot(dx, dy);
                 s.setAlpha(1f - Math.min(0.35f, d / w * 0.35f));
             }
+            @Override public void edgeHold() {
+                if (!editing) {
+                    setEditing(true);
+                    toggleSettings(panels.get(index));
+                } else if (settingsCol == null) {
+                    toggleSettings(panels.get(index));
+                }
+            }
             @Override public void done(float dx, float dy, float vx, float vy) {
                 if (editing) {
                     s.animate().translationX(0).translationY(0).rotation(0).alpha(1f).setDuration(ms(160)).start();
@@ -995,7 +1003,8 @@ final class PanelOverlay {
                 saveSoon();
             });
             setSeek(c, "Icon size", 28, 80, p.iconDp, v -> { p.iconDp = v; if (appsView != null) appsView.build(); saveSoon(); });
-            setSeek(c, "Columns", 2, 7, p.columns, v -> { p.columns = v; if (appsView != null) appsView.build(); saveSoon(); });
+            setStepper(c, "Columns", 1, 10, p.columns, v -> { p.columns = v; if (appsView != null) appsView.build(); saveSoon(); });
+            setStepper(c, "Empty rows at the end", 0, 30, p.extraRows, v -> { p.extraRows = v; if (appsView != null) appsView.build(); saveSoon(); });
             setSwitch(c, "App names", p.appNames, on -> { p.appNames = on; if (appsView != null) appsView.build(); saveSoon(); });
         }
         setSwitch(c, "Panel name at the top", p.showTitle, on -> { p.showTitle = on; saveNow(); rebuildCard(); });
@@ -1050,6 +1059,33 @@ final class PanelOverlay {
             public void onStopTrackingTouch(android.widget.SeekBar s2) { saveNow(); }
         });
         c.addView(sb);
+    }
+
+    /** "Name   −  N  +" */
+    private void setStepper(LinearLayout c, String name, int min, int max, int value, IntSet on) {
+        LinearLayout r = new LinearLayout(svc);
+        r.setGravity(Gravity.CENTER_VERTICAL);
+        r.setPadding(0, dp(6), 0, dp(2));
+        TextView t = new TextView(svc);
+        t.setText(name);
+        t.setTextColor(0xFFF2F4F7);
+        t.setTextSize(12);
+        r.addView(t, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
+        final int[] v = {value};
+        TextView num = new TextView(svc);
+        num.setText(String.valueOf(value));
+        num.setTextColor(0xFFF2F4F7);
+        num.setTextSize(14);
+        num.setTypeface(Typeface.DEFAULT_BOLD);
+        num.setGravity(Gravity.CENTER);
+        TextView minus = chip("−", false);
+        minus.setOnClickListener(x -> { if (v[0] > min) { v[0]--; num.setText(String.valueOf(v[0])); on.set(v[0]); } });
+        TextView plus = chip("+", false);
+        plus.setOnClickListener(x -> { if (v[0] < max) { v[0]++; num.setText(String.valueOf(v[0])); on.set(v[0]); } });
+        r.addView(minus);
+        r.addView(num, new LinearLayout.LayoutParams(dp(36), ViewGroup.LayoutParams.WRAP_CONTENT));
+        r.addView(plus);
+        c.addView(r);
     }
 
     private void setSwitch(LinearLayout c, String name, boolean on, java.util.function.Consumer<Boolean> set) {
@@ -1208,7 +1244,21 @@ final class PanelOverlay {
      * its contents can't scroll further that way, so scrolling a list still works.
      */
     static final class Swipe extends FrameLayout {
-        interface Listener { void drag(float dx, float dy); void done(float dx, float dy, float vx, float vy); }
+        interface Listener {
+            void drag(float dx, float dy);
+            void done(float dx, float dy, float vx, float vy);
+            /** Held still on the panel's edge (its border, not an app or widget). */
+            default void edgeHold() { }
+        }
+
+        private final Runnable hold = () -> {
+            if (!dragging && listener != null) {
+                performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS);
+                held = true;
+                listener.edgeHold();
+            }
+        };
+        private boolean held;
 
         Listener listener;
         View scroll;
@@ -1252,6 +1302,7 @@ final class PanelOverlay {
                     track(e);
                     if (!dragging && startsDrag(e)) {
                         dragging = true;
+                        removeCallbacks(hold);
                         return true;
                     }
                     return false;
@@ -1265,19 +1316,28 @@ final class PanelOverlay {
         public boolean onTouchEvent(MotionEvent e) {
             switch (e.getActionMasked()) {
                 case MotionEvent.ACTION_DOWN:
+                    // a touch on the border itself (nothing inside took it): holding it opens editing
                     sx = e.getRawX();
                     sy = e.getRawY();
                     dragging = false;
+                    held = false;
                     if (vt != null) vt.clear();
                     track(e);
+                    postDelayed(hold, 450);
                     return true;
                 case MotionEvent.ACTION_MOVE:
                     track(e);
-                    if (!dragging && Math.hypot(e.getRawX() - sx, e.getRawY() - sy) > slop) dragging = true;
+                    if (held) return true;
+                    if (!dragging && Math.hypot(e.getRawX() - sx, e.getRawY() - sy) > slop) {
+                        dragging = true;
+                        removeCallbacks(hold);
+                    }
                     if (dragging && listener != null) listener.drag(e.getRawX() - sx, e.getRawY() - sy);
                     return true;
                 case MotionEvent.ACTION_UP:
                 case MotionEvent.ACTION_CANCEL:
+                    removeCallbacks(hold);
+                    if (held) { held = false; return true; }
                     track(e);
                     float vx = 0, vy = 0;
                     if (vt != null) {

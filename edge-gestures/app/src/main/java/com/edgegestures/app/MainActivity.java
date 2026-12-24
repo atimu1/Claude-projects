@@ -1456,7 +1456,8 @@ public class MainActivity extends Activity {
                     })
                     .setNegativeButton("Cancel", null).show();
         }), true));
-        box.addView(slider("Columns", 2, 7, p.columns, v -> String.valueOf(v), v -> { p.columns = v; savePanels(); }));
+        box.addView(slider("Columns", 1, 10, p.columns, v -> String.valueOf(v), v -> { p.columns = v; savePanels(); }));
+        box.addView(slider("Empty rows at the end", 0, 30, p.extraRows, v -> v + (v == 1 ? " row" : " rows"), v -> { p.extraRows = v; savePanels(); }));
         box.addView(slider("Icon size", 28, 80, p.iconDp, v -> v + " dp", v -> { p.iconDp = v; savePanels(); }));
         box.addView(toggle("Show app names", p.appNames, c -> { p.appNames = c; savePanels(); }));
     }

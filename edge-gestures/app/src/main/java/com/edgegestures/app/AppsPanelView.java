@@ -107,7 +107,8 @@ final class AppsPanelView extends FrameLayout {
         int icon = dp(p.iconDp);
         cellH = icon + dp(p.appNames ? 26 : 16);
         int n = list.size();
-        int extra = edit && !p.allApps ? ((cols - n % cols) % cols) + cols : 0;
+        int rowsAfter = Math.max(edit ? 1 : 0, p.extraRows);
+        int extra = p.allApps ? 0 : ((cols - n % cols) % cols) + cols * rowsAfter;
         if (n == 0 && !edit) {
             TextView t = new TextView(getContext());
             t.setText("Hold here to add apps and widgets.");

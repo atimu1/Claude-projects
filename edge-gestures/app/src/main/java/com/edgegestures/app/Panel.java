@@ -37,6 +37,8 @@ final class Panel {
 
     final List<String> apps = new ArrayList<>();
     int columns = 4;
+    /** Empty rows kept at the end of an apps panel, for room to add more. */
+    int extraRows = 1;
     int iconDp = 48;
     boolean appNames = true;
     /** Show every app on the phone, A to Z, instead of a picked list. */
@@ -104,6 +106,7 @@ final class Panel {
         o.put("widgets", w);
         o.put("apps", new JSONArray(apps));
         o.put("cols", columns);
+        o.put("xrows", extraRows);
         o.put("icon", iconDp);
         o.put("names", appNames);
         o.put("all", allApps);
@@ -137,6 +140,7 @@ final class Panel {
         JSONArray a = o.optJSONArray("apps");
         if (a != null) for (int i = 0; i < a.length(); i++) p.apps.add(a.optString(i));
         p.columns = o.optInt("cols", 4);
+        p.extraRows = o.optInt("xrows", 1);
         p.iconDp = o.optInt("icon", 48);
         p.appNames = o.optBoolean("names", true);
         p.allApps = o.optBoolean("all", false);
