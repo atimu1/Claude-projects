@@ -94,6 +94,7 @@ final class PanelOverlay {
         for (int i = 0; i < panels.size(); i++) if (panels.get(i).id.equals(panelId)) index = i;
         side = fromSide;
         editing = false;
+        pullAll();
         settingsCol = null;
         if (!shown) addWindow();
         if (root == null) return;
@@ -185,6 +186,8 @@ final class PanelOverlay {
     /** Closes with the chosen close animation. */
     void close() {
         if (!shown) return;
+        h.removeCallbacks(cloudPush);
+        if (cloudPanel != null) pushNow();
         if (store.panelCloseStyle() == 2 && card != null) {
             int[] loc = new int[2];
             card.getLocationOnScreen(loc);
@@ -210,6 +213,8 @@ final class PanelOverlay {
     /** Breaks the panel into hundreds of pieces that fly out from (fx, fy). */
     void shatter(float fx, float fy) {
         if (!shown) return;
+        h.removeCallbacks(cloudPush);
+        if (cloudPanel != null) pushNow();
         shown = false;
         h.removeCallbacks(saveNotes);
         saveNow();
@@ -391,6 +396,17 @@ final class PanelOverlay {
                 s.scroll = appsView.sv;
                 break;
             case Panel.NOTES: body = notesBody(p, ink, muted); s.scroll = body; break;
+            case Panel.TODO: {
+                ScrollView tsv = new ScrollView(svc);
+                tsv.setVerticalScrollBarEnabled(false);
+                LinearLayout tl = new LinearLayout(svc);
+                tl.setOrientation(LinearLayout.VERTICAL);
+                tsv.addView(tl);
+                fillTodo(tl, p, ink, muted, -1);
+                body = tsv;
+                s.scroll = tsv;
+                break;
+            }
             default: body = widgetsBody(p, w - dp(20), muted); s.scroll = body; break;
         }
         col.addView(body, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1));
@@ -641,6 +657,7 @@ final class PanelOverlay {
                 p.notes = ed.toString();
                 h.removeCallbacks(saveNotes);
                 h.postDelayed(saveNotes, 600);
+                cloudSoon(p);
             }
         });
         return e;
@@ -655,6 +672,122 @@ final class PanelOverlay {
     private void saveSoon() {
         h.removeCallbacks(saveNotes);
         h.postDelayed(saveNotes, 400);
+    }
+
+    // ---------------------------------------------------------------- built-in to-do list
+
+    /** Rows: checkbox, editable text, x. Open items first, done items after. A box at the end adds items. */
+    private void fillTodo(LinearLayout tl, Panel p, int ink, int muted, int focusIndex) {
+        tl.removeAllViews();
+        List<Integer> order = new ArrayList<>();
+        for (int i = 0; i < p.todos.size(); i++) if (!"1".equals(p.todos.get(i)[1])) order.add(i);
+        for (int i = 0; i < p.todos.size(); i++) if ("1".equals(p.todos.get(i)[1])) order.add(i);
+        for (int i : order) {
+            String[] t = p.todos.get(i);
+            boolean done = "1".equals(t[1]);
+            LinearLayout r = new LinearLayout(svc);
+            r.setGravity(Gravity.CENTER_VERTICAL);
+            android.widget.CheckBox cb = new android.widget.CheckBox(svc);
+            cb.setChecked(done);
+            cb.setButtonTintList(android.content.res.ColorStateList.valueOf(ink));
+            cb.setOnCheckedChangeListener((b, c) -> {
+                t[1] = c ? "1" : "0";
+                todoChanged(p);
+                h.post(() -> fillTodo(tl, p, ink, muted, -1));
+            });
+            r.addView(cb);
+            EditText e = new EditText(svc);
+            e.setText(t[0]);
+            e.setTextSize(15);
+            e.setTextColor(done ? muted : ink);
+            if (done) e.setPaintFlags(e.getPaintFlags() | android.graphics.Paint.STRIKE_THRU_TEXT_FLAG);
+            e.setBackground(null);
+            e.setPadding(dp(2), dp(4), dp(2), dp(4));
+            e.addTextChangedListener(new TextWatcher() {
+                public void beforeTextChanged(CharSequence s, int a, int b, int c) { }
+                public void onTextChanged(CharSequence s, int a, int b, int c) { }
+                public void afterTextChanged(Editable ed) { t[0] = ed.toString(); todoChanged(p); }
+            });
+            r.addView(e, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
+            TextView x = new TextView(svc);
+            x.setText("✕");
+            x.setTextColor(muted);
+            x.setTextSize(14);
+            x.setPadding(dp(10), dp(6), dp(6), dp(6));
+            x.setOnClickListener(v -> {
+                p.todos.remove(t);
+                todoChanged(p);
+                fillTodo(tl, p, ink, muted, -1);
+            });
+            r.addView(x);
+            tl.addView(r);
+        }
+        EditText add = new EditText(svc);
+        add.setHint("+ Add a task");
+        add.setHintTextColor(muted);
+        add.setTextColor(ink);
+        add.setTextSize(15);
+        add.setSingleLine(true);
+        add.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_DONE);
+        add.setBackground(null);
+        add.setPadding(dp(10), dp(10), dp(4), dp(10));
+        add.setOnEditorActionListener((tv, id, ev) -> {
+            String txt = add.getText().toString().trim();
+            if (!txt.isEmpty()) {
+                p.todos.add(new String[]{txt, "0"});
+                todoChanged(p);
+                fillTodo(tl, p, ink, muted, 1);   // keep typing the next one
+            }
+            return true;
+        });
+        tl.addView(add);
+        if (focusIndex >= 0) add.post(add::requestFocus);
+    }
+
+    private void todoChanged(Panel p) {
+        saveSoon();
+        cloudSoon(p);
+    }
+
+    // ---------------------------------------------------------------- cloud copy (Google Drive file)
+
+    private Panel cloudPanel;
+    private final Runnable cloudPush = this::pushNow;
+
+    private void cloudSoon(Panel p) {
+        if (!CloudSync.linked(p)) return;
+        cloudPanel = p;
+        h.removeCallbacks(cloudPush);
+        h.postDelayed(cloudPush, 1500);
+    }
+
+    private void pushNow() {
+        Panel p = cloudPanel;
+        if (p == null) return;
+        Context app = svc.getApplicationContext();
+        new Thread(() -> {
+            String wrote = CloudSync.push(app, p);
+            if (wrote != null) h.post(() -> { p.cloudLast = wrote; saveNow(); });
+        }).start();
+    }
+
+    /** When panels open: pick up anything edited in the file elsewhere (e.g. on a laptop). */
+    private void pullAll() {
+        if (panels == null) return;
+        Context app = svc.getApplicationContext();
+        for (Panel p : panels) {
+            if (!CloudSync.linked(p)) continue;
+            new Thread(() -> {
+                String text = CloudSync.pull(app, p.cloudUri);
+                if (text == null || text.equals(p.cloudLast) || text.equals(CloudSync.render(p))) return;
+                h.post(() -> {
+                    CloudSync.parseInto(p, text);
+                    p.cloudLast = text;
+                    saveNow();
+                    if (shown && !editing && panels.indexOf(p) == index) rebuildCard();
+                });
+            }).start();
+        }
     }
 
     private final AppsPanelView.Host appsHost = new AppsPanelView.Host() {

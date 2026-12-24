@@ -148,12 +148,14 @@ final class ZoneView extends View {
         double a = Math.toDegrees(Math.atan2(-dy, in));
         if (Math.abs(a) > 157.5) return TOWARD_EDGE;  // toward the edge: not a gesture
         int d;
-        if (Math.abs(a) <= 22.5) d = Zone.OUT;
+        // How far a swipe can tilt and still count as straight Out (set by Diagonal sensitivity).
+        double out = svc.outAngle;
+        if (Math.abs(a) <= out) d = Zone.OUT;
         else if (a > 0 && a <= 67.5) d = Zone.DIAG_UP;
         else if (a < 0 && a >= -67.5) d = Zone.DIAG_DOWN;
         else d = a > 0 ? Zone.UP : Zone.DOWN;
         if ((d == Zone.DIAG_UP || d == Zone.DIAG_DOWN) && !zone.has(d)) {
-            d = Math.abs(a) <= 45 ? Zone.OUT : (a > 0 ? Zone.UP : Zone.DOWN);
+            d = Math.abs(a) <= (out + 67.5) / 2 ? Zone.OUT : (a > 0 ? Zone.UP : Zone.DOWN);
         }
         return d;
     }

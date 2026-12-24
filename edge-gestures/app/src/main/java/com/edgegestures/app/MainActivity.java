@@ -54,7 +54,8 @@ public class MainActivity extends Activity {
     interface Pick { void pick(String code); }
 
     private static final int TAB_FEEL = -1, TAB_UPDATE = -2, TAB_FX = -3, PTAB_LOOK = -10, PTAB_FX = -11;
-    private static final int REQ_BIND = 71, REQ_CONFIG = 72;
+    private static final int REQ_BIND = 71, REQ_CONFIG = 72, REQ_CLOUD_NEW = 73, REQ_CLOUD_OPEN = 74;
+    private String cloudFor;
 
     /** Bottom bar: Gestures (false) or Panels (true). */
     private boolean panelsMode;
@@ -610,6 +611,9 @@ public class MainActivity extends Activity {
             feel.addView(slider("Hold time", 150, 1200, store.holdMs(),
                     v -> v + " ms", v -> store.setInt("hold_ms", v)));
             feel.addView(text("How long to keep still after a swipe for the \"& hold\" gestures.", 11, MUTED, false));
+            feel.addView(slider("Diagonal sensitivity", 0, 100, store.diagSensitivity(),
+                    v -> "Out allows " + Math.round(60 - v * 0.5) + "° of tilt", v -> store.setInt("diag_sens", v)));
+            feel.addView(text("Lower = a slightly angled Out swipe stays Out (Back) instead of becoming Diagonal. Higher = diagonals trigger more easily. It used to be 75.", 11, MUTED, false));
             feel.addView(toggle("Vibrate when a gesture fires", store.vibrate(), c -> store.setBool("vibrate", c)));
             feel.addView(toggle("Light up a bar while your finger is on it", store.highlight(), c -> store.setBool("highlight", c)));
             feel.addView(toggle("Turn off when the phone is sideways", store.offInLandscape(), c -> store.setBool("off_landscape", c)));
@@ -1091,10 +1095,11 @@ public class MainActivity extends Activity {
 
     private void addPanel() {
         String[] kinds = {"Widgets (notes, to-do lists, weather…)", "Apps (a grid of app icons you pick)",
-                "Notes (a note you type in the panel)", "All apps (every app, A to Z)"};
+                "Notes (a note you type in the panel)", "To-do list (type and tick off tasks in the panel)",
+                "All apps (every app, A to Z)"};
         dialog().setTitle("What kind of panel?")
                 .setItems(kinds, (d, w) -> {
-                    if (w == 3) {
+                    if (w == 4) {
                         panels.add(Panel.allAppsPanel());
                         savePanels();
                         open.add("pbind");
@@ -1103,7 +1108,7 @@ public class MainActivity extends Activity {
                     }
                     Panel p = new Panel();
                     p.type = w;
-                    p.name = w == Panel.APPS ? "Apps" : w == Panel.NOTES ? "Notes" : "Widgets";
+                    p.name = w == Panel.APPS ? "Apps" : w == Panel.NOTES ? "Notes" : w == Panel.TODO ? "To-do" : "Widgets";
                     if (w == Panel.APPS) p.widthDp = 320;
                     panels.add(p);
                     savePanels();
@@ -1182,11 +1187,14 @@ public class MainActivity extends Activity {
 
         // contents
         String contentSum = p.type == Panel.WIDGETS ? p.widgets.size() + " widget" + (p.widgets.size() == 1 ? "" : "s")
-                : p.type == Panel.APPS ? p.apps.size() + " app" + (p.apps.size() == 1 ? "" : "s") : "note";
-        LinearLayout content = section("pcontent", p.type == Panel.WIDGETS ? "Widgets" : p.type == Panel.APPS ? "Apps" : "Note", contentSum);
+                : p.type == Panel.APPS ? p.apps.size() + " app" + (p.apps.size() == 1 ? "" : "s")
+                : p.type == Panel.TODO ? p.todos.size() + " task" + (p.todos.size() == 1 ? "" : "s") : "note";
+        LinearLayout content = section("pcontent", p.type == Panel.WIDGETS ? "Widgets" : p.type == Panel.APPS ? "Apps"
+                : p.type == Panel.TODO ? "Tasks" : "Note", contentSum);
         if (content != null) {
             if (p.type == Panel.WIDGETS) widgetsEditor(content, p);
             else if (p.type == Panel.APPS) appsEditor(content, p);
+            else if (p.type == Panel.TODO) todoEditor(content, p);
             else {
                 EditText note = new EditText(this);
                 note.setText(p.notes);
@@ -1196,12 +1204,14 @@ public class MainActivity extends Activity {
                 note.addTextChangedListener(new TextWatcher() {
                     public void beforeTextChanged(CharSequence s, int a, int b, int c) { }
                     public void onTextChanged(CharSequence s, int a, int b, int c) { }
-                    public void afterTextChanged(Editable e) { p.notes = e.toString(); savePanels(); }
+                    public void afterTextChanged(Editable e) { p.notes = e.toString(); savePanels(); cloudPushSoon(p); }
                 });
                 content.addView(note);
                 content.addView(text("You can also type straight into it while the panel is open.", 11, MUTED, false));
             }
         }
+
+        if (p.type == Panel.NOTES || p.type == Panel.TODO) cloudSection(p);
 
         // size and side
         String sideName = p.side == Panel.FOLLOW ? "follows swipe" : p.side == Zone.LEFT ? "left" : "right";
@@ -1239,6 +1249,145 @@ public class MainActivity extends Activity {
                     savePanels();
                     selectP(panels.isEmpty() ? PTAB_LOOK : 0);
                 }).setNegativeButton("Cancel", null).show(), false));
+    }
+
+    // ---- to-do editor (the same list you type into in the panel)
+
+    private void todoEditor(LinearLayout box, Panel p) {
+        for (String[] t : new ArrayList<>(p.todos)) {
+            LinearLayout r = new LinearLayout(this);
+            r.setGravity(Gravity.CENTER_VERTICAL);
+            android.widget.CheckBox cb = new android.widget.CheckBox(this);
+            cb.setChecked("1".equals(t[1]));
+            cb.setOnCheckedChangeListener((b, c) -> { t[1] = c ? "1" : "0"; savePanels(); cloudPushSoon(p); });
+            r.addView(cb);
+            TextView name = text(t[0], 14, INK, false);
+            r.addView(name, weight(1));
+            TextView x = text("✕", 15, MUTED, true);
+            x.setPadding(dp(10), dp(6), dp(4), dp(6));
+            x.setOnClickListener(v -> { p.todos.remove(t); savePanels(); cloudPushSoon(p); build(false); });
+            r.addView(x);
+            box.addView(r);
+        }
+        EditText add = new EditText(this);
+        add.setHint("+ Add a task");
+        add.setTextColor(INK);
+        add.setHintTextColor(MUTED);
+        add.setSingleLine(true);
+        add.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_DONE);
+        add.setOnEditorActionListener((tv, id, ev) -> {
+            String s = add.getText().toString().trim();
+            if (!s.isEmpty()) {
+                p.todos.add(new String[]{s, "0"});
+                savePanels();
+                cloudPushSoon(p);
+                build(false);
+            }
+            return true;
+        });
+        box.addView(add);
+        box.addView(text("You can also add, edit, tick and remove tasks right in the panel.", 11, MUTED, false));
+    }
+
+    // ---- cloud copy in a Google Drive file
+
+    private void cloudSection(Panel p) {
+        boolean linked = CloudSync.linked(p);
+        LinearLayout c = section("pcloud", "Cloud copy", linked ? "saving to Google Drive" : "not set up");
+        if (c == null) return;
+        if (linked) {
+            c.addView(text("Saving to: " + CloudSync.fileName(this, p.cloudUri), 14, INK, true));
+            c.addView(text("Every change is copied to this file a moment later. Open it on a laptop at drive.google.com. If you edit it there, the panel picks up the changes the next time it opens.", 11, MUTED, false));
+            c.addView(button("Save a copy now", v -> { cloudPushNow(p); Toast.makeText(this, "Saved", Toast.LENGTH_SHORT).show(); }, false));
+            c.addView(button("Stop copying to this file", v -> {
+                try {
+                    getContentResolver().releasePersistableUriPermission(Uri.parse(p.cloudUri),
+                            Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_WRITE_URI_PERMISSION);
+                } catch (RuntimeException ignored) { }
+                p.cloudUri = "";
+                p.cloudLast = "";
+                savePanels();
+                build(false);
+            }, false));
+        } else {
+            c.addView(text("Google Keep doesn't let other apps save into it, so this keeps your text in a file in your Google Drive instead: backed up, there on a new phone, and readable on your laptop.", 11, MUTED, false));
+            c.addView(button("Save to a new file in Google Drive", v -> {
+                cloudFor = p.id;
+                Intent i = new Intent(Intent.ACTION_CREATE_DOCUMENT)
+                        .addCategory(Intent.CATEGORY_OPENABLE)
+                        .setType("text/plain")
+                        .putExtra(Intent.EXTRA_TITLE, p.name + ".txt");
+                try {
+                    startActivityForResult(i, REQ_CLOUD_NEW);
+                    Toast.makeText(this, "Pick Drive in the menu (☰), choose a folder, then Save", Toast.LENGTH_LONG).show();
+                } catch (RuntimeException e) {
+                    Toast.makeText(this, "No file picker found", Toast.LENGTH_LONG).show();
+                }
+            }, true));
+            c.addView(button("Use a file I already have (new phone)", v -> {
+                cloudFor = p.id;
+                Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT)
+                        .addCategory(Intent.CATEGORY_OPENABLE)
+                        .setType("text/*");
+                try {
+                    startActivityForResult(i, REQ_CLOUD_OPEN);
+                } catch (RuntimeException e) {
+                    Toast.makeText(this, "No file picker found", Toast.LENGTH_LONG).show();
+                }
+            }, false));
+        }
+    }
+
+    private void cloudPicked(int req, int result, Intent data) {
+        if (result != RESULT_OK || data == null || data.getData() == null || cloudFor == null) return;
+        Uri uri = data.getData();
+        try {
+            getContentResolver().takePersistableUriPermission(uri,
+                    Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_WRITE_URI_PERMISSION);
+        } catch (RuntimeException ignored) { }
+        for (Panel p : panels) {
+            if (!p.id.equals(cloudFor)) continue;
+            p.cloudUri = uri.toString();
+            if (req == REQ_CLOUD_OPEN) {
+                new Thread(() -> {
+                    String text = CloudSync.pull(this, p.cloudUri);
+                    runOnUiThread(() -> {
+                        if (text != null) {
+                            CloudSync.parseInto(p, text);
+                            p.cloudLast = text;
+                            Toast.makeText(this, "Loaded from " + CloudSync.fileName(this, p.cloudUri), Toast.LENGTH_LONG).show();
+                        } else {
+                            Toast.makeText(this, "Couldn't read that file", Toast.LENGTH_LONG).show();
+                        }
+                        savePanels();
+                        build(false);
+                    });
+                }).start();
+            } else {
+                savePanels();
+                cloudPushNow(p);
+                build(false);
+            }
+        }
+        cloudFor = null;
+    }
+
+    private Panel cloudPending;
+    private final Runnable cloudPushRun = () -> { if (cloudPending != null) cloudPushNow(cloudPending); };
+
+    private void cloudPushSoon(Panel p) {
+        if (!CloudSync.linked(p)) return;
+        cloudPending = p;
+        h.removeCallbacks(cloudPushRun);
+        h.postDelayed(cloudPushRun, 1500);
+    }
+
+    private void cloudPushNow(Panel p) {
+        if (!CloudSync.linked(p)) return;
+        new Thread(() -> {
+            String wrote = CloudSync.push(getApplicationContext(), p);
+            if (wrote != null) runOnUiThread(() -> { p.cloudLast = wrote; savePanels(); });
+        }).start();
     }
 
     private void pickBinding(Panel p) {
@@ -1486,6 +1635,10 @@ public class MainActivity extends Activity {
     @Override
     protected void onActivityResult(int req, int result, Intent data) {
         super.onActivityResult(req, result, data);
+        if (req == REQ_CLOUD_NEW || req == REQ_CLOUD_OPEN) {
+            cloudPicked(req, result, data);
+            return;
+        }
         if (pendingWidget < 0 || (req != REQ_BIND && req != REQ_CONFIG)) return;
         int id = pendingWidget;
         if (result != RESULT_OK) {

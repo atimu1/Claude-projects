@@ -45,6 +45,8 @@ public class EdgeService extends AccessibilityService
     // Cached settings, read by ZoneView.
     float swipePx = 60;
     int holdMs = 450;
+    /** Swipes tilted up to this many degrees still count as straight Out. */
+    double outAngle = 40;
     boolean highlight = true;
     /** Test mode: every bar shows (even ones that are off), swipes buzz and say what they'd do, nothing launches. */
     boolean testMode;
@@ -121,6 +123,7 @@ public class EdgeService extends AccessibilityService
     private void readSettings() {
         swipePx = dp(store.swipeDp());
         holdMs = store.holdMs();
+        outAngle = store.outAngle();
         highlight = store.highlight();
         vibrate = store.vibrate();
         passDelay = store.p.getInt("pass_delay", 60);

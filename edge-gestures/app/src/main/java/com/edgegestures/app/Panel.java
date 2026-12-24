@@ -9,8 +9,8 @@ import java.util.List;
 
 /** One edge panel: a column of widgets, a grid of apps, or a note. */
 final class Panel {
-    static final int WIDGETS = 0, APPS = 1, NOTES = 2;
-    static final String[] TYPE_LABELS = {"Widgets", "Apps", "Notes"};
+    static final int WIDGETS = 0, APPS = 1, NOTES = 2, TODO = 3;
+    static final String[] TYPE_LABELS = {"Widgets", "Apps", "Notes", "To-do list"};
     /** Which edge it slides in from. FOLLOW = the edge you swiped from. */
     static final int FOLLOW = -1;
 
@@ -43,6 +43,13 @@ final class Panel {
     boolean allApps;
 
     String notes = "";
+
+    /** To-do items: {text, "1" if done}. */
+    final List<String[]> todos = new ArrayList<>();
+
+    /** A text file (usually in Google Drive) this panel's notes / to-dos are copied to, and what was last written there. */
+    String cloudUri = "";
+    String cloudLast = "";
 
     static Panel allAppsPanel() {
         Panel p = new Panel();
@@ -101,6 +108,11 @@ final class Panel {
         o.put("names", appNames);
         o.put("all", allApps);
         o.put("notes", notes);
+        JSONArray td = new JSONArray();
+        for (String[] t : todos) td.put(new JSONArray().put(t[0]).put(t[1]));
+        o.put("todos", td);
+        o.put("cloud", cloudUri);
+        o.put("cloudLast", cloudLast);
         return o;
     }
 
@@ -130,6 +142,13 @@ final class Panel {
         p.allApps = o.optBoolean("all", false);
         p.showTitle = o.optBoolean("title", !p.allApps);
         p.notes = o.optString("notes", "");
+        JSONArray td = o.optJSONArray("todos");
+        if (td != null) for (int i = 0; i < td.length(); i++) {
+            JSONArray t = td.optJSONArray(i);
+            if (t != null) p.todos.add(new String[]{t.optString(0, ""), t.optString(1, "0")});
+        }
+        p.cloudUri = o.optString("cloud", "");
+        p.cloudLast = o.optString("cloudLast", "");
         return p;
     }
 }

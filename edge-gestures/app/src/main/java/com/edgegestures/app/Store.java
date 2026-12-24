@@ -401,6 +401,10 @@ final class Store {
     int swipeDp() { return p.getInt("swipe_dp", 28); }
     /** How long to stay still after a swipe for the "& hold" version. */
     int holdMs() { return p.getInt("hold_ms", 450); }
+    /** Diagonal sensitivity, 0-100: higher = diagonals trigger more easily. */
+    int diagSensitivity() { return p.getInt("diag_sens", 40); }
+    /** The tilt (degrees) up to which a swipe still counts as straight Out: 60 at 0, 10 at 100. */
+    double outAngle() { return 60 - diagSensitivity() * 0.5; }
     boolean vibrate() { return p.getBoolean("vibrate", true); }
     boolean highlight() { return p.getBoolean("highlight", false); }
     boolean offInLandscape() { return p.getBoolean("off_landscape", false); }
