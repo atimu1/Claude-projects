@@ -171,6 +171,9 @@ final class Store {
     }
 
     void upgradeLayout() {
+        if (!p.getBoolean("gap_off_v1", false)) {
+            p.edit().putBoolean("gap_off_v1", true).putBoolean("gap_r_on", false).apply();
+        }
         if (!p.getBoolean("his_apps_v1", false)) {
             p.edit().putBoolean("his_apps_v1", true).apply();
             List<Panel> ps = panels();
@@ -368,7 +371,7 @@ final class Store {
 
     private static String sk(int side) { return side == Zone.LEFT ? "l" : "r"; }
     /** Right edge starts with a gap where Honor's sidebar handle sits. */
-    boolean gapOn(int side) { return p.getBoolean("gap_" + sk(side) + "_on", side == Zone.RIGHT); }
+    boolean gapOn(int side) { return p.getBoolean("gap_" + sk(side) + "_on", false); }
     int gapTop(int side) { return p.getInt("gap_" + sk(side) + "_top", 40); }
     int gapBottom(int side) { return p.getInt("gap_" + sk(side) + "_bot", 52); }
 

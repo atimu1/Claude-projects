@@ -1728,25 +1728,82 @@ public class MainActivity extends Activity {
         return box;
     }
 
+    /** A slider with its name, a small box to type an exact number, and the value in words. */
     private LinearLayout slider(String name, int min, int max, int value, Fmt fmt, Num on) {
         LinearLayout box = new LinearLayout(this);
         box.setOrientation(LinearLayout.VERTICAL);
         box.setPadding(0, dp(6), 0, 0);
-        TextView t = text(name + ": " + fmt.f(value), 13, INK, false);
-        box.addView(t);
+
+        LinearLayout head = new LinearLayout(this);
+        head.setGravity(Gravity.CENTER_VERTICAL);
+        TextView t = text(name, 13, INK, false);
+        head.addView(t);
+        EditText num = new EditText(this);
+        num.setText(String.valueOf(value));
+        num.setInputType(InputType.TYPE_CLASS_NUMBER);
+        num.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_DONE);
+        num.setSingleLine(true);
+        num.setTextSize(13);
+        num.setTextColor(INK);
+        num.setGravity(Gravity.CENTER);
+        num.setPadding(dp(4), dp(2), dp(4), dp(2));
+        num.setSelectAllOnFocus(true);
+        num.setContentDescription(name + " number");
+        GradientDrawable nb = new GradientDrawable();
+        nb.setCornerRadius(dp(8));
+        nb.setStroke(dp(1), MUTED);
+        num.setBackground(nb);
+        LinearLayout.LayoutParams nlp = new LinearLayout.LayoutParams(dp(54), ViewGroup.LayoutParams.WRAP_CONTENT);
+        nlp.setMargins(dp(8), 0, dp(8), 0);
+        head.addView(num, nlp);
+        TextView unit = text(fmt.f(value), 12, MUTED, false);
+        unit.setMaxLines(1);
+        unit.setEllipsize(TextUtils.TruncateAt.END);
+        head.addView(unit, weight(1));
+        box.addView(head);
+
         SeekBar s = new SeekBar(this);
         s.setMax(max - min);
         s.setProgress(Math.max(0, Math.min(max - min, value - min)));
         s.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
             public void onProgressChanged(SeekBar sb, int p, boolean user) {
                 if (!user) return;
-                t.setText(name + ": " + fmt.f(p + min));
+                unit.setText(fmt.f(p + min));
+                num.setText(String.valueOf(p + min));
                 on.set(p + min);
             }
             public void onStartTrackingTouch(SeekBar sb) { }
             public void onStopTrackingTouch(SeekBar sb) { build(false); }
         });
         box.addView(s);
+
+        // typing a number: applied when you press Done or tap elsewhere
+        Runnable apply = () -> {
+            int v;
+            try {
+                v = Integer.parseInt(num.getText().toString().trim());
+            } catch (NumberFormatException e) {
+                v = s.getProgress() + min;
+            }
+            v = Math.max(min, Math.min(max, v));
+            if (v != s.getProgress() + min) {
+                s.setProgress(v - min);
+                unit.setText(fmt.f(v));
+                on.set(v);
+            }
+            num.setText(String.valueOf(v));
+        };
+        num.setOnEditorActionListener((tv, id, ev) -> {
+            if (id != android.view.inputmethod.EditorInfo.IME_ACTION_DONE) return false;
+            apply.run();
+            android.view.inputmethod.InputMethodManager imm =
+                    (android.view.inputmethod.InputMethodManager) getSystemService(INPUT_METHOD_SERVICE);
+            if (imm != null) imm.hideSoftInputFromWindow(num.getWindowToken(), 0);
+            num.clearFocus();
+            h.post(() -> build(false));
+            return true;
+        });
+        num.setOnFocusChangeListener((v, f) -> { if (!f) apply.run(); });
         return box;
     }
 
