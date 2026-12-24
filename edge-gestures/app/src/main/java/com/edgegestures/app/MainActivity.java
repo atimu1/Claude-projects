@@ -723,7 +723,7 @@ public class MainActivity extends Activity {
 
         // Rules: which bars and gestures get which animations.
         LinearLayout speed = card();
-        speed.addView(slider("Speed", 25, 300, store.fxSpeed(), v -> v == 100 ? "normal" : (v < 100 ? "slower · " : "faster · ") + v + "%",
+        speed.addView(slider("Speed", 25, 500, store.fxSpeed(), v -> v == 100 ? "normal" : (v < 100 ? "slower · " : "faster · ") + v + "%",
                 v -> store.setInt("fx_speed_pct", v)));
         speed.addView(text("Left = slow motion, right = snappier. Applies to every animation; try it in the box above.", 11, MUTED, false));
         pane.addView(speed);

@@ -260,7 +260,7 @@ final class FxView extends View {
         f.g = g;
         f.start = SystemClock.uptimeMillis();
         float speedUp = id.equals("ripple") ? (float) Math.sqrt(Math.max(1, g.k)) : 1f;
-        f.dur = type == 3 ? BASE_MS[type] : Math.max(120, Math.round(BASE_MS[type] * lenMul / speedUp));
+        f.dur = type == 3 ? BASE_MS[type] : Math.max(40, Math.round(BASE_MS[type] * lenMul / speedUp));
         f.seed = rnd.nextLong();
         Random r = new Random(f.seed);
         int n = id.equals("fireworks") ? 48 : id.equals("confetti") ? 60 : id.equals("bubbles") ? 22
