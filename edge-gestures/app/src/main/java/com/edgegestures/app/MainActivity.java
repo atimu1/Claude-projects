@@ -534,7 +534,7 @@ public class MainActivity extends Activity {
                     v -> v + " ms", v -> store.setInt("hold_ms", v)));
             feel.addView(text("How long to keep still after a swipe for the \"& hold\" gestures.", 11, MUTED, false));
             feel.addView(toggle("Vibrate when a gesture fires", store.vibrate(), c -> store.setBool("vibrate", c)));
-            feel.addView(toggle("Light up a bar while touching it", store.highlight(), c -> store.setBool("highlight", c)));
+            feel.addView(toggle("Light up a bar while your finger is on it", store.highlight(), c -> store.setBool("highlight", c)));
             feel.addView(toggle("Turn off when the phone is sideways", store.offInLandscape(), c -> store.setBool("off_landscape", c)));
             Set<String> ex = store.excluded();
             feel.addView(button(ex.isEmpty() ? "Turn off in certain apps…"

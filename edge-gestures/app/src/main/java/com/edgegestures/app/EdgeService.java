@@ -289,22 +289,31 @@ public class EdgeService extends AccessibilityService
             lastToast = android.widget.Toast.makeText(this, "Test · " + z.name + " · " + gname + " → " + what,
                     android.widget.Toast.LENGTH_SHORT);
             lastToast.show();
+        } else if ("screenshot".equals(code)) {
+            // Wait a moment so the bar and animations aren't in the picture.
+            h.postDelayed(() -> Actions.perform(this, code), 120);
+            buzz();
+            h.postDelayed(() -> { try { playFx(z, slot, g); } catch (RuntimeException ignored) { } }, 700);
+            return;
         } else {
             Actions.perform(this, code);
         }
-        // 2. The buzz.
-        if (vibrate && vib != null && vib.hasVibrator()) {
-            try {
-                if (Build.VERSION.SDK_INT >= 29) vib.vibrate(VibrationEffect.createPredefined(VibrationEffect.EFFECT_TICK));
-                else vib.vibrate(VibrationEffect.createOneShot(15, VibrationEffect.DEFAULT_AMPLITUDE));
-            } catch (RuntimeException ignored) { }
-        }
+        buzz();
         // 3. Animations on the next frame, so they never hold up the action.
         h.post(() -> {
             try {
                 playFx(z, slot, g);
             } catch (RuntimeException ignored) { }
         });
+    }
+
+    private void buzz() {
+        if (vibrate && vib != null && vib.hasVibrator()) {
+            try {
+                if (Build.VERSION.SDK_INT >= 29) vib.vibrate(VibrationEffect.createPredefined(VibrationEffect.EFFECT_TICK));
+                else vib.vibrate(VibrationEffect.createOneShot(15, VibrationEffect.DEFAULT_AMPLITUDE));
+            } catch (RuntimeException ignored) { }
+        }
     }
 
     // ---- animations

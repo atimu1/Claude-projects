@@ -43,7 +43,7 @@ final class ZoneView extends View {
         String hold = zone.actions[dir + Zone.DIRS];
         if (svc.testMode || (hold != null && !hold.isEmpty())) {
             done = true;
-            svc.fire(zone, dir + Zone.DIRS, gest(ax, ay));
+            fireNow(dir + Zone.DIRS, gest(ax, ay));
         }
     }
 
@@ -89,6 +89,13 @@ final class ZoneView extends View {
         }
     }
 
+    /** A gesture fired: drop the touch highlight right away so only the animation shows. */
+    private void fireNow(int slot, FxView.Gest g) {
+        pressed = false;
+        invalidate();
+        svc.fire(zone, slot, g);
+    }
+
     private void up(float x, float y, long t) {
         if (done) return;
         if (dir >= 0) {
@@ -96,7 +103,7 @@ final class ZoneView extends View {
             String hold = zone.actions[dir + Zone.DIRS];
             boolean hasNormal = normal != null && !normal.isEmpty();
             boolean hasHold = hold != null && !hold.isEmpty();
-            if (hasNormal || svc.testMode) svc.fire(zone, dir, gest(x, y));
+            if (hasNormal || svc.testMode) fireNow(dir, gest(x, y));
             else if (!hasHold) svc.replay(new ArrayList<>(pts), t - t0, false);
             // A swipe meant for a "& hold" action that wasn't held does nothing.
             return;
@@ -175,8 +182,8 @@ final class ZoneView extends View {
                 y0 = ay = y;
                 t0 = t;
                 add(x, y, t);
-                pressed = true;
-                invalidate();
+                pressed = svc.highlight;
+                if (pressed) invalidate();
                 return true;
 
             case MotionEvent.ACTION_MOVE:
@@ -198,7 +205,7 @@ final class ZoneView extends View {
                         if (hasNormal && !hasHold && !svc.testMode) {
                             // Nothing to wait for: act now so it feels instant.
                             done = true;
-                            svc.fire(zone, dir, gest(x, y));
+                            fireNow(dir, gest(x, y));
                         } else if (hasHold || svc.testMode) {
                             ax = x;
                             ay = y;

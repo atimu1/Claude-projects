@@ -217,7 +217,7 @@ final class Store {
     /** How long to stay still after a swipe for the "& hold" version. */
     int holdMs() { return p.getInt("hold_ms", 450); }
     boolean vibrate() { return p.getBoolean("vibrate", true); }
-    boolean highlight() { return p.getBoolean("highlight", true); }
+    boolean highlight() { return p.getBoolean("highlight", false); }
     boolean offInLandscape() { return p.getBoolean("off_landscape", false); }
 
     Set<String> excluded() { return new HashSet<>(p.getStringSet("excluded", new HashSet<>())); }
