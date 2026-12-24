@@ -45,7 +45,7 @@ import java.util.Set;
 
 /**
  * Tabs down the left: one per edge bar (each with its own on/off switch), then
- * "Feel & colors" and "Update". The chosen tab's options fill the right side.
+ * "FX" and "Update". The chosen tab's options fill the right side.
  */
 public class MainActivity extends Activity {
 
@@ -77,7 +77,7 @@ public class MainActivity extends Activity {
     /** What a swipe in the preview box plays. */
     private List<String> previewFx;
     private ScrollView railScroll, paneScroll;
-    private int BG, INK, MUTED, ACCENT, CARD;
+    private int BG, INK, MUTED, ACCENT, CARD, BTN;
     private boolean light;
 
     private TextView updateText;
@@ -173,6 +173,7 @@ public class MainActivity extends Activity {
         if (tab >= zones.size()) tab = zones.isEmpty() ? TAB_FEEL : zones.size() - 1;
         BG = store.appBg();
         ACCENT = store.accent();
+        BTN = dim(ACCENT, store.p.getInt("btn_bright", 100));
         light = isLight(BG);
         INK = light ? 0xFF1F2933 : 0xFFF5F1E8;
         MUTED = light ? 0xFF5B6670 : 0xFFAAB4BE;
@@ -209,11 +210,11 @@ public class MainActivity extends Activity {
         bar.setPadding(dp(14), dp(2), dp(12), dp(6));
         bar.addView(text("Edge Gestures", 18, INK, true), weight(1));
         boolean testing = store.p.getBoolean("test_mode", false);
-        TextView test = text(testing ? "● Testing" : "Test bars", 13, testing ? (isLight(ACCENT) ? 0xFF1F2933 : 0xFFFFFFFF) : INK, true);
+        TextView test = text(testing ? "● Testing" : "Test bars", 13, testing ? (isLight(BTN) ? 0xFF1F2933 : 0xFFFFFFFF) : INK, true);
         test.setPadding(dp(14), dp(8), dp(14), dp(8));
         GradientDrawable g = new GradientDrawable();
         g.setCornerRadius(dp(18));
-        if (testing) g.setColor(ACCENT);
+        if (testing) g.setColor(BTN);
         else g.setStroke(dp(1), MUTED);
         test.setBackground(g);
         test.setContentDescription(testing ? "Stop testing bars" : "Test bars");
@@ -268,12 +269,12 @@ public class MainActivity extends Activity {
         String[] labels = {"Gestures", "Panels"};
         for (int i = 0; i < 2; i++) {
             boolean sel = (i == 1) == panelsMode;
-            TextView t = text(labels[i], 15, sel ? (isLight(ACCENT) ? 0xFF1F2933 : 0xFFFFFFFF) : INK, true);
+            TextView t = text(labels[i], 15, sel ? (isLight(BTN) ? 0xFF1F2933 : 0xFFFFFFFF) : INK, true);
             t.setGravity(Gravity.CENTER);
             t.setPadding(0, dp(12), 0, dp(12));
             GradientDrawable g = new GradientDrawable();
             g.setCornerRadius(dp(16));
-            if (sel) g.setColor(ACCENT);
+            if (sel) g.setColor(BTN);
             else g.setColor(CARD);
             t.setBackground(g);
             final boolean toPanels = i == 1;
@@ -309,7 +310,7 @@ public class MainActivity extends Activity {
         rail.addView(plainTab("+ Add bar", false, v -> addBar()));
         View gap = new View(this);
         rail.addView(gap, new LinearLayout.LayoutParams(1, dp(10)));
-        rail.addView(plainTab("Feel & colors", tab == TAB_FEEL, v -> select(TAB_FEEL)));
+        rail.addView(plainTab("FX", tab == TAB_FEEL, v -> select(TAB_FEEL)));
         rail.addView(plainTab("Animations", tab == TAB_FX, v -> select(TAB_FX)));
         rail.addView(plainTab("Update", tab == TAB_UPDATE, v -> select(TAB_UPDATE)));
     }
@@ -317,8 +318,8 @@ public class MainActivity extends Activity {
     private GradientDrawable tabBg(boolean selected, int stripe) {
         GradientDrawable g = new GradientDrawable();
         g.setCornerRadius(dp(12));
-        g.setColor(selected ? (ACCENT & 0x00FFFFFF) | 0x40000000 : CARD);
-        if (selected) g.setStroke(dp(2), ACCENT);
+        g.setColor(selected ? (BTN & 0x00FFFFFF) | 0x40000000 : CARD);
+        if (selected) g.setStroke(dp(2), BTN);
         return g;
     }
 
@@ -434,7 +435,7 @@ public class MainActivity extends Activity {
         LinearLayout hold = section("hold", "Swipe & hold", z.count(Zone.DIRS, 2 * Zone.DIRS) + " set");
         if (hold != null) {
             for (int d = 0; d < Zone.DIRS; d++) actionRow(hold, z, d + Zone.DIRS, Zone.DIR_LABELS[d] + " & hold");
-            hold.addView(text("Swipe, then keep your finger still for the Hold time (Feel & colors tab).", 11, MUTED, false));
+            hold.addView(text("Swipe, then keep your finger still for the Hold time (FX tab).", 11, MUTED, false));
         }
 
         // Position
@@ -511,8 +512,16 @@ public class MainActivity extends Activity {
         LinearLayout head = new LinearLayout(this);
         head.setOrientation(LinearLayout.HORIZONTAL);
         head.setGravity(Gravity.CENTER_VERTICAL);
-        head.addView(text(title, 15, ACCENT, true), weight(1));
-        if (!isOpen && summary != null) head.addView(text(summary + "  ", 12, MUTED, false));
+        LinearLayout titles = new LinearLayout(this);
+        titles.setOrientation(LinearLayout.VERTICAL);
+        titles.addView(text(title, 15, ACCENT, true));
+        if (!isOpen && summary != null) {
+            TextView sum = text(summary, 12, MUTED, false);
+            sum.setMaxLines(2);
+            sum.setEllipsize(TextUtils.TruncateAt.END);
+            titles.addView(sum);
+        }
+        head.addView(titles, weight(1));
         head.addView(text(isOpen ? "▲" : "▼", 14, MUTED, false));
         head.setOnClickListener(v -> {
             if (!open.remove(key)) open.add(key);
@@ -587,7 +596,8 @@ public class MainActivity extends Activity {
     // ---------------------------------------------------------------- feel & colors tab
 
     private void feelTab() {
-        pane.addView(text("Feel & colors", 20, INK, true));
+        pane.addView(text("FX", 20, INK, true));
+        pane.addView(text("Feel, bar colors and app colors.", 12, MUTED, false));
 
         LinearLayout feel = section("feel", "Feel", store.swipeDp() + " dp swipe · " + store.holdMs() + " ms hold");
         if (feel != null) {
@@ -638,6 +648,9 @@ public class MainActivity extends Activity {
             app.addView(colorSlider(store.appBg(), c -> store.setInt("app_bg", c)));
             app.addView(text("Accent", 13, MUTED, false));
             app.addView(colorSlider(store.accent(), c -> store.setInt("accent", c)));
+            app.addView(slider("Button brightness", 20, 100, store.p.getInt("btn_bright", 100),
+                    v -> v == 100 ? "full" : v + "%", v -> store.setInt("btn_bright", v)));
+            app.addView(text("Dims every filled button, selected tab and the bottom bar. Lift your finger to see it.", 11, MUTED, false));
             app.addView(slider("See-through background", 0, 100, store.appOpacity(),
                     v -> v == 100 ? "solid" : v + "%", v -> { store.setInt("app_opacity", v); applyBg(); }));
         }
@@ -706,7 +719,7 @@ public class MainActivity extends Activity {
         });
         previewTouch(preview);
         sticky.addView(preview, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(190)));
-        sticky.addView(text("Swipe in the box to try: " + names(previewFx) + ". Tap ▶ on anything below to preview it.", 11, MUTED, false));
+        sticky.addView(text("Swipe in the box to try: " + names(previewFx) + ". Tap \u25B6\uFE0E on anything below to preview it.", 11, MUTED, false));
 
         // Rules: which bars and gestures get which animations.
         LinearLayout where = section("fxrules", "Where they play", rules.size() + " rule" + (rules.size() == 1 ? "" : "s"));
@@ -808,7 +821,7 @@ public class MainActivity extends Activity {
     }
 
     private View playButton(Runnable r) {
-        TextView b = text("▶", 18, ACCENT, true);
+        TextView b = text("\u25B6\uFE0E", 18, ACCENT, true);
         b.setPadding(dp(12), dp(6), dp(8), dp(6));
         b.setContentDescription("Preview");
         b.setOnClickListener(v -> r.run());
@@ -841,7 +854,7 @@ public class MainActivity extends Activity {
         box.addView(ruleRow("Gestures", gs.toString(), v -> pickSlots(rules, rule)));
         box.addView(ruleRow("Animations", names(rule.fx), v -> pickFx(rules, rule)));
         LinearLayout row = new LinearLayout(this);
-        row.addView(button("▶ Try", v -> tryFx(new ArrayList<>(rule.fx)), false), weight(1));
+        row.addView(button("\u25B6\uFE0E Try", v -> tryFx(new ArrayList<>(rule.fx)), false), weight(1));
         row.addView(button("Delete", v -> { rules.remove(i); store.saveFxRules(rules); build(false); }, false), weight(1));
         box.addView(row);
         parent.addView(box);
@@ -942,7 +955,7 @@ public class MainActivity extends Activity {
         }
         h.postDelayed(p::release, 300);
         sticky.post(() -> { if (sticky.getChildCount() > 2) ((TextView) sticky.getChildAt(2)).setText(
-                "Swipe in the box to try: " + names(previewFx) + ". Tap ▶ on anything below to preview it."); });
+                "Swipe in the box to try: " + names(previewFx) + ". Tap \u25B6\uFE0E on anything below to preview it."); });
     }
 
     /** A real swipe inside the preview box. */
@@ -1087,8 +1100,13 @@ public class MainActivity extends Activity {
         });
         name.setOnFocusChangeListener((v, f) -> { if (!f) buildRail(); });
         top.addView(name, weight(1));
-        TextView tryIt = text("Open ▶", 14, ACCENT, true);
-        tryIt.setPadding(dp(10), dp(8), dp(4), dp(8));
+        TextView tryIt = text("Open", 14, INK, true);
+        tryIt.setPadding(dp(16), dp(8), dp(16), dp(8));
+        GradientDrawable tg = new GradientDrawable();
+        tg.setCornerRadius(dp(18));
+        tg.setStroke(dp(1), MUTED);
+        tryIt.setBackground(tg);
+        tryIt.setContentDescription("Open this panel now");
         tryIt.setOnClickListener(v -> {
             savePanels();
             if (EdgeService.instance == null) {
@@ -1497,6 +1515,14 @@ public class MainActivity extends Activity {
                 : android.R.style.Theme_DeviceDefault_Dialog_Alert);
     }
 
+    /** The color at this % brightness (100 = as picked, lower = darker). */
+    private static int dim(int c, int pct) {
+        float[] hsv = new float[3];
+        Color.colorToHSV(c, hsv);
+        hsv[2] *= Math.max(10, Math.min(100, pct)) / 100f;
+        return Color.HSVToColor(Color.alpha(c), hsv);
+    }
+
     private static boolean isLight(int c) {
         double l = 0.2126 * Color.red(c) + 0.7152 * Color.green(c) + 0.0722 * Color.blue(c);
         return l > 150;
@@ -1544,8 +1570,8 @@ public class MainActivity extends Activity {
         GradientDrawable g = new GradientDrawable();
         g.setCornerRadius(dp(12));
         if (filled) {
-            g.setColor(ACCENT);
-            b.setTextColor(isLight(ACCENT) ? 0xFF1F2933 : 0xFFFFFFFF);
+            g.setColor(BTN);
+            b.setTextColor(isLight(BTN) ? 0xFF1F2933 : 0xFFFFFFFF);
         } else {
             g.setColor(0x00000000);
             g.setStroke(dp(1), MUTED);
@@ -1593,7 +1619,7 @@ public class MainActivity extends Activity {
                 on.set(p + min);
             }
             public void onStartTrackingTouch(SeekBar sb) { }
-            public void onStopTrackingTouch(SeekBar sb) { buildRail(); }
+            public void onStopTrackingTouch(SeekBar sb) { build(false); }
         });
         box.addView(s);
         return box;
