@@ -1562,10 +1562,77 @@ public class MainActivity extends Activity {
                 labels.add(s[0]);
                 infos.add(list.get(Integer.parseInt(s[1])));
             }
-            runOnUiThread(() -> dialog().setTitle("Add which widget?")
-                    .setItems(labels.toArray(new String[0]), (d, w) -> bindWidget(p, infos.get(w)))
-                    .show());
+            List<android.graphics.drawable.Drawable> icons = new ArrayList<>();
+            for (android.appwidget.AppWidgetProviderInfo info : infos) {
+                android.graphics.drawable.Drawable ic = null;
+                try { ic = pm.getApplicationIcon(info.provider.getPackageName()); } catch (PackageManager.NameNotFoundException ignored) { }
+                icons.add(ic);
+            }
+            runOnUiThread(() -> showWidgetPicker(p, labels, infos, icons));
         }).start();
+    }
+
+    /** The widget list: a search box on top, each widget with its app's icon. */
+    private void showWidgetPicker(Panel p, List<String> labels, List<android.appwidget.AppWidgetProviderInfo> infos,
+                                  List<android.graphics.drawable.Drawable> icons) {
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setPadding(dp(16), dp(8), dp(16), 0);
+        EditText search = new EditText(this);
+        search.setHint("Search widgets or apps");
+        search.setSingleLine(true);
+        search.setTextColor(light ? 0xFF1F2933 : 0xFFF2F4F7);
+        search.setHintTextColor(MUTED);
+        box.addView(search);
+        ScrollView sv = new ScrollView(this);
+        LinearLayout rows = new LinearLayout(this);
+        rows.setOrientation(LinearLayout.VERTICAL);
+        sv.addView(rows);
+        box.addView(sv, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
+                Math.round(getResources().getDisplayMetrics().heightPixels * 0.6f)));
+        AlertDialog dlg = dialog().setTitle("Add which widget?").setView(box).setNegativeButton("Cancel", null).create();
+        Runnable fill = () -> {
+            rows.removeAllViews();
+            String q = search.getText().toString().trim().toLowerCase();
+            for (int i = 0; i < labels.size(); i++) {
+                String lbl = labels.get(i);
+                if (!q.isEmpty() && !lbl.toLowerCase().contains(q)) continue;
+                final int idx = i;
+                LinearLayout r = new LinearLayout(this);
+                r.setGravity(Gravity.CENTER_VERTICAL);
+                r.setPadding(0, dp(8), 0, dp(8));
+                android.widget.ImageView iv = new android.widget.ImageView(this);
+                iv.setImageDrawable(icons.get(i));
+                r.addView(iv, new LinearLayout.LayoutParams(dp(34), dp(34)));
+                int dot = lbl.indexOf(" · ");
+                LinearLayout names = new LinearLayout(this);
+                names.setOrientation(LinearLayout.VERTICAL);
+                names.setPadding(dp(12), 0, 0, 0);
+                TextView app = new TextView(this);
+                app.setText(dot > 0 ? lbl.substring(0, dot) : lbl);
+                app.setTextSize(12);
+                app.setTextColor(MUTED);
+                TextView wname = new TextView(this);
+                wname.setText(dot > 0 ? lbl.substring(dot + 3) : "");
+                wname.setTextSize(16);
+                wname.setTextColor(light ? 0xFF1F2933 : 0xFFF2F4F7);
+                names.addView(wname);
+                names.addView(app);
+                r.addView(names, weight(1));
+                r.setOnClickListener(v -> {
+                    dlg.dismiss();
+                    bindWidget(p, infos.get(idx));
+                });
+                rows.addView(r);
+            }
+        };
+        search.addTextChangedListener(new TextWatcher() {
+            public void beforeTextChanged(CharSequence s, int a, int b, int c) { }
+            public void onTextChanged(CharSequence s, int a, int b, int c) { }
+            public void afterTextChanged(Editable e) { fill.run(); }
+        });
+        fill.run();
+        dlg.show();
     }
 
     private void bindWidget(Panel p, android.appwidget.AppWidgetProviderInfo info) {
