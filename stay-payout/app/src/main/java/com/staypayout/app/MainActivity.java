@@ -244,16 +244,20 @@ public class MainActivity extends Activity {
             bulk.setText(cur.isEmpty() ? t : cur + "\n" + t);
         });
         findViewById(R.id.bulk_add).setOnClickListener(v -> {
-            int n = Cal.addMany(p, bulk.getText().toString());
-            if (n == 0) {
-                syncStatus.setText("No new calendar links found (they start with https://)");
+            int[] r = Cal.addMany(p, bulk.getText().toString());
+            int n = r[0], linked = r[1];
+            if (n == 0 && linked == 0) {
+                syncStatus.setText("Nothing new found. Calendar links contain /ical/; calendar-page links need the listing's name before them.");
                 return;
             }
             bulk.setText("");
             renderCalendars();
-            syncStatus.setText("Added " + n + (n == 1 ? " calendar" : " calendars")
-                    + " · tap a name to rename it");
-            sync();
+            String msg = "";
+            if (n > 0) msg += "Added " + n + (n == 1 ? " calendar" : " calendars");
+            if (linked > 0) msg += (msg.isEmpty() ? "" : " · ") + "Linked " + linked + (linked == 1 ? " calendar page" : " calendar pages");
+            syncStatus.setText(msg + " · tap a listing to edit it");
+            PayoutWidget.updateAll(this);
+            if (n > 0) sync();
         });
 
         findViewById(R.id.add_listing).setOnClickListener(v -> {
@@ -341,7 +345,9 @@ public class MainActivity extends Activity {
         if (ls.isEmpty()) listingList.addView(text("No calendars yet", mute, 14));
         for (Cal.Listing l : ls) {
             String sub = (l.error != null ? l.error + "\n" : "") + l.url
-                    + "\nCalendar: " + Cal.calendarUrl(p, l.url).replace("https://www.", "");
+                    + "\n" + (Cal.calendarUrl(p, l) != null
+                            ? "Calendar page: " + Cal.calendarUrl(p, l).replace("https://www.", "")
+                            : "Tap to add its calendar page link");
             boolean armed = l.id.equals(removeArmed);
             LinearLayout row = (LinearLayout) eventRow(null, 0, l.name, sub, false, ink,
                     l.error != null ? 0xFFE11D48 : mute, null);
@@ -376,7 +382,8 @@ public class MainActivity extends Activity {
             for (Cal.Vacancy v : vs) {
                 String sub = (v.until == null ? "No booking after this yet"
                         : "Next booked night: " + Cal.day(v.until))
-                        + "\nOpens " + v.calendarUrl.replace("https://www.", "");
+                        + (v.hasPage ? "\nTap to open its calendar"
+                                : "\nTap opens all calendars · add this listing's page link on Stays");
                 View row = eventRow("VACANT", 0xFFE11D48, (v.now ? "Now · " : Cal.day(v.from) + " · ")
                         + v.listingName, sub, false, ink, mute, null);
                 if (!v.from.isAfter(flashBy)) row.setBackground(Ui.round(this, 0x33E11D48, 12, 0xFFE11D48));
@@ -387,26 +394,41 @@ public class MainActivity extends Activity {
         }
     }
 
+    /** Edit a listing's name and the link to its own Airbnb calendar page. */
     private void rename(Cal.Listing l) {
-        EditText input = new EditText(this);
-        input.setText(l.name);
-        input.setSelectAllOnFocus(true);
-        input.setSingleLine();
         int pad = Ui.dp(this, 20);
-        FrameLayout box = new FrameLayout(this);
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
         box.setPadding(pad, Ui.dp(this, 8), pad, 0);
-        box.addView(input);
+        EditText name = new EditText(this);
+        name.setText(l.name);
+        name.setSingleLine();
+        name.setHint("Name");
+        TextView hint = new TextView(this);
+        hint.setText("Calendar page link or listing ID. In Chrome, open airbnb.com/multicalendar, tap this listing, and copy the address.");
+        hint.setTextSize(13);
+        hint.setPadding(0, Ui.dp(this, 14), 0, 0);
+        EditText page = new EditText(this);
+        page.setText(l.pageId == null ? "" : l.pageId);
+        page.setSingleLine();
+        page.setHint("https://www.airbnb.com/multicalendar/…");
+        box.addView(name);
+        box.addView(hint);
+        box.addView(page);
         new AlertDialog.Builder(this)
-                .setTitle("Rename")
+                .setTitle("Edit listing")
                 .setView(box)
                 .setPositiveButton("Save", (d, w) -> {
-                    String name = input.getText().toString().trim();
-                    if (!name.isEmpty()) {
-                        Cal.renameListing(p, l.id, name);
-                        renderCalendars();
-                        updatePreview();
-                        PayoutWidget.updateAll(this);
+                    String typed = page.getText().toString().trim();
+                    String pid = typed.isEmpty() ? "" : Cal.extractId(typed);
+                    if (pid == null) {
+                        syncStatus.setText("Couldn't find a listing ID in that link");
+                        pid = l.pageId;
                     }
+                    Cal.editListing(p, l.id, name.getText().toString().trim(), pid);
+                    renderCalendars();
+                    updatePreview();
+                    PayoutWidget.updateAll(this);
                 })
                 .setNegativeButton("Cancel", null)
                 .show();
@@ -421,12 +443,12 @@ public class MainActivity extends Activity {
         Cal.Listing sample = null;
         String id = null;
         for (Cal.Listing l : Cal.listings(p)) {
-            id = Cal.listingId(l.url);
+            id = Cal.listingId(l);
             if (id != null) { sample = l; break; }
         }
         if (sample == null) {
             box.addView(text(Cal.listings(p).isEmpty() ? "Add a calendar on the Stays tab first"
-                    : "No listing ID found in your calendar links", mute, 14));
+                    : "Tap a listing on the Stays tab and add its calendar page link first", mute, 14));
             return;
         }
         box.addView(text("Testing with " + sample.name + " (ID " + id + ")", ink, 14));

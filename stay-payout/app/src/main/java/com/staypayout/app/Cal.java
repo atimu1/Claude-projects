@@ -30,6 +30,7 @@ import java.util.regex.Pattern;
 final class Cal {
     static final class Listing {
         String id, name, url, error;
+        String pageId; // Airbnb listing ID for its calendar page; not in the export link
     }
 
     static final class Booking {
@@ -48,6 +49,7 @@ final class Cal {
 
     static final class Vacancy {
         String listingName, calendarUrl;
+        boolean hasPage; // false: no listing ID yet, so the link opens all calendars
         LocalDate from;
         LocalDate until; // next booked or blocked night; null if none ahead
         boolean now;
@@ -78,6 +80,7 @@ final class Cal {
                 l.name = o.optString("name");
                 l.url = o.optString("url");
                 l.error = o.optString("error", null);
+                l.pageId = o.optString("pid", "");
                 if (l.error != null && l.error.isEmpty()) l.error = null;
                 out.add(l);
             }
@@ -95,6 +98,7 @@ final class Cal {
                 o.put("id", l.id);
                 o.put("name", l.name);
                 o.put("url", l.url);
+                if (l.pageId != null && !l.pageId.isEmpty()) o.put("pid", l.pageId);
                 if (l.error != null) o.put("error", l.error);
                 a.put(o);
             }
@@ -119,13 +123,15 @@ final class Cal {
     /**
      * Adds every calendar link found in the text. A name written before a link on the
      * same line is used ("Room A, https://…"); otherwise it becomes "Listing N".
-     * Links already added are skipped. Returns how many were added.
+     * Links already added are skipped. A calendar-page link (airbnb.com/multicalendar/ID)
+     * whose name matches a listing you already have sets that listing's ID instead.
+     * Returns {added, linked}.
      */
-    static int addMany(SharedPreferences p, String text) {
+    static int[] addMany(SharedPreferences p, String text) {
         List<Listing> ls = listings(p);
         Set<String> have = new HashSet<>();
         for (Listing l : ls) have.add(l.url);
-        int added = 0;
+        int added = 0, linked = 0;
         int n = ls.size();
         for (String line : text.split("\\r?\\n")) {
             Matcher m = LINK.matcher(line);
@@ -136,6 +142,17 @@ final class Cal {
                 String name = line.substring(from, m.start())
                         .replaceAll("^[\\s,;:|\\-–—\\t]+|[\\s,;:|\\-–—\\t=]+$", "").trim();
                 from = m.end();
+                if (!url.contains("/ical/")) {
+                    String pid = extractId(url);
+                    if (pid == null) continue;
+                    for (Listing l : ls) {
+                        if (!name.isEmpty() && l.name.trim().equalsIgnoreCase(name)) {
+                            l.pageId = pid;
+                            linked++;
+                        }
+                    }
+                    continue;
+                }
                 if (have.contains(url)) continue;
                 have.add(url);
                 n++;
@@ -147,8 +164,27 @@ final class Cal {
                 added++;
             }
         }
-        if (added > 0) saveListings(p, ls);
-        return added;
+        if (added > 0 || linked > 0) saveListings(p, ls);
+        return new int[]{added, linked};
+    }
+
+    /** The listing ID in a calendar-page link, or a bare number someone typed. */
+    static String extractId(String text) {
+        if (text == null) return null;
+        Matcher m = Pattern.compile("multicalendar/(\\d+)").matcher(text);
+        if (m.find()) return m.group(1);
+        m = Pattern.compile("(\\d{6,})").matcher(text);
+        return m.find() ? m.group(1) : null;
+    }
+
+    static void editListing(SharedPreferences p, String id, String name, String pageId) {
+        List<Listing> ls = listings(p);
+        for (Listing l : ls) {
+            if (!l.id.equals(id)) continue;
+            if (name != null && !name.isEmpty()) l.name = name;
+            l.pageId = pageId == null ? "" : pageId;
+        }
+        saveListings(p, ls);
     }
 
     static void renameListing(SharedPreferences p, String id, String name) {
@@ -384,7 +420,9 @@ final class Cal {
             if (d.isAfter(last)) continue;
             Vacancy v = new Vacancy();
             v.listingName = l.name;
-            v.calendarUrl = calendarUrl(p, l.url);
+            String page = calendarUrl(p, l);
+            v.hasPage = page != null;
+            v.calendarUrl = page != null ? page : "https://www.airbnb.com/multicalendar";
             v.from = d;
             v.now = d.equals(today);
             LocalDate next = null;
@@ -403,7 +441,7 @@ final class Cal {
         return false;
     }
 
-    private static final Pattern LISTING_ID = Pattern.compile("ical/(\\d+)");
+    private static final Pattern LISTING_ID = Pattern.compile("ical/(\\d+)\\.ics");
 
     /** Link formats to try for opening one listing's calendar; {id} is the listing ID. */
     static final String[] LINK_CANDIDATES = {
@@ -425,19 +463,17 @@ final class Cal {
     static String linkPattern(SharedPreferences p) { return p.getString("calPattern", DEFAULT_PATTERN); }
     static void setLinkPattern(SharedPreferences p, String pattern) { p.edit().putString("calPattern", pattern).apply(); }
 
-    /** The listing ID inside an Airbnb export link, or null. */
-    static String listingId(String exportUrl) {
-        String u = exportUrl == null ? "" : exportUrl;
-        Matcher m = LISTING_ID.matcher(u);
-        if (m.find()) return m.group(1);
-        Matcher any = Pattern.compile("(\\d{6,})").matcher(u);
-        return any.find() ? any.group(1) : null;
+    /** The listing's Airbnb ID: the one you entered, or one inside an old-style export link. */
+    static String listingId(Listing l) {
+        if (l.pageId != null && !l.pageId.isEmpty()) return l.pageId;
+        Matcher m = LISTING_ID.matcher(l.url == null ? "" : l.url);
+        return m.find() ? m.group(1) : null;
     }
 
-    /** The link that opens this listing's calendar, using the chosen format. */
-    static String calendarUrl(SharedPreferences p, String exportUrl) {
-        String id = listingId(exportUrl);
-        return id != null ? linkPattern(p).replace("{id}", id) : "https://www.airbnb.com/multicalendar";
+    /** The link that opens this listing's calendar, using the chosen format; null if no ID yet. */
+    static String calendarUrl(SharedPreferences p, Listing l) {
+        String id = listingId(l);
+        return id != null ? linkPattern(p).replace("{id}", id) : null;
     }
 
     // ---- Wording ----
