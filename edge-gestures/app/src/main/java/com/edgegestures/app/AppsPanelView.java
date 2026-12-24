@@ -263,7 +263,7 @@ final class AppsPanelView extends FrameLayout {
 
     @Override
     public boolean onInterceptTouchEvent(MotionEvent e) {
-        return edit;   // while editing, this view handles every touch itself
+        return edit && picker == null;   // while editing, this view handles touches itself (but not the app list)
     }
 
     private void holdReached() {
@@ -315,7 +315,7 @@ final class AppsPanelView extends FrameLayout {
     @SuppressLint("ClickableViewAccessibility")
     @Override
     public boolean onTouchEvent(MotionEvent e) {
-        if (!edit) return super.onTouchEvent(e);
+        if (!edit || picker != null) return super.onTouchEvent(e);
         float x = e.getX(), y = e.getY();
         int slop = ViewConfiguration.get(getContext()).getScaledTouchSlop();
         switch (e.getActionMasked()) {

@@ -210,6 +210,28 @@ final class PanelOverlay {
         r.animate().alpha(0f).setDuration(ms(210)).withEndAction(remove).start();
     }
 
+    /** Spins the panel several turns very fast as it flies up off the top of the screen. */
+    void flyAway() {
+        if (!shown) return;
+        shown = false;
+        h.removeCallbacks(saveNotes);
+        h.removeCallbacks(cloudPush);
+        if (cloudPanel != null) pushNow();
+        saveNow();
+        final Root r = root;
+        final View cd = card;
+        root = null;
+        card = null;
+        if (r == null) return;
+        if (cd == null) { removeWindow(r); return; }
+        float up = -(screenH() + cd.getHeight());
+        float spin = (cd.getRotation() >= 0 ? 1 : -1) * 1800f;
+        cd.animate().translationY(cd.getTranslationY() + up).translationX(cd.getTranslationX() * 0.5f)
+                .rotation(cd.getRotation() + spin).scaleX(0.6f).scaleY(0.6f)
+                .setInterpolator(new AccelerateInterpolator(1.4f)).setDuration(ms(520)).start();
+        r.animate().alpha(0f).setStartDelay(ms(200)).setDuration(ms(360)).withEndAction(() -> removeWindow(r)).start();
+    }
+
     /** Breaks the panel into hundreds of pieces that fly out from (fx, fy). */
     void shatter(float fx, float fy) {
         if (!shown) return;
@@ -316,7 +338,10 @@ final class PanelOverlay {
         }
         float dist = (float) Math.hypot(sw, sh);
         float spinSign = (tx + ty * 0.3f) >= 0 ? 1 : -1;
-        float spin = spinSign * Math.max(30f, Math.min(1800f, speed / dp * 0.55f));
+        // a real throw spins at least two full turns, up to six on a hard flick
+        float spin = speed > dp(700)
+                ? spinSign * Math.max(720f, Math.min(2160f, speed / dp * 0.8f))
+                : spinSign * Math.max(30f, Math.min(360f, speed / dp * 0.5f));
         long dur = ms(Math.max(220, Math.min(480, 300 + speed / dp * 0.02f)));
         switch (store.panelSwitchStyle()) {
             case 1: // slide
@@ -436,7 +461,7 @@ final class PanelOverlay {
                 Gravity.TOP | (sd == Zone.LEFT ? Gravity.START : Gravity.END));
         flp.setMargins(dp(8), top, dp(8), 0);
         s.setLayoutParams(flp);
-        if (editing) s.addView(resizeHandle(p, s, sd), new FrameLayout.LayoutParams(dp(40), dp(40),
+        if (editing) s.addView(resizeHandle(p, s, sd), new FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(34),
                 Gravity.BOTTOM | (sd == Zone.LEFT ? Gravity.END : Gravity.START)));
 
         // Drag it any way: it follows your finger. Throw it, or drag it far, for the next panel.
@@ -934,9 +959,10 @@ final class PanelOverlay {
     /** Corner handle: drag to make the panel wider/narrower and taller/shorter. */
     @SuppressLint("ClickableViewAccessibility")
     private View resizeHandle(Panel p, View cardView, int sd) {
-        TextView hnd = chip("⤡", false);
+        TextView hnd = chip("⤡ Resize", false);
         hnd.setGravity(Gravity.CENTER);
-        hnd.setPadding(0, 0, 0, 0);
+        hnd.setPadding(dp(8), dp(4), dp(8), dp(4));
+        hnd.setContentDescription("Drag to resize the panel");
         final float[] st = new float[4];
         hnd.setOnTouchListener((v, e) -> {
             FrameLayout.LayoutParams lp = (FrameLayout.LayoutParams) cardView.getLayoutParams();
@@ -955,6 +981,10 @@ final class PanelOverlay {
                 }
                 case MotionEvent.ACTION_UP:
                 case MotionEvent.ACTION_CANCEL:
+                    if (Math.hypot(e.getRawX() - st[0], e.getRawY() - st[1]) < dp(6)) {
+                        android.widget.Toast.makeText(svc, "Drag this corner to make the panel bigger or smaller", android.widget.Toast.LENGTH_SHORT).show();
+                        return true;
+                    }
                     p.widthPct = Math.max(20, Math.min(100, Math.round((lp.width + dp(16)) * 100f / screenW())));
                     p.heightPct = Math.max(20, Math.min(100, Math.round(lp.height * 100f / screenH())));
                     saveNow();
@@ -1251,14 +1281,16 @@ final class PanelOverlay {
             default void edgeHold() { }
         }
 
-        private final Runnable hold = () -> {
+        private boolean held;
+        private final Runnable hold = this::holdReached;
+
+        private void holdReached() {
             if (!dragging && listener != null) {
                 performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS);
                 held = true;
                 listener.edgeHold();
             }
-        };
-        private boolean held;
+        }
 
         Listener listener;
         View scroll;

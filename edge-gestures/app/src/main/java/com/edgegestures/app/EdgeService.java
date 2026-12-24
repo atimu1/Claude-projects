@@ -140,7 +140,7 @@ public class EdgeService extends AccessibilityService
             String pkg = e.getPackageName().toString();
             boolean other = !pkg.equals("com.android.systemui") && !pkg.equals(imePackage());
             // An app opened (e.g. from a widget in a panel): put the panel away.
-            if (other && panel != null && panel.shown && !pkg.equals(getPackageName())) closePanel();
+            if (other && panel != null && panel.shown && !pkg.equals(getPackageName())) panel.flyAway();
             if (other && !pkg.equals(foreground)) {
                 foreground = pkg;
                 layoutAll();
