@@ -107,6 +107,10 @@ final class FxView extends View {
         ArrayList<Bolt> bolts;
     }
 
+    /** Lightning glow layers: widths (times the bolt's width) and strength, outermost first. */
+    private static final float[] GLOW = {3.5f, 3.1f, 2.7f, 2.3f, 1.95f, 1.6f, 1.3f};
+    private static final float[] GLOW_A = {0.04f, 0.05f, 0.06f, 0.075f, 0.09f, 0.11f, 0.14f};
+
     /** One jagged line of a lightning strike (x,y pairs) and how thick it is. */
     private static final class Bolt {
         final float[] xy;
@@ -503,9 +507,14 @@ final class FxView extends View {
                     path.moveTo(bo.xy[0], bo.xy[1]);
                     for (int i = 2; i < bo.xy.length; i += 2) path.lineTo(bo.xy[i], bo.xy[i + 1]);
                     float w = bo.w;
-                    line.setColor(a(bc, 0.10f * bright)); line.setStrokeWidth(w * 7); c.drawPath(path, line);
-                    line.setColor(a(bc, 0.24f * bright)); line.setStrokeWidth(w * 3.5f); c.drawPath(path, line);
-                    line.setColor(a(bc, 0.9f * bright)); line.setStrokeWidth(w * 1.6f); c.drawPath(path, line);
+                    float bolt = w * 1.6f;   // the visible bolt's thickness
+                    // Soft glow 3.5x the bolt's width: stacked layers, so it's strongest at the bolt and fades outward.
+                    for (int L = 0; L < GLOW.length; L++) {
+                        line.setColor(a(bc, GLOW_A[L] * bright));
+                        line.setStrokeWidth(bolt * GLOW[L]);
+                        c.drawPath(path, line);
+                    }
+                    line.setColor(a(bc, 0.92f * bright)); line.setStrokeWidth(bolt); c.drawPath(path, line);
                     line.setColor(a(0xFFFFFFFF, bright)); line.setStrokeWidth(Math.max(1f, w * 0.7f)); c.drawPath(path, line);
                 }
                 return true;
