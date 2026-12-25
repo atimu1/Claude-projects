@@ -385,6 +385,21 @@ public class MainActivity extends Activity {
                 editingId = l.id.equals(editingId) ? null : l.id;
                 renderCalendars();
             });
+            TextView sw = text(l.off ? "Off" : "On", l.off ? ink : Look.onAccent(Look.accentOn(Look.appAccent(p), bg)), 13);
+            sw.setGravity(Gravity.CENTER);
+            sw.setTypeface(null, Typeface.BOLD);
+            sw.setBackground(Ui.round(this, l.off ? Look.chip(bg) : Look.accentOn(Look.appAccent(p), bg), 16, 0));
+            LinearLayout.LayoutParams swl = new LinearLayout.LayoutParams(Ui.dp(this, 52), Ui.dp(this, 32));
+            swl.setMarginStart(Ui.dp(this, 6));
+            row.addView(sw, swl);
+            sw.setOnClickListener(v -> {
+                Cal.setOff(p, l.id, !l.off);
+                renderCalendars();
+                updatePreview();
+                roomsPage.render();
+                PayoutWidget.updateAll(this);
+            });
+            if (l.off) row.setAlpha(0.55f);
             TextView rm = text(armed ? "Tap again" : "Remove", armed ? 0xFFE11D48 : ink, 13);
             rm.setGravity(Gravity.CENTER);
             rm.setPadding(Ui.dp(this, 12), 0, Ui.dp(this, 12), 0);
@@ -423,6 +438,21 @@ public class MainActivity extends Activity {
                 if (!v.from.isAfter(flashBy)) row.setBackground(Ui.round(this, 0x33E11D48, 12, 0xFFE11D48));
                 final String cal = v.calendarUrl;
                 row.setOnClickListener(x -> openUrl(cal));
+                final String lid = v.listingId;
+                TextView offB = text("Turn off", ink, 12);
+                offB.setGravity(Gravity.CENTER);
+                offB.setBackground(Ui.round(this, Look.chip(bg), 14, 0));
+                offB.setPadding(Ui.dp(this, 10), 0, Ui.dp(this, 10), 0);
+                ((LinearLayout) row).addView(offB, new LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.WRAP_CONTENT, Ui.dp(this, 30)));
+                offB.setOnClickListener(x -> {
+                    Cal.setOff(p, lid, true);
+                    renderCalendars();
+                    updatePreview();
+                    roomsPage.render();
+                    PayoutWidget.updateAll(this);
+                    vacStatus.setText("Turned off " + v.listingName + " · switch it back on in the Stays tab");
+                });
                 vacList.addView(row);
             }
         }

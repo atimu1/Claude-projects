@@ -72,7 +72,12 @@ final class RoomsPage {
         TextView head = text(rooms.isEmpty() ? "No rooms yet" : rooms.size() + " rooms", mute, 13);
         head.setPadding(0, dp(20), 0, 0);
         root.addView(head);
+        java.util.Set<String> off = new java.util.HashSet<>();
+        for (Cal.Listing l : Cal.listings(p)) if (l.off) off.add(l.id);
         for (Rooms.Room r : rooms) {
+            // Switched-off Airbnb listings stay hidden unless you've given them a status.
+            if (r.listingId != null && off.contains(r.listingId)
+                    && (r.status == null || r.status.isEmpty())) continue;
             root.addView(card(r, Rooms.urgent(p, r)));
             if (r.id.equals(open)) root.addView(details(r));
         }

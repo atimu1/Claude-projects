@@ -31,6 +31,7 @@ final class Cal {
     static final class Listing {
         String id, name, url, error;
         String pageId; // Airbnb listing ID for its calendar page; not in the export link
+        boolean off;   // switched off (e.g. unlisted): left out of vacancies, stays and alerts
     }
 
     static final class Booking {
@@ -48,7 +49,7 @@ final class Cal {
     }
 
     static final class Vacancy {
-        String listingName, calendarUrl;
+        String listingName, calendarUrl, listingId;
         boolean hasPage; // false: no listing ID yet, so the link opens all calendars
         LocalDate from;
         LocalDate until; // next booked or blocked night; null if none ahead
@@ -81,6 +82,7 @@ final class Cal {
                 l.url = o.optString("url");
                 l.error = o.optString("error", null);
                 l.pageId = o.optString("pid", "");
+                l.off = o.optBoolean("off", false);
                 if (l.error != null && l.error.isEmpty()) l.error = null;
                 out.add(l);
             }
@@ -99,6 +101,7 @@ final class Cal {
                 o.put("name", l.name);
                 o.put("url", l.url);
                 if (l.pageId != null && !l.pageId.isEmpty()) o.put("pid", l.pageId);
+                if (l.off) o.put("off", true);
                 if (l.error != null) o.put("error", l.error);
                 a.put(o);
             }
@@ -203,6 +206,12 @@ final class Cal {
         if (m.find()) return m.group(1);
         m = Pattern.compile("(\\d{6,})").matcher(text);
         return m.find() ? m.group(1) : null;
+    }
+
+    static void setOff(SharedPreferences p, String id, boolean off) {
+        List<Listing> ls = listings(p);
+        for (Listing l : ls) if (l.id.equals(id)) l.off = off;
+        saveListings(p, ls);
     }
 
     static void editListing(SharedPreferences p, String id, String name, String pageId) {
@@ -391,8 +400,10 @@ final class Cal {
         LocalDate last = today.plusDays(days);
         List<Listing> ls = listings(p);
         List<Event> out = new ArrayList<>();
+        Set<String> off = new HashSet<>();
+        for (Listing l : ls) if (l.off) off.add(l.id);
         for (Booking b : bookings(p)) {
-            if (b.blocked) continue;
+            if (b.blocked || off.contains(b.listingId)) continue;
             for (int k = 0; k < 2; k++) {
                 boolean in = k == 0;
                 LocalDate d = in ? b.start : b.end;
@@ -440,6 +451,7 @@ final class Cal {
         List<Booking> bs = bookings(p);
         List<Vacancy> out = new ArrayList<>();
         for (Listing l : listings(p)) {
+            if (l.off) continue;
             List<Booking> mine = new ArrayList<>();
             for (Booking b : bs) if (b.listingId.equals(l.id)) mine.add(b);
             LocalDate d = today;
@@ -448,6 +460,7 @@ final class Cal {
             if (d.isAfter(last)) continue;
             Vacancy v = new Vacancy();
             v.listingName = l.name;
+            v.listingId = l.id;
             String page = calendarUrl(p, l);
             v.hasPage = page != null;
             v.calendarUrl = page != null ? page : "https://www.airbnb.com/multicalendar";
