@@ -62,6 +62,7 @@ public class MainActivity extends Activity {
     private EditText stayDays, vacDays, vacFlash, newName, newUrl, maxRows;
     private boolean syncing;
     private String removeArmed;
+    private String editingId; // listing whose edit boxes are open on the Stays tab
 
     // Widget + look
     private LinearLayout sectionList, accentRow, bgRow, radiusRow, appAccentRow, appBgRow;
@@ -347,11 +348,14 @@ public class MainActivity extends Activity {
             String sub = (l.error != null ? l.error + "\n" : "") + l.url
                     + "\n" + (Cal.calendarUrl(p, l) != null
                             ? "Calendar page: " + Cal.calendarUrl(p, l).replace("https://www.", "")
-                            : "Tap to add its calendar page link");
+                            : "Tap the name to add its calendar page link");
             boolean armed = l.id.equals(removeArmed);
             LinearLayout row = (LinearLayout) eventRow(null, 0, l.name, sub, false, ink,
                     l.error != null ? 0xFFE11D48 : mute, null);
-            row.getChildAt(0).setOnClickListener(v -> rename(l));
+            row.getChildAt(0).setOnClickListener(v -> {
+                editingId = l.id.equals(editingId) ? null : l.id;
+                renderCalendars();
+            });
             TextView rm = text(armed ? "Tap again" : "Remove", armed ? 0xFFE11D48 : ink, 13);
             rm.setGravity(Gravity.CENTER);
             rm.setPadding(Ui.dp(this, 12), 0, Ui.dp(this, 12), 0);
@@ -368,6 +372,7 @@ public class MainActivity extends Activity {
             row.addView(rm, new LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.MATCH_PARENT));
             listingList.addView(row);
+            if (l.id.equals(editingId)) listingList.addView(editPanel(l, ink, mute));
         }
 
         renderTester();
@@ -392,6 +397,76 @@ public class MainActivity extends Activity {
                 vacList.addView(row);
             }
         }
+    }
+
+    /** Boxes under a listing to change its name and its calendar page link, with Save. */
+    private View editPanel(Cal.Listing l, int ink, int mute) {
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        int pad = Ui.dp(this, 12);
+        box.setPadding(pad, pad, pad, pad);
+        box.setBackground(Ui.round(this, Look.field(Look.appBg(p)), 12, Look.line(Look.appBg(p))));
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        lp.topMargin = Ui.dp(this, 4);
+        box.setLayoutParams(lp);
+
+        box.addView(text("Name", mute, 13));
+        EditText name = field(l.name, "Name", ink, mute);
+        box.addView(name);
+        TextView hint = text("Calendar page link or listing ID. In Chrome, open airbnb.com/multicalendar, "
+                + "tap this listing, and copy the address.", mute, 13);
+        hint.setPadding(0, Ui.dp(this, 10), 0, 0);
+        box.addView(hint);
+        EditText page = field(l.pageId == null ? "" : l.pageId, "https://www.airbnb.com/multicalendar/…", ink, mute);
+        box.addView(page);
+
+        LinearLayout buttons = new LinearLayout(this);
+        buttons.setOrientation(LinearLayout.HORIZONTAL);
+        TextView cancel = text("Cancel", ink, 15);
+        TextView save = text("Save", ink, 15);
+        for (TextView b : new TextView[]{cancel, save}) {
+            b.setGravity(Gravity.CENTER);
+            LinearLayout.LayoutParams bl = new LinearLayout.LayoutParams(0, Ui.dp(this, 46), 1f);
+            bl.topMargin = Ui.dp(this, 12);
+            if (b == save) bl.setMarginStart(Ui.dp(this, 8));
+            buttons.addView(b, bl);
+        }
+        int acc = Look.accentOn(Look.appAccent(p), Look.appBg(p));
+        cancel.setBackground(Ui.round(this, Look.chip(Look.appBg(p)), 23, 0));
+        save.setBackground(Ui.round(this, acc, 23, 0));
+        save.setTextColor(Look.onAccent(acc));
+        save.setTypeface(null, Typeface.BOLD);
+        box.addView(buttons);
+
+        cancel.setOnClickListener(v -> { editingId = null; renderCalendars(); });
+        save.setOnClickListener(v -> {
+            String typed = page.getText().toString().trim();
+            String pid = typed.isEmpty() ? "" : Cal.extractId(typed);
+            if (pid == null) {
+                hint.setText("Couldn't find a listing ID in that. Paste the whole airbnb.com/multicalendar/… address or just the number.");
+                hint.setTextColor(0xFFE11D48);
+                return;
+            }
+            Cal.editListing(p, l.id, name.getText().toString().trim(), pid);
+            editingId = null;
+            renderCalendars();
+            updatePreview();
+            PayoutWidget.updateAll(this);
+            syncStatus.setText("Saved " + name.getText().toString().trim());
+        });
+        return box;
+    }
+
+    private EditText field(String value, String hint, int ink, int mute) {
+        EditText e = new EditText(this);
+        e.setText(value);
+        e.setHint(hint);
+        e.setSingleLine();
+        e.setTextColor(ink);
+        e.setHintTextColor(mute);
+        e.setTextSize(16);
+        return e;
     }
 
     /** Edit a listing's name and the link to its own Airbnb calendar page. */
