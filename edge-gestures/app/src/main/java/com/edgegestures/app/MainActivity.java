@@ -1751,11 +1751,16 @@ public class MainActivity extends Activity {
         o.addView(choices(TapFx.NAMES, store.panelTapFx(), 2, v -> { store.setInt("pn_tap", v); build(false); }));
         o.addView(toggle("Blur everything except the tapped app", store.panelTapBlur(), b -> store.setBool("pn_tap_blur", b)));
         o.addView(text("Water drop: the rest of the panel blurs while the app stays sharp, and ripples spread out from it like a drop hitting a pool. Blur needs Android 12 or newer.", 11, MUTED, false));
-        o.addView(text("Closing", 14, ACCENT, true));
-        o.addView(choices(Store.PANEL_CLOSE, store.panelCloseStyle(), 3, v -> { store.setInt("pn_close", v); build(false); }));
-        o.addView(toggle("Shatter when I use a bar gesture while a panel is open", store.panelShatterOnGesture(),
-                b -> store.setBool("pn_shatter", b)));
-        o.addView(text("The panel breaks into hundreds of pieces that fly out from your finger, then the gesture does its job. The gesture that opens a panel closes it this way.", 11, MUTED, false));
+        o.addView(text("Closing: tap outside or Back", 14, ACCENT, true));
+        o.addView(choices(Store.PANEL_CLOSE, store.panelCloseStyle(), 2, v -> { store.setInt("pn_close", v); build(false); }));
+        o.addView(text("Closing: another bar gesture while a panel is open", 14, ACCENT, true));
+        o.addView(choices(Store.PANEL_CLOSE, store.panelGestureCloseStyle(), 2, v -> { store.setInt("pn_close_gesture", v); build(false); }));
+        o.addView(text("Shatter: the panel explodes into pieces from your finger, then the gesture does its job.", 11, MUTED, false));
+        o.addView(text("Closing: opening an app from a panel", 14, ACCENT, true));
+        o.addView(choices(Store.PANEL_CLOSE, store.panelAppCloseStyle(), 2, v -> { store.setInt("pn_close_app", v); build(false); }));
+        o.addView(text("Plays after the tap effect. Shrink away shrinks the panel into the app you tapped.", 11, MUTED, false));
+        o.addView(text("Closing: going home or switching apps", 14, ACCENT, true));
+        o.addView(choices(Store.PANEL_CLOSE, store.panelHomeCloseStyle(), 2, v -> { store.setInt("pn_close_home", v); build(false); }));
         pane.addView(o);
         if (!panels.isEmpty()) {
             pane.addView(button("Open a panel to try it", v -> {

@@ -190,18 +190,51 @@ final class PanelOverlay {
         }
     }
 
-    /** Closes with the chosen close animation. */
+    /** Closing by tapping outside or Back. */
     void close() {
+        float[] c = cardCenter();
+        exit(store.panelCloseStyle(), c[0], c[1]);
+    }
+
+    /** Closing because a bar gesture was used while the panel was open. */
+    void closeByGesture(float fx, float fy) {
+        exit(store.panelGestureCloseStyle(), fx, fy);
+    }
+
+    /** Closing because you went home or another app came up. */
+    void flyAway() {
+        if (!shown) return;
+        if (tapLaunching) {   // it's the app tapped in the panel: use that closing instead
+            closeForApp();
+            return;
+        }
+        float[] c = cardCenter();
+        exit(store.panelHomeCloseStyle(), c[0], c[1]);
+    }
+
+    /** Closing because you opened an app from the panel. */
+    private void closeForApp() {
+        exit(store.panelAppCloseStyle(), tapX, tapY);
+    }
+
+    void shatter(float fx, float fy) { exit(2, fx, fy); }
+
+    private float tapX, tapY;
+
+    private float[] cardCenter() {
+        if (card == null || card.getWidth() == 0) return new float[]{screenW() / 2f, screenH() / 2f};
+        int[] loc = new int[2];
+        card.getLocationOnScreen(loc);
+        return new float[]{loc[0] + card.getWidth() / 2f, loc[1] + card.getHeight() / 2f};
+    }
+
+    /** Puts the panel away with one of the closing styles (Store.PANEL_CLOSE). (fx, fy) = where it came from. */
+    private void exit(int style, float fx, float fy) {
         if (!shown) return;
         h.removeCallbacks(cloudPush);
         if (cloudPanel != null) pushNow();
-        if (store.panelCloseStyle() == 2 && card != null) {
-            int[] loc = new int[2];
-            card.getLocationOnScreen(loc);
-            shatter(loc[0] + card.getWidth() / 2f, loc[1] + card.getHeight() / 2f);
-            return;
-        }
         shown = false;
+        tapLaunching = false;
         h.removeCallbacks(saveNotes);
         saveNow();
         final Root r = root;
@@ -210,64 +243,62 @@ final class PanelOverlay {
         card = null;
         if (r == null) return;
         Runnable remove = () -> removeWindow(r);
-        if (cd != null) {
-            if (store.panelCloseStyle() == 1) cd.animate().alpha(0f).scaleX(0.95f).scaleY(0.95f).setDuration(ms(170)).start();
-            else cd.animate().translationX(edgeOffset(cd)).setInterpolator(new AccelerateInterpolator()).setDuration(ms(200)).start();
-        }
-        r.animate().alpha(0f).setDuration(ms(210)).withEndAction(remove).start();
-    }
-
-    /** Spins the panel several turns very fast as it flies up off the top of the screen. */
-    void flyAway() {
-        if (!shown) return;
-        if (tapLaunching) {   // an app tapped in the panel is opening: let its effect finish, then just fade
-            tapLaunching = false;
-            final Root r = root;
-            if (r != null) r.animate().alpha(0f).setStartDelay(120).setDuration(180).withEndAction(this::close).start();
-            return;
-        }
-        shown = false;
-        h.removeCallbacks(saveNotes);
-        h.removeCallbacks(cloudPush);
-        if (cloudPanel != null) pushNow();
-        saveNow();
-        final Root r = root;
-        final View cd = card;
-        root = null;
-        card = null;
-        if (r == null) return;
-        if (cd == null) { removeWindow(r); return; }
-        float up = -(screenH() + cd.getHeight());
-        float spin = (cd.getRotation() >= 0 ? 1 : -1) * 1800f;
-        cd.animate().translationY(cd.getTranslationY() + up).translationX(cd.getTranslationX() * 0.5f)
-                .rotation(cd.getRotation() + spin).scaleX(0.6f).scaleY(0.6f)
-                .setInterpolator(new AccelerateInterpolator(1.4f)).setDuration(ms(520)).start();
-        r.animate().alpha(0f).setStartDelay(ms(200)).setDuration(ms(360)).withEndAction(() -> removeWindow(r)).start();
-    }
-
-    /** Breaks the panel into hundreds of pieces that fly out from (fx, fy). */
-    void shatter(float fx, float fy) {
-        if (!shown) return;
-        h.removeCallbacks(cloudPush);
-        if (cloudPanel != null) pushNow();
-        shown = false;
-        h.removeCallbacks(saveNotes);
-        saveNow();
-        final Root r = root;
-        final View cd = card;
-        root = null;
-        card = null;
-        if (r == null) return;
-        if (cd != null && cd.getWidth() > 0) {
+        if (cd == null || cd.getWidth() == 0) { r.setVisibility(View.INVISIBLE); h.post(remove); return; }
+        if (style == 2) {   // shatter
             int[] loc = new int[2];
             cd.getLocationOnScreen(loc);
             RectF rect = new RectF(loc[0], loc[1], loc[0] + cd.getWidth(), loc[1] + cd.getHeight());
             Panel p = (Panel) cd.getTag();
             svc.fxShatter(snapshot(cd), rect, p != null ? p.colorWithAlpha() : 0xFF202326, fx, fy,
                     store.panelAnimSpeed() / 100f);
+            r.setVisibility(View.INVISIBLE);
+            h.post(remove);
+            return;
         }
-        r.setVisibility(View.INVISIBLE);
-        h.post(() -> removeWindow(r));
+        long d;
+        long fadeDelay = 0;
+        float sign = cd.getRotation() >= 0 ? 1 : -1;
+        switch (style) {
+            case 1: // fade
+                d = ms(190);
+                cd.animate().alpha(0f).scaleX(0.95f).scaleY(0.95f).setDuration(d).start();
+                break;
+            case 3: // spin away up
+                d = ms(520);
+                cd.animate().translationY(cd.getTranslationY() - (screenH() + cd.getHeight())).translationX(cd.getTranslationX() * 0.5f)
+                        .rotation(cd.getRotation() + sign * 1800f).scaleX(0.6f).scaleY(0.6f)
+                        .setInterpolator(new AccelerateInterpolator(1.4f)).setDuration(d).start();
+                fadeDelay = d * 2 / 5;
+                break;
+            case 4: // zoom out
+                d = ms(230);
+                cd.animate().scaleX(1.35f).scaleY(1.35f).alpha(0f).setInterpolator(new AccelerateInterpolator()).setDuration(d).start();
+                break;
+            case 5: // drop down
+                d = ms(440);
+                cd.animate().translationY(cd.getTranslationY() + screenH()).rotation(cd.getRotation() + sign * 25f)
+                        .setInterpolator(new AccelerateInterpolator(1.8f)).setDuration(d).start();
+                fadeDelay = d / 2;
+                break;
+            case 6: { // shrink away into the spot it came from
+                d = ms(280);
+                int[] loc = new int[2];
+                cd.getLocationOnScreen(loc);
+                cd.setPivotX(Math.max(0, Math.min(cd.getWidth(), fx - loc[0])));
+                cd.setPivotY(Math.max(0, Math.min(cd.getHeight(), fy - loc[1])));
+                cd.animate().scaleX(0f).scaleY(0f).alpha(0.3f).setInterpolator(new AccelerateInterpolator()).setDuration(d).start();
+                break;
+            }
+            case 7: // flip away
+                d = ms(280);
+                cd.setCameraDistance(dp(1200));
+                cd.animate().rotationY(sideOf(cd) == Zone.LEFT ? -90 : 90).alpha(0.3f).setDuration(d).start();
+                break;
+            default: // slide away
+                d = ms(220);
+                cd.animate().translationX(edgeOffset(cd)).setInterpolator(new AccelerateInterpolator()).setDuration(d).start();
+        }
+        r.animate().alpha(0f).setStartDelay(fadeDelay).setDuration(Math.max(80, d - fadeDelay + 20)).withEndAction(remove).start();
     }
 
     /** A picture of the panel for the shatter effect (null if Android won't draw it off-screen). */
@@ -863,7 +894,8 @@ final class PanelOverlay {
             return;
         }
         // put the panel away a moment later, so it isn't vanishing while the app starts
-        h.postDelayed(this::close, 250);
+        tapLaunching = true;
+        h.postDelayed(() -> { if (shown) closeForApp(); }, 250);
     }
 
     private static ImageView findIcon(View v) {
@@ -911,6 +943,16 @@ final class PanelOverlay {
         @Override public void launch(String pkg, View cell) {
             int style = store.panelTapFx();
             ImageView iv = cell == null ? null : findIcon(cell);
+            if (iv != null) {
+                int[] at = new int[2];
+                iv.getLocationOnScreen(at);
+                tapX = at[0] + iv.getWidth() / 2f;
+                tapY = at[1] + iv.getHeight() / 2f;
+            } else {
+                float[] c = cardCenter();
+                tapX = c[0];
+                tapY = c[1];
+            }
             if (style <= 0 || iv == null || root == null || card == null) {
                 openNow(pkg);
                 return;
@@ -1263,7 +1305,10 @@ final class PanelOverlay {
         setHead(c, "Animations");
         setCycle(c, "Opening", Store.PANEL_OPEN, store.panelOpenStyle(), v -> store.setInt("pn_open", v));
         setCycle(c, "Switching", Store.PANEL_SWITCH, store.panelSwitchStyle(), v -> store.setInt("pn_switch", v));
-        setCycle(c, "Closing", Store.PANEL_CLOSE, store.panelCloseStyle(), v -> store.setInt("pn_close", v));
+        setCycle(c, "Closing (tap outside / Back)", Store.PANEL_CLOSE, store.panelCloseStyle(), v -> store.setInt("pn_close", v));
+        setCycle(c, "Closing by another gesture", Store.PANEL_CLOSE, store.panelGestureCloseStyle(), v -> store.setInt("pn_close_gesture", v));
+        setCycle(c, "Closing when opening an app", Store.PANEL_CLOSE, store.panelAppCloseStyle(), v -> store.setInt("pn_close_app", v));
+        setCycle(c, "Closing when going home", Store.PANEL_CLOSE, store.panelHomeCloseStyle(), v -> store.setInt("pn_close_home", v));
         setCycle(c, "Tapping an app", TapFx.NAMES, store.panelTapFx(), v -> store.setInt("pn_tap", v));
         setSwitch(c, "Blur the rest when an app is tapped", store.panelTapBlur(), on -> store.setBool("pn_tap_blur", on));
         setSeek(c, "Animation speed %", 25, 500, store.panelAnimSpeed(), v -> store.setInt("pn_speed", v));

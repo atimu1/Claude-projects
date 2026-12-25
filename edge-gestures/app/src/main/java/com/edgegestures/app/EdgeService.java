@@ -324,8 +324,7 @@ public class EdgeService extends AccessibilityService
         String code = z.actions[slot];
         // 0. A gesture while a panel is open: the panel shatters (or closes) first.
         if (panel != null && panel.shown) {
-            if (store.panelShatterOnGesture()) panel.shatter(g.x, g.y);
-            else panel.close();
+            panel.closeByGesture(g.x, g.y);
             if (code != null && code.startsWith(Actions.PANEL + ":")) {   // same kind of gesture = close it
                 buzz();
                 return;

@@ -528,7 +528,16 @@ final class Store {
 
     static final String[] PANEL_OPEN = {"Slide in", "Fade", "Zoom", "Fly in"};
     static final String[] PANEL_SWITCH = {"Fly through", "Slide", "Zoom", "Flip"};
-    static final String[] PANEL_CLOSE = {"Slide away", "Fade", "Shatter"};
+    static final String[] PANEL_CLOSE = {"Slide away", "Fade", "Shatter", "Spin away up", "Zoom out",
+            "Drop down", "Shrink away", "Flip away"};
+    /** Closing because a bar gesture was used while it was open. Shatter unless the old switch was turned off. */
+    int panelGestureCloseStyle() {
+        return p.getInt("pn_close_gesture", p.getBoolean("pn_shatter", true) ? 2 : panelCloseStyle());
+    }
+    /** Closing because you opened an app from the panel: fade (after the tap effect). */
+    int panelAppCloseStyle() { return p.getInt("pn_close_app", 1); }
+    /** Closing because you went home or switched apps: spin away up. */
+    int panelHomeCloseStyle() { return p.getInt("pn_close_home", 3); }
     /** What plays when you tap an app in a panel (TapFx.NAMES). Water drop by default. */
     int panelTapFx() { return p.getInt("pn_tap", 1); }
     /** Blur the rest of the panel while the tapped app stays sharp. */
