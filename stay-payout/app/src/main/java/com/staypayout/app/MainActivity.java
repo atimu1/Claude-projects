@@ -32,6 +32,7 @@ import java.util.List;
 public class MainActivity extends Activity {
     static final String EXTRA_TAB = "tab";
     private RoomsPage roomsPage;
+    private AlertsPage alertsPage;
 
     private SharedPreferences p;
     private View root;
@@ -88,6 +89,10 @@ public class MainActivity extends Activity {
         pages = new View[]{findViewById(R.id.page_0), findViewById(R.id.page_r), findViewById(R.id.page_1),
                 findViewById(R.id.page_2), findViewById(R.id.page_3)};
         roomsPage = new RoomsPage(this, p, findViewById(R.id.rooms_root));
+        alertsPage = new AlertsPage(this, p, findViewById(R.id.alerts_root), () -> {
+            updatePreview();
+            roomsPage.render();
+        });
         for (int i = 0; i < tabs.length; i++) {
             final int k = i;
             tabs[i].setOnClickListener(v -> showTab(k));
@@ -832,6 +837,7 @@ public class MainActivity extends Activity {
         styleOpenIn();
         updatePreview();
         if (roomsPage != null) roomsPage.render();
+        if (alertsPage != null) alertsPage.render();
     }
 
     private void styleTabs() {
@@ -924,6 +930,12 @@ public class MainActivity extends Activity {
             busy = false;
             say("Install didn't finish · tap to try again");
         }
+    }
+
+    @Override
+    protected void onActivityResult(int req, int res, Intent data) {
+        super.onActivityResult(req, res, data);
+        if (alertsPage != null) alertsPage.onResult(req, res, data);
     }
 
     @Override

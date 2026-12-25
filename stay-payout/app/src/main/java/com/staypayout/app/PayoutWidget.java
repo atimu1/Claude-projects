@@ -101,7 +101,7 @@ public class PayoutWidget extends AppWidgetProvider {
     }
 
     /** Colours used while building, from the widget's own look settings. */
-    private static final class Theme {
+    static final class Theme {
         final int bg, ink, mute, acc, rawAcc, onAcc, accIdx, chipOff, row;
         Theme(SharedPreferences p) {
             bg = Look.bg(p);
@@ -208,23 +208,18 @@ public class PayoutWidget extends AppWidgetProvider {
             return v;
         }
         int rows = 0;
-        LocalDate today = LocalDate.now();
+        PendingIntent open = openApp(c, 2);
         for (Cal.Event e : Cal.upcoming(p, Cal.stayDays(p))) {
             if (Cal.isDone(p, e.key())) continue;
             if (rows >= maxRows(p)) break;
-            String tag = e.checkIn ? "IN" : "OUT";
+            String kind = e.checkIn ? Alerts.CHECKIN : Alerts.CHECKOUT;
             String text = Cal.day(e.date) + " · " + e.listingName;
             PendingIntent check = PendingIntent.getBroadcast(c, 2000 + (e.key().hashCode() & 0xFFFF),
                     new Intent(c, PayoutWidget.class).setAction(ACTION_DONE).putExtra(EXTRA_KEY, e.key()),
                     PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
-            if (e.date.equals(today)) {
-                v.addView(R.id.l_rows, flashRow(c, tag, text,
-                        e.checkIn ? R.drawable.flash_in_a : R.drawable.flash_out_a,
-                        e.checkIn ? R.drawable.flash_in_b : R.drawable.flash_out_b, check));
-            } else {
-                v.addView(R.id.l_rows, row(c, t, tag,
-                        e.checkIn ? R.drawable.tag_in : R.drawable.tag_out, text, check));
-            }
+            long d = java.time.temporal.ChronoUnit.DAYS.between(LocalDate.now(), e.date);
+            v.addView(R.id.l_rows, styled(c, p, t, kind, e.checkIn ? "IN" : "OUT", text,
+                    Alerts.highlight(p, kind, d), open, check));
             rows++;
         }
         if (rows == 0) {
@@ -243,23 +238,14 @@ public class PayoutWidget extends AppWidgetProvider {
             return v;
         }
         int rows = 0;
-        LocalDate flashBy = LocalDate.now().plusDays(Cal.vacFlashDays(p));
         for (Cal.Vacancy vac : Cal.vacancies(p, Cal.vacDays(p))) {
             if (rows >= maxRows(p)) break;
-            String text = Cal.vacancyText(vac);
+            long d = java.time.temporal.ChronoUnit.DAYS.between(LocalDate.now(), vac.from);
             PendingIntent open = PendingIntent.getActivity(c, 3000 + rows,
                     OpenActivity.intent(c, vac.calendarUrl),
                     PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
-            RemoteViews r;
-            if (!vac.from.isAfter(flashBy)) {
-                r = flashRow(c, "VACANT", text, R.drawable.flash_vac_a, R.drawable.flash_vac_b, null);
-                r.setOnClickPendingIntent(R.id.r_a, open);
-                r.setOnClickPendingIntent(R.id.r_b, open);
-            } else {
-                r = row(c, t, "VACANT", R.drawable.tag_vac, text, null);
-                r.setOnClickPendingIntent(R.id.r_row, open);
-            }
-            v.addView(R.id.l_rows, r);
+            v.addView(R.id.l_rows, styled(c, p, t, Alerts.AIRBNB_VAC, "VACANT", Cal.vacancyText(vac),
+                    Alerts.highlight(p, Alerts.AIRBNB_VAC, d), open, null));
             rows++;
         }
         if (rows == 0) {
@@ -274,7 +260,6 @@ public class PayoutWidget extends AppWidgetProvider {
     private static RemoteViews rooms(Context c, SharedPreferences p, Theme t) {
         RemoteViews v = list(c, t, "Rooms", 1);
         List<Rooms.Room> all = Rooms.sorted(p);
-        int alertDays = Rooms.alertDays(p);
         boolean calm = Rooms.showCalm(p);
         PendingIntent open = openApp(c, 1);
         int rows = 0;
@@ -282,40 +267,9 @@ public class PayoutWidget extends AppWidgetProvider {
             if (rows >= maxRows(p)) break;
             String s = r.status == null ? "" : r.status;
             if (s.isEmpty()) continue;
-            boolean urgent = Rooms.urgent(r, alertDays);
+            boolean urgent = Rooms.urgent(p, r);
             if (!calm && !urgent && (Rooms.LONG_TERM.equals(s) || Rooms.OCCUPIED.equals(s))) continue;
-            String text = Rooms.widgetLine(r);
-            String tag = Rooms.tag(s);
-            RemoteViews row;
-            if (urgent) {
-                int a, b;
-                switch (s) {
-                    case Rooms.WAITING: a = R.drawable.flash_wait_a; b = R.drawable.flash_wait_b; break;
-                    case Rooms.LONG_TERM: a = R.drawable.flash_long_a; b = R.drawable.flash_long_b; break;
-                    case Rooms.OCCUPIED: a = R.drawable.flash_out_a; b = R.drawable.flash_out_b; break;
-                    default: a = R.drawable.flash_vac_a; b = R.drawable.flash_vac_b; break;
-                }
-                row = flashRow(c, R.layout.widget_row_flash, tag, text, a, b, null);
-                row.setOnClickPendingIntent(R.id.r_a, open);
-                row.setOnClickPendingIntent(R.id.r_b, open);
-            } else if (Rooms.SHOWING.equals(s)) {
-                row = flashRow(c, R.layout.widget_row_pulse, tag, text,
-                        R.drawable.pulse_show_a, R.drawable.pulse_show_b, null);
-                row.setOnClickPendingIntent(R.id.r_a, open);
-                row.setOnClickPendingIntent(R.id.r_b, open);
-            } else {
-                int tagBg;
-                switch (s) {
-                    case Rooms.WAITING: tagBg = R.drawable.tag_wait; break;
-                    case Rooms.LONG_TERM: tagBg = R.drawable.tag_long; break;
-                    case Rooms.OCCUPIED: tagBg = R.drawable.tag_occ; break;
-                    case Rooms.VACANT: tagBg = R.drawable.tag_vac; break;
-                    default: tagBg = R.drawable.tag_none; break;
-                }
-                row = row(c, t, tag, tagBg, text, null);
-                row.setOnClickPendingIntent(R.id.r_row, open);
-            }
-            v.addView(R.id.l_rows, row);
+            v.addView(R.id.l_rows, styled(c, p, t, s, Rooms.tag(s), Rooms.widgetLine(r), urgent, open, null));
             rows++;
         }
         if (rows == 0) {
@@ -323,6 +277,93 @@ public class PayoutWidget extends AppWidgetProvider {
                     : "Nothing needs you right now · tap the mic to update");
         }
         return v;
+    }
+
+    // ---- One row in its alert style ----
+
+    /** A list row drawn in this kind's colour and effect (when highlighted), else a plain row with a coloured tag. */
+    static RemoteViews styled(Context c, SharedPreferences p, Theme t, String kind, String tag, String text,
+                              boolean highlight, PendingIntent click, PendingIntent check) {
+        int color = Alerts.color(p, kind);
+        int eff = highlight ? Alerts.effect(p, kind) : Alerts.TAG;
+        boolean exact = android.os.Build.VERSION.SDK_INT >= 31; // exact colours need Android 12+
+        if (eff == Alerts.TAG || eff == Alerts.STEADY) {
+            RemoteViews r = row(c, t, tag, fallbackTag(kind), text, check);
+            if (eff == Alerts.STEADY) {
+                int on = Look.onAccent(color);
+                r.setInt(R.id.r_row, "setBackgroundResource", exact ? R.drawable.row_white : fallbackA(kind));
+                if (exact) r.setColorStateList(R.id.r_row, "setBackgroundTintList",
+                        android.content.res.ColorStateList.valueOf(color));
+                r.setInt(R.id.r_tag, "setBackgroundResource", R.drawable.tag_glass);
+                r.setTextColor(R.id.r_text, exact ? on : 0xFFFFFFFF);
+                r.setTextColor(R.id.r_check, exact ? on : 0xFFFFFFFF);
+            } else if (exact) {
+                r.setInt(R.id.r_tag, "setBackgroundResource", R.drawable.tag_white);
+                r.setColorStateList(R.id.r_tag, "setBackgroundTintList",
+                        android.content.res.ColorStateList.valueOf(color));
+                r.setTextColor(R.id.r_tag, Look.onAccent(color));
+            }
+            if (click != null) r.setOnClickPendingIntent(R.id.r_row, click);
+            return r;
+        }
+        int layout = eff == Alerts.PULSE ? R.layout.widget_row_pulse
+                : eff == Alerts.FAST ? R.layout.widget_row_fast : R.layout.widget_row_flash;
+        RemoteViews r = flashRow(c, layout, tag, text, fallbackA(kind), fallbackB(kind), check);
+        if (exact) {
+            int second = Alerts.second(color, eff);
+            int[][] ids = {
+                    {R.id.r_a, R.id.r_text_a, R.id.r_check_a, color},
+                    {R.id.r_b, R.id.r_text_b, R.id.r_check_b, second}
+            };
+            for (int[] x : ids) {
+                r.setInt(x[0], "setBackgroundResource", R.drawable.row_white);
+                r.setColorStateList(x[0], "setBackgroundTintList", android.content.res.ColorStateList.valueOf(x[3]));
+                int on = Look.onAccent(x[3]);
+                r.setTextColor(x[1], on);
+                r.setTextColor(x[2], on);
+            }
+        }
+        if (click != null) {
+            r.setOnClickPendingIntent(R.id.r_a, click);
+            r.setOnClickPendingIntent(R.id.r_b, click);
+        }
+        return r;
+    }
+
+    private static int fallbackTag(String k) {
+        switch (k) {
+            case Rooms.WAITING: return R.drawable.tag_wait;
+            case Rooms.SHOWING: return R.drawable.tag_show;
+            case Rooms.OCCUPIED: return R.drawable.tag_occ;
+            case Rooms.LONG_TERM: return R.drawable.tag_long;
+            case Alerts.CHECKIN: return R.drawable.tag_in;
+            case Alerts.CHECKOUT: return R.drawable.tag_out;
+            default: return R.drawable.tag_vac;
+        }
+    }
+
+    private static int fallbackA(String k) {
+        switch (k) {
+            case Rooms.WAITING: return R.drawable.flash_wait_a;
+            case Rooms.SHOWING: return R.drawable.pulse_show_a;
+            case Rooms.OCCUPIED: return R.drawable.flash_out_a;
+            case Rooms.LONG_TERM: return R.drawable.flash_long_a;
+            case Alerts.CHECKIN: return R.drawable.flash_in_a;
+            case Alerts.CHECKOUT: return R.drawable.flash_out_a;
+            default: return R.drawable.flash_vac_a;
+        }
+    }
+
+    private static int fallbackB(String k) {
+        switch (k) {
+            case Rooms.WAITING: return R.drawable.flash_wait_b;
+            case Rooms.SHOWING: return R.drawable.pulse_show_b;
+            case Rooms.OCCUPIED: return R.drawable.flash_out_b;
+            case Rooms.LONG_TERM: return R.drawable.flash_long_b;
+            case Alerts.CHECKIN: return R.drawable.flash_in_b;
+            case Alerts.CHECKOUT: return R.drawable.flash_out_b;
+            default: return R.drawable.flash_vac_b;
+        }
     }
 
     // ---- Row builders ----

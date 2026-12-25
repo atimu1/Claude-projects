@@ -69,12 +69,11 @@ final class RoomsPage {
         }
 
         List<Rooms.Room> rooms = Rooms.sorted(p);
-        int alertDays = Rooms.alertDays(p);
         TextView head = text(rooms.isEmpty() ? "No rooms yet" : rooms.size() + " rooms", mute, 13);
         head.setPadding(0, dp(20), 0, 0);
         root.addView(head);
         for (Rooms.Room r : rooms) {
-            root.addView(card(r, Rooms.urgent(r, alertDays)));
+            root.addView(card(r, Rooms.urgent(p, r)));
             if (r.id.equals(open)) root.addView(details(r));
         }
 
@@ -98,18 +97,9 @@ final class RoomsPage {
         });
 
         // Settings
-        TextView sl = text("Alert me this many days before a \"hear back by\" date", mute, 13);
+        TextView sl = text("Alert timing, colours, flashing, sounds and vibration for each kind of room are on the Widget tab, under Alerts.", mute, 13);
         sl.setPadding(0, dp(20), 0, dp(4));
         root.addView(sl);
-        EditText days = field(String.valueOf(alertDays), "3");
-        days.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);
-        root.addView(days);
-        days.setOnFocusChangeListener((v, has) -> {
-            if (has) return;
-            int d = (int) Calc.parse(days.getText().toString(), alertDays);
-            p.edit().putInt("roomAlertDays", Math.max(0, Math.min(60, d))).apply();
-            PayoutWidget.updateAll(a);
-        });
         boolean calm = Rooms.showCalm(p);
         TextView calmT = button((calm ? "☑  " : "☐  ") + "Show long-term tenants on the widget", false);
         calmT.setGravity(Gravity.CENTER_VERTICAL);
@@ -158,7 +148,7 @@ final class RoomsPage {
     // ---- One room ----
 
     private View card(Rooms.Room r, boolean urgent) {
-        int color = Rooms.color(r.status);
+        int color = colorOf(r.status);
         LinearLayout row = new LinearLayout(a);
         row.setOrientation(LinearLayout.HORIZONTAL);
         row.setGravity(Gravity.CENTER_VERTICAL);
@@ -217,7 +207,7 @@ final class RoomsPage {
             boolean on = s.equals(r.status == null ? "" : r.status);
             TextView c = text(names[i], on ? 0xFFFFFFFF : ink, 13);
             c.setGravity(Gravity.CENTER);
-            c.setBackground(Ui.round(a, on ? Rooms.color(s) : Look.chip(bg), 16, 0));
+            c.setBackground(Ui.round(a, on ? colorOf(s) : Look.chip(bg), 16, 0));
             LinearLayout.LayoutParams cl = new LinearLayout.LayoutParams(0, dp(36), 1f);
             cl.topMargin = dp(6);
             if (i % 3 != 0) cl.setMarginStart(dp(6));
@@ -330,6 +320,11 @@ final class RoomsPage {
         render();
         PayoutWidget.updateAll(a);
         Notifier.check(a, false);
+    }
+
+    /** The colour you chose for this status on the Widget tab's Alerts. */
+    private int colorOf(String status) {
+        return status == null || status.isEmpty() ? Rooms.color("") : Alerts.color(p, status);
     }
 
     // ---- View helpers ----

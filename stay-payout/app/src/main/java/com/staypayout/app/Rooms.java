@@ -213,20 +213,16 @@ final class Rooms {
         return r.date == null ? null : ChronoUnit.DAYS.between(LocalDate.now(), r.date);
     }
 
-    /** True when this room should flash on the widget and show as an alert. */
-    static boolean urgent(Room r, int alertDays) {
-        Long d = daysLeft(r);
-        switch (r.status == null ? "" : r.status) {
-            case WAITING: return r.remind && (d == null || d <= alertDays);
-            case VACANT: return true;
-            case LONG_TERM: return d != null && d <= 14; // lease ending soon
-            case OCCUPIED: return d != null && d <= 1;    // moving out today/tomorrow
-            default: return false;
-        }
+    /** True when this room should stand out (per its alert style's "highlight" setting). */
+    static boolean urgent(SharedPreferences p, Room r) {
+        String s = r.status == null ? "" : r.status;
+        if (s.isEmpty()) return false;
+        if (WAITING.equals(s) && !r.remind) return false;
+        return Alerts.highlight(p, s, daysLeft(r));
     }
 
     /** Lower sorts first: urgent things, then the rest by status, calm green last. */
-    static int rank(Room r, int alertDays) {
+    static int rank(SharedPreferences p, Room r) {
         int base;
         switch (r.status == null ? "" : r.status) {
             case WAITING: base = 0; break;
@@ -236,15 +232,14 @@ final class Rooms {
             case LONG_TERM: base = 4; break;
             default: base = 5; break;
         }
-        return (urgent(r, alertDays) ? 0 : 10) + base;
+        return (urgent(p, r) ? 0 : 10) + base;
     }
 
     /** Rooms sorted for display. */
     static List<Room> sorted(SharedPreferences p) {
         List<Room> rooms = all(p);
-        int ad = alertDays(p);
         rooms.sort((a, b) -> {
-            int c = Integer.compare(rank(a, ad), rank(b, ad));
+            int c = Integer.compare(rank(p, a), rank(p, b));
             if (c != 0) return c;
             Long da = daysLeft(a), db = daysLeft(b);
             if (da != null && db != null && !da.equals(db)) return Long.compare(da, db);
@@ -255,7 +250,6 @@ final class Rooms {
         return rooms;
     }
 
-    static int alertDays(SharedPreferences p) { return p.getInt("roomAlertDays", 3); }
     static boolean showCalm(SharedPreferences p) { return p.getBoolean("roomShowCalm", true); }
 
     /** Short line under a room's name: what's happening and when. */
