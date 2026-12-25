@@ -262,39 +262,63 @@ final class FxView extends View {
     private long shardStart, shardDur;
     private float boomX, boomY;
 
+    /** Explosion kinds: 0 classic, 1 fine dust, 2 swirl, 3 black hole (sucked into (holeX, holeY)). */
+    static final int SHATTER_CLASSIC = 0, SHATTER_DUST = 1, SHATTER_SWIRL = 2, SHATTER_HOLE = 3;
+
+    private int shardMode;
+    private float holeX, holeY, swirlSign = 1;
+
     void shatter(Bitmap pic, RectF where, int color, float fromX, float fromY, float speed) {
+        shatter(pic, where, color, fromX, fromY, speed, SHATTER_CLASSIC, 0, 0);
+    }
+
+    void shatter(Bitmap pic, RectF where, int color, float fromX, float fromY, float speed, int mode, float hx, float hy) {
         shardPic = pic;
         shardRect = new RectF(where);
         shardColor = color;
-        int cols = 18;
+        shardMode = mode;
+        holeX = hx;
+        holeY = hy;
+        Random r = new Random();
+        swirlSign = r.nextBoolean() ? 1 : -1;
+        int cols = mode == SHATTER_DUST ? 34 : mode == SHATTER_HOLE ? 22 : 18;
         float cell = where.width() / cols;
         int rows = Math.max(1, Math.round(where.height() / cell));
         shardCols = cols;
         shardRows = rows;
-        Random r = new Random();
         shards = new float[cols * rows][7];
-        float U = Math.max(getWidth(), getHeight());
         int i = 0;
         for (int y = 0; y < rows; y++) {
             for (int x = 0; x < cols; x++) {
                 float cx = where.left + (x + 0.5f) * cell, cy = where.top + (y + 0.5f) * cell;
                 float ddx = cx - fromX, ddy = cy - fromY;
-                float len = Math.max(1, (float) Math.hypot(ddx, ddy));
-                // explode: every piece shoots outward and all the way off the edge of the screen
-                double an = Math.atan2(ddy, ddx) + (r.nextFloat() - 0.5f) * 1.0f;
-                float ux = (float) Math.cos(an), uy = (float) Math.sin(an);
-                float toEdge = rayToEdge(cx, cy, ux, uy, getWidth(), getHeight(), cell * 2);
-                float sp = toEdge * (1.05f + r.nextFloat() * 0.3f);
                 float[] q = shards[i++];
                 q[0] = x * cell; q[1] = y * cell; q[2] = cell;
-                q[3] = ux * sp;
-                q[4] = uy * sp;
                 q[5] = (r.nextFloat() - 0.5f) * 2880;
                 q[6] = (r.nextFloat() - 0.5f) * 30;
+                if (mode == SHATTER_SWIRL) {
+                    // how far out it must go (from the blast point) to be off screen
+                    float rad = (float) Math.hypot(ddx, ddy);
+                    float far = (float) Math.hypot(getWidth(), getHeight());
+                    q[3] = far * (0.9f + r.nextFloat() * 0.5f) - rad * 0.2f;
+                    q[4] = 1.8f + r.nextFloat() * 1.4f;   // how much it swirls (radians)
+                } else if (mode == SHATTER_HOLE) {
+                    q[3] = r.nextFloat() * 0.25f;          // a slight delay, so they stream in
+                    q[4] = 2.5f + r.nextFloat() * 2.5f;    // spiral turns on the way in
+                } else {
+                    // explode: every piece shoots outward and all the way off the edge of the screen
+                    double an = Math.atan2(ddy, ddx) + (r.nextFloat() - 0.5f) * 1.0f;
+                    float ux = (float) Math.cos(an), uy = (float) Math.sin(an);
+                    float toEdge = rayToEdge(cx, cy, ux, uy, getWidth(), getHeight(), cell * 2);
+                    float sp = toEdge * (1.05f + r.nextFloat() * 0.3f);
+                    q[3] = ux * sp;
+                    q[4] = uy * sp;
+                }
             }
         }
+        float base = mode == SHATTER_HOLE ? 780 : mode == SHATTER_SWIRL ? 640 : mode == SHATTER_DUST ? 520 : 480;
         shardStart = SystemClock.uptimeMillis();
-        shardDur = Math.max(160, Math.round(480 / Math.max(0.1f, speed)));
+        shardDur = Math.max(160, Math.round(base / Math.max(0.1f, speed)));
         boomX = fromX;
         boomY = fromY;
         postInvalidateOnAnimation();
@@ -307,8 +331,9 @@ final class FxView extends View {
             shardPic = null;
             return;
         }
+        boolean hole = shardMode == SHATTER_HOLE;
         float e = 1 - (float) Math.pow(1 - t, 1.6);    // fast from the first frame, all the way out
-        if (t < 0.15f) {   // a quick flash of the blast
+        if (!hole && t < 0.15f) {   // a quick flash of the blast
             float ft = t / 0.15f;
             float rad = (0.1f + ft * 0.5f) * Math.max(getWidth(), getHeight());
             fill.setShader(new android.graphics.RadialGradient(boomX, boomY, rad,
@@ -316,27 +341,75 @@ final class FxView extends View {
             c.drawCircle(boomX, boomY, rad, fill);
             fill.setShader(null);
         }
+        if (hole) drawHole(c, t);
         float alpha = t < 0.85f ? 1f : (1 - t) / 0.15f;
         Rect src = new Rect();
         for (float[] q : shards) {
+            float bx = shardRect.left + q[0] + q[2] / 2, by = shardRect.top + q[1] + q[2] / 2;
             float size = q[2] * (1 - t * 0.3f);
-            float cx = shardRect.left + q[0] + q[2] / 2 + q[3] * e;
-            float cy = shardRect.top + q[1] + q[2] / 2 + q[4] * e;
+            float cx, cy, a = alpha;
+            if (shardMode == SHATTER_SWIRL) {
+                float vx = bx - boomX, vy = by - boomY;
+                double r0 = Math.hypot(vx, vy), a0 = Math.atan2(vy, vx);
+                double rr = r0 + q[3] * e;
+                double an = a0 + swirlSign * q[4] * e;
+                cx = boomX + (float) (Math.cos(an) * rr);
+                cy = boomY + (float) (Math.sin(an) * rr);
+            } else if (hole) {
+                // pulled in slowly, then faster and faster, spiralling into the hole
+                float tt = Math.max(0, Math.min(1, (t - q[3]) / (1 - q[3])));
+                float ee = (float) Math.pow(tt, 1.7);
+                float vx = bx - holeX, vy = by - holeY;
+                double r0 = Math.hypot(vx, vy), a0 = Math.atan2(vy, vx);
+                double rr = r0 * (1 - ee);
+                double an = a0 + swirlSign * q[4] * ee;
+                cx = holeX + (float) (Math.cos(an) * rr);
+                cy = holeY + (float) (Math.sin(an) * rr);
+                size = q[2] * (1 - ee * 0.9f);
+                a = ee > 0.92f ? (1 - ee) / 0.08f : 1f;
+            } else {
+                cx = bx + q[3] * e;
+                cy = by + q[4] * e;
+            }
+            if (size < 0.5f || a <= 0.01f) continue;
             c.save();
             c.translate(cx, cy);
             c.rotate(q[6] + q[5] * t);
             rf.set(-size / 2, -size / 2, size / 2, size / 2);
             if (shardPic != null) {
                 src.set(Math.round(q[0]), Math.round(q[1]), Math.round(q[0] + q[2]), Math.round(q[1] + q[2]));
-                fill.setAlpha(Math.round(255 * alpha));
+                fill.setAlpha(Math.round(255 * a));
                 c.drawBitmap(shardPic, src, rf, fill);
                 fill.setAlpha(255);
             } else {
-                fill.setColor(a(shardColor | 0xFF000000, alpha * Color.alpha(shardColor) / 255f));
+                fill.setColor(a(shardColor | 0xFF000000, a * Color.alpha(shardColor) / 255f));
                 c.drawRect(rf, fill);
             }
             c.restore();
         }
+    }
+
+    /** The black hole: a dark core with a glowing, spinning ring, opening up then closing. */
+    private void drawHole(Canvas c, float t) {
+        float open = t < 0.15f ? t / 0.15f : t > 0.85f ? (1 - t) / 0.15f : 1f;
+        float R = 46 * dp * open;
+        if (R < 1) return;
+        fill.setShader(new android.graphics.RadialGradient(holeX, holeY, R * 3.2f,
+                new int[]{0xFF000000, 0xFF000000, 0xAA7B2FF7, 0x44B44CFF, 0x00000000},
+                new float[]{0f, 0.28f, 0.42f, 0.65f, 1f}, Shader.TileMode.CLAMP));
+        c.drawCircle(holeX, holeY, R * 3.2f, fill);
+        fill.setShader(null);
+        // spinning accretion ring
+        line.setStrokeWidth(3 * dp);
+        for (int k = 0; k < 3; k++) {
+            float rr = R * (1.25f + k * 0.35f);
+            float start = (t * 900 * swirlSign + k * 120) % 360;
+            rf.set(holeX - rr, holeY - rr, holeX + rr, holeY + rr);
+            line.setColor(a(k == 0 ? 0xFFFFFFFF : 0xFFB44CFF, 0.7f * open));
+            c.drawArc(rf, start, 110, false, line);
+        }
+        fill.setColor(0xFF000000);
+        c.drawCircle(holeX, holeY, R, fill);
     }
 
     void play(String id, Gest g, float lenMul) {

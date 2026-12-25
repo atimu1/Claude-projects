@@ -324,7 +324,7 @@ public class EdgeService extends AccessibilityService
         String code = z.actions[slot];
         // 0. A gesture while a panel is open: the panel shatters (or closes) first.
         if (panel != null && panel.shown) {
-            panel.closeByGesture(g.x, g.y);
+            panel.closeByGesture(g.x, g.y, g.dx, g.dy);
             if (code != null && code.startsWith(Actions.PANEL + ":")) {   // same kind of gesture = close it
                 buzz();
                 return;
@@ -491,11 +491,12 @@ public class EdgeService extends AccessibilityService
         }
     }
 
-    void fxShatter(android.graphics.Bitmap pic, android.graphics.RectF where, int color, float fx, float fy, float speed) {
+    void fxShatter(android.graphics.Bitmap pic, android.graphics.RectF where, int color, float fx, float fy, float speed,
+                   int mode, float hx, float hy) {
         FxView layer = fxLayer();
         if (layer == null) return;
         h.removeCallbacks(removeFxIfIdle);
-        layer.shatter(pic, where, color, fx, fy, speed);
+        layer.shatter(pic, where, color, fx, fy, speed, mode, hx, hy);
     }
 
     /** The bar (if any) under this screen point, for touches that land on an open panel. */

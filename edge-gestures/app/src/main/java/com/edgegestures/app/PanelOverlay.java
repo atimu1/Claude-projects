@@ -196,10 +196,33 @@ final class PanelOverlay {
         exit(store.panelCloseStyle(), c[0], c[1]);
     }
 
-    /** Closing because a bar gesture was used while the panel was open. */
-    void closeByGesture(float fx, float fy) {
+    /**
+     * Closing because a bar gesture was used while the panel was open. A shatter here becomes a
+     * black hole at the screen edge the swipe points to, sucking the pieces in.
+     */
+    void closeByGesture(float fx, float fy, float dx, float dy) {
+        float W = screenW(), H = screenH(), m = dp(28);
+        float hx, hy;
+        if (Math.abs(dx) > 0.35f && Math.abs(dy) > 0.35f) {      // diagonal: that corner
+            hx = dx > 0 ? W - m : m;
+            hy = dy > 0 ? H - m : m;
+        } else if (Math.abs(dx) >= Math.abs(dy)) {              // sideways: that edge, at the swipe's height
+            hx = dx > 0 ? W - m : m;
+            hy = Math.max(m, Math.min(H - m, fy));
+        } else {                                                // up or down: top or bottom edge
+            hx = W / 2f;
+            hy = dy > 0 ? H - m : m;
+        }
+        nextShatter = FxView.SHATTER_HOLE;
+        nextHoleX = hx;
+        nextHoleY = hy;
         exit(store.panelGestureCloseStyle(), fx, fy);
     }
+
+    /** -1 = pick an explosion at random (classic, fine dust, swirl). */
+    private int nextShatter = -1;
+    private float nextHoleX, nextHoleY;
+    private final java.util.Random rnd = new java.util.Random();
 
     /** Closing because you went home or another app came up. */
     void flyAway() {
@@ -231,6 +254,7 @@ final class PanelOverlay {
     /** Puts the panel away with one of the closing styles (Store.PANEL_CLOSE). (fx, fy) = where it came from. */
     private void exit(int style, float fx, float fy) {
         if (!shown) return;
+        if (style != 2) nextShatter = -1;
         h.removeCallbacks(cloudPush);
         if (cloudPanel != null) pushNow();
         shown = false;
@@ -249,8 +273,10 @@ final class PanelOverlay {
             cd.getLocationOnScreen(loc);
             RectF rect = new RectF(loc[0], loc[1], loc[0] + cd.getWidth(), loc[1] + cd.getHeight());
             Panel p = (Panel) cd.getTag();
+            int mode = nextShatter >= 0 ? nextShatter : rnd.nextInt(3);
             svc.fxShatter(snapshot(cd), rect, p != null ? p.colorWithAlpha() : 0xFF202326, fx, fy,
-                    store.panelAnimSpeed() / 100f);
+                    store.panelAnimSpeed() / 100f, mode, nextHoleX, nextHoleY);
+            nextShatter = -1;
             r.setVisibility(View.INVISIBLE);
             h.post(remove);
             return;

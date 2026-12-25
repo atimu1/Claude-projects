@@ -1755,10 +1755,10 @@ public class MainActivity extends Activity {
         o.addView(choices(Store.PANEL_CLOSE, store.panelCloseStyle(), 2, v -> { store.setInt("pn_close", v); build(false); }));
         o.addView(text("Closing: another bar gesture while a panel is open", 14, ACCENT, true));
         o.addView(choices(Store.PANEL_CLOSE, store.panelGestureCloseStyle(), 2, v -> { store.setInt("pn_close_gesture", v); build(false); }));
-        o.addView(text("Shatter: the panel explodes into pieces from your finger, then the gesture does its job.", 11, MUTED, false));
+        o.addView(text("Shatter here: a black hole opens at the screen edge you swiped toward (left edge for a swipe out from the right, top for a swipe up, a corner for diagonals) and sucks the pieces in.", 11, MUTED, false));
         o.addView(text("Closing: opening an app from a panel", 14, ACCENT, true));
         o.addView(choices(Store.PANEL_CLOSE, store.panelAppCloseStyle(), 2, v -> { store.setInt("pn_close_app", v); build(false); }));
-        o.addView(text("Plays after the tap effect. Shrink away shrinks the panel into the app you tapped.", 11, MUTED, false));
+        o.addView(text("Plays after the tap effect. Shatter here picks a random explosion each time: classic, fine dust or swirl. Shrink away shrinks the panel into the app you tapped.", 11, MUTED, false));
         o.addView(text("Closing: going home or switching apps", 14, ACCENT, true));
         o.addView(choices(Store.PANEL_CLOSE, store.panelHomeCloseStyle(), 2, v -> { store.setInt("pn_close_home", v); build(false); }));
         pane.addView(o);
