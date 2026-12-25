@@ -29,9 +29,6 @@ android {
         targetCompatibility JavaVersion.VERSION_17
     }
 
-    androidResources {
-        noCompress 'tsv'
-    }
 }
 
 dependencies {
