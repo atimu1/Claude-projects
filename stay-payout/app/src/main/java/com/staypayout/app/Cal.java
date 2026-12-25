@@ -122,50 +122,66 @@ final class Cal {
 
     /**
      * Adds every calendar link found in the text. A name written before a link on the
-     * same line is used ("Room A, https://…"); otherwise it becomes "Listing N".
+     * same line is used ("Room A, https://…"); otherwise it becomes "Listing N". A line can
+     * also carry the listing's calendar-page link ("Room A, <ical link>, <multicalendar link>").
      * Links already added are skipped. A calendar-page link (airbnb.com/multicalendar/ID)
      * whose name matches a listing you already have sets that listing's ID instead.
      * Returns {added, linked}.
      */
     static int[] addMany(SharedPreferences p, String text) {
         List<Listing> ls = listings(p);
-        Set<String> have = new HashSet<>();
-        for (Listing l : ls) have.add(l.url);
         int added = 0, linked = 0;
         int n = ls.size();
         for (String line : text.split("\\r?\\n")) {
             Matcher m = LINK.matcher(line);
-            int from = 0;
+            String name = null, ical = null, pid = null;
             while (m.find()) {
+                if (name == null) {
+                    name = line.substring(0, m.start())
+                            .replaceAll("^[\\s,;:|\\-–—\\t]+|[\\s,;:|\\-–—\\t=]+$", "").trim();
+                }
                 String url = m.group().replaceAll("[,;)\\]>\"']+$", "");
                 if (url.startsWith("webcal://")) url = "https://" + url.substring(9);
-                String name = line.substring(from, m.start())
-                        .replaceAll("^[\\s,;:|\\-–—\\t]+|[\\s,;:|\\-–—\\t=]+$", "").trim();
-                from = m.end();
-                if (!url.contains("/ical/")) {
-                    String pid = extractId(url);
-                    if (pid == null) continue;
-                    for (Listing l : ls) {
-                        if (!name.isEmpty() && l.name.trim().equalsIgnoreCase(name)) {
-                            l.pageId = pid;
-                            linked++;
-                        }
-                    }
-                    continue;
+                if (url.contains("/ical/")) {
+                    if (ical == null) ical = url;
+                } else if (pid == null) {
+                    pid = extractId(url);
                 }
-                if (have.contains(url)) continue;
-                have.add(url);
-                n++;
-                Listing l = new Listing();
-                l.id = UUID.randomUUID().toString();
-                l.name = name.isEmpty() ? "Listing " + n : name;
-                l.url = url;
-                ls.add(l);
-                added++;
             }
+            if (ical == null && pid == null) continue;
+            if (name == null) name = "";
+
+            // Already have this calendar? Update its ID (and name, if one was given).
+            Listing existing = null;
+            if (ical != null) {
+                for (Listing l : ls) if (base(l.url).equals(base(ical))) existing = l;
+            } else if (!name.isEmpty()) {
+                for (Listing l : ls) if (l.name.trim().equalsIgnoreCase(name)) existing = l;
+            }
+            if (existing != null) {
+                if (pid != null) existing.pageId = pid;
+                if (!name.isEmpty()) existing.name = name;
+                linked++;
+                continue;
+            }
+            if (ical == null) continue; // a calendar-page link for a listing we don't have
+            n++;
+            Listing l = new Listing();
+            l.id = UUID.randomUUID().toString();
+            l.name = name.isEmpty() ? "Listing " + n : name;
+            l.url = ical;
+            l.pageId = pid == null ? "" : pid;
+            ls.add(l);
+            added++;
         }
         if (added > 0 || linked > 0) saveListings(p, ls);
         return new int[]{added, linked};
+    }
+
+    private static String base(String url) {
+        String u = url == null ? "" : url.trim();
+        int q = u.indexOf('?');
+        return (q >= 0 ? u.substring(0, q) : u).toLowerCase(Locale.US);
     }
 
     /** The listing ID in a calendar-page link, or a bare number someone typed. */

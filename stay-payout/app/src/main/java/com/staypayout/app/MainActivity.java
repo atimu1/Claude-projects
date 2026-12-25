@@ -255,7 +255,7 @@ public class MainActivity extends Activity {
             renderCalendars();
             String msg = "";
             if (n > 0) msg += "Added " + n + (n == 1 ? " calendar" : " calendars");
-            if (linked > 0) msg += (msg.isEmpty() ? "" : " · ") + "Linked " + linked + (linked == 1 ? " calendar page" : " calendar pages");
+            if (linked > 0) msg += (msg.isEmpty() ? "" : " · ") + "Updated " + linked;
             syncStatus.setText(msg + " · tap a listing to edit it");
             PayoutWidget.updateAll(this);
             if (n > 0) sync();
