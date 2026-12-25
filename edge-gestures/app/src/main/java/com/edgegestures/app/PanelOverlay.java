@@ -100,6 +100,7 @@ final class PanelOverlay {
         for (int i = 0; i < panels.size(); i++) if (panels.get(i).id.equals(panelId)) index = i;
         side = fromSide;
         editing = false;
+        tapLaunching = false;
         pullAll();
         settingsCol = null;
         if (!shown) addWindow();
@@ -219,6 +220,12 @@ final class PanelOverlay {
     /** Spins the panel several turns very fast as it flies up off the top of the screen. */
     void flyAway() {
         if (!shown) return;
+        if (tapLaunching) {   // an app tapped in the panel is opening: let its effect finish, then just fade
+            tapLaunching = false;
+            final Root r = root;
+            if (r != null) r.animate().alpha(0f).setStartDelay(120).setDuration(180).withEndAction(this::close).start();
+            return;
+        }
         shown = false;
         h.removeCallbacks(saveNotes);
         h.removeCallbacks(cloudPush);
@@ -722,6 +729,8 @@ final class PanelOverlay {
     // ---------------------------------------------------------------- editing a panel in place
 
     private boolean editing;
+    /** An app tapped in the panel is opening (its tap effect is playing). */
+    private boolean tapLaunching;
     /** How far each panel was scrolled, kept while the service runs. */
     private static final java.util.Map<String, Integer> SCROLLS = new java.util.HashMap<>();
     private AppsPanelView appsView;
@@ -911,7 +920,8 @@ final class PanelOverlay {
             iv.getLocationOnScreen(at);
             root.getLocationOnScreen(base);
             RectF r = new RectF(at[0] - base[0], at[1] - base[1], at[0] - base[0] + iv.getWidth(), at[1] - base[1] + iv.getHeight());
-            long dur = ms(480);
+            // never squeezed below ~0.4 s, so the effect is always visible even at high panel speeds
+            long dur = Math.max(420, ms(560));
             TapFx fx = new TapFx(svc, style, iv.getDrawable(), r, iconColor(iv.getDrawable()), dur);
             root.addView(fx, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
             iv.setVisibility(View.INVISIBLE);
@@ -925,7 +935,8 @@ final class PanelOverlay {
                 });
                 va.start();
             }
-            h.postDelayed(() -> openNow(pkg), Math.round(dur * 0.7f));
+            tapLaunching = true;
+            h.postDelayed(() -> openNow(pkg), Math.round(dur * 0.9f));
         }
         @Override public void appInfo(String pkg) {
             Intent i = new Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
