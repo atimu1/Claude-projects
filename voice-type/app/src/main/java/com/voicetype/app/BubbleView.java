@@ -62,13 +62,15 @@ final class BubbleView extends View {
         curve.reset();
         float amp = w - 1.5f * density;      // how far the bump sticks out
         float cy = h / 2f;
-        float sigma = h / 6.2f;
-        double g0 = Math.exp(-(cy * cy) / (2.0 * sigma * sigma));
+        // A flat-topped bell (power 4 instead of 2): round like a U at the tip, still flaring
+        // smoothly into the screen edge at both ends.
+        float sigma = h * 0.255f;
+        double g0 = Math.exp(-0.5 * Math.pow(cy / sigma, 4));
         int steps = 64;
         shape.moveTo(w, 0);
         for (int i = 0; i <= steps; i++) {
             float y = h * i / steps;
-            double g = Math.exp(-((y - cy) * (y - cy)) / (2.0 * sigma * sigma));
+            double g = Math.exp(-0.5 * Math.pow(Math.abs(y - cy) / sigma, 4));
             g = (g - g0) / (1 - g0);          // tails land exactly on the edge
             float x = (float) (w - amp * g);
             shape.lineTo(x, y);
