@@ -467,8 +467,8 @@ final class PanelOverlay {
                 Gravity.TOP | (sd == Zone.LEFT ? Gravity.START : Gravity.END));
         flp.setMargins(dp(8), top, dp(8), 0);
         s.setLayoutParams(flp);
-        if (editing) s.addView(resizeHandle(p, s, sd), new FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(34),
-                Gravity.BOTTOM | (sd == Zone.LEFT ? Gravity.END : Gravity.START)));
+        if (editing) s.addView(new EdgeResizer(p, s), new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
 
         // Drag it any way: it follows your finger. Throw it, or drag it far, for the next panel.
         s.listener = new Swipe.Listener() {
@@ -1072,6 +1072,113 @@ final class PanelOverlay {
             }
         });
         return hnd;
+    }
+
+    /**
+     * Edit mode: drag any edge or corner of the panel to resize it. Sits on top of the panel but
+     * only takes touches that start on an edge; everything else passes through to the panel.
+     */
+    @SuppressLint("ViewConstructor")
+    final class EdgeResizer extends View {
+        private static final int L = 1, R = 2, T = 4, B = 8;
+        private final Panel p;
+        private final View cardView;
+        private final android.graphics.Paint grip = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
+        private final android.graphics.Paint dash = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
+        private int edges;
+        private float sx, sy;
+        private int x0, y0, w0, h0;
+
+        EdgeResizer(Panel p, View cardView) {
+            super(svc);
+            this.p = p;
+            this.cardView = cardView;
+            grip.setColor(0xEEFFFFFF);
+            dash.setStyle(android.graphics.Paint.Style.STROKE);
+            dash.setStrokeWidth(dp(1.5f));
+            dash.setColor(0x99FFFFFF);
+            dash.setPathEffect(new android.graphics.DashPathEffect(new float[]{dp(6), dp(5)}, 0));
+        }
+
+        @Override
+        protected void onDraw(Canvas c) {
+            float w = getWidth(), hh = getHeight(), in = dp(3), r = dp(store.panelRadius());
+            c.drawRoundRect(new RectF(in, in, w - in, hh - in), r, r, dash);
+            float gl = dp(34), gt = dp(5);
+            c.drawRoundRect(new RectF(w / 2 - gl / 2, in, w / 2 + gl / 2, in + gt), gt, gt, grip);            // top
+            c.drawRoundRect(new RectF(w / 2 - gl / 2, hh - in - gt, w / 2 + gl / 2, hh - in), gt, gt, grip);  // bottom
+            c.drawRoundRect(new RectF(in, hh / 2 - gl / 2, in + gt, hh / 2 + gl / 2), gt, gt, grip);           // left
+            c.drawRoundRect(new RectF(w - in - gt, hh / 2 - gl / 2, w - in, hh / 2 + gl / 2), gt, gt, grip);   // right
+        }
+
+        @SuppressLint("ClickableViewAccessibility")
+        @Override
+        public boolean onTouchEvent(MotionEvent e) {
+            FrameLayout.LayoutParams lp = (FrameLayout.LayoutParams) cardView.getLayoutParams();
+            switch (e.getActionMasked()) {
+                case MotionEvent.ACTION_DOWN: {
+                    float band = dp(26);
+                    float x = e.getX(), y = e.getY();
+                    edges = 0;
+                    if (x < band) edges |= L;
+                    if (x > getWidth() - band) edges |= R;
+                    if (y < band) edges |= T;
+                    if (y > getHeight() - band) edges |= B;
+                    if (edges == 0) return false;   // not an edge: let the panel have it
+                    getParent().requestDisallowInterceptTouchEvent(true);
+                    performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS);
+                    // switch to plain left/top positioning so every edge can move
+                    int[] loc = new int[2], base = new int[2];
+                    cardView.getLocationOnScreen(loc);
+                    if (root != null) root.getLocationOnScreen(base);
+                    x0 = loc[0] - base[0];
+                    y0 = loc[1] - base[1];
+                    w0 = cardView.getWidth();
+                    h0 = cardView.getHeight();
+                    cardView.setTranslationX(0);
+                    cardView.setTranslationY(0);
+                    lp.gravity = Gravity.TOP | Gravity.START;
+                    lp.setMargins(x0, y0, 0, 0);
+                    lp.width = w0;
+                    lp.height = h0;
+                    cardView.setLayoutParams(lp);
+                    sx = e.getRawX();
+                    sy = e.getRawY();
+                    return true;
+                }
+                case MotionEvent.ACTION_MOVE: {
+                    float dx = e.getRawX() - sx, dy = e.getRawY() - sy;
+                    int min = dp(110);
+                    int x = x0, y = y0, w = w0, hh = h0;
+                    if ((edges & L) != 0) { w = Math.max(min, Math.round(w0 - dx)); x = x0 + w0 - w; }
+                    if ((edges & R) != 0) w = Math.max(min, Math.round(w0 + dx));
+                    if ((edges & T) != 0) { hh = Math.max(min, Math.round(h0 - dy)); y = y0 + h0 - hh; }
+                    if ((edges & B) != 0) hh = Math.max(min, Math.round(h0 + dy));
+                    x = Math.max(0, x);
+                    y = Math.max(0, y);
+                    w = Math.min(w, screenW() - x);
+                    hh = Math.min(hh, screenH() - y);
+                    lp.setMargins(x, y, 0, 0);
+                    lp.width = w;
+                    lp.height = hh;
+                    cardView.setLayoutParams(lp);
+                    return true;
+                }
+                case MotionEvent.ACTION_UP:
+                case MotionEvent.ACTION_CANCEL: {
+                    float cx = lp.leftMargin + lp.width / 2f, cy = lp.topMargin + lp.height / 2f;
+                    p.widthPct = Math.max(20, Math.min(100, Math.round((lp.width + dp(16)) * 100f / screenW())));
+                    p.heightPct = Math.max(15, Math.min(100, Math.round(lp.height * 100f / screenH())));
+                    p.side = cx < screenW() / 2f ? Zone.LEFT : Zone.RIGHT;
+                    p.offsetPct = Math.max(-45, Math.min(45, Math.round((cy - screenH() / 2f) / screenH() * 100)));
+                    saveNow();
+                    rebuildCard();
+                    return true;
+                }
+                default:
+                    return true;
+            }
+        }
     }
 
     interface IntSet { void set(int v); }
