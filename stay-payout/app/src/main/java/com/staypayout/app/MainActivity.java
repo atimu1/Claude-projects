@@ -32,6 +32,7 @@ import java.util.List;
 public class MainActivity extends Activity {
     static final String EXTRA_TAB = "tab";
     private RoomsPage roomsPage;
+    private String lastOfferedClip;
     private AlertsPage alertsPage;
 
     private SharedPreferences p;
@@ -929,6 +930,47 @@ public class MainActivity extends Activity {
         } else if (status != PackageInstaller.STATUS_SUCCESS) {
             busy = false;
             say("Install didn't finish · tap to try again");
+        }
+    }
+
+    /**
+     * When the app comes to the front with Airbnb calendar links on the clipboard that aren't
+     * in the app yet, offer to add them all with one tap. (Android only lets an app read the
+     * clipboard while it's in front, so this runs when the window gets focus.)
+     */
+    @Override
+    public void onWindowFocusChanged(boolean hasFocus) {
+        super.onWindowFocusChanged(hasFocus);
+        if (!hasFocus) return;
+        try {
+            ClipboardManager cm = getSystemService(ClipboardManager.class);
+            ClipData clip = cm == null ? null : cm.getPrimaryClip();
+            if (clip == null || clip.getItemCount() == 0) return;
+            CharSequence cs = clip.getItemAt(0).coerceToText(this);
+            String text = cs == null ? "" : cs.toString();
+            if (!text.contains("/calendar/ical/") || text.equals(lastOfferedClip)) return;
+            lastOfferedClip = text;
+            int[] preview = Cal.previewMany(p, text);
+            if (preview[0] == 0 && preview[1] == 0) return;
+            String msg = (preview[0] > 0 ? "Add " + preview[0] + (preview[0] == 1 ? " calendar" : " calendars") : "")
+                    + (preview[0] > 0 && preview[1] > 0 ? " and " : "")
+                    + (preview[1] > 0 ? "update " + preview[1] : "")
+                    + " from what you copied?";
+            new AlertDialog.Builder(this)
+                    .setTitle("Airbnb calendars found")
+                    .setMessage(msg)
+                    .setPositiveButton("Add", (d, w) -> {
+                        int[] r = Cal.addMany(p, text);
+                        showTab(2);
+                        syncStatus.setText("Added " + r[0] + " · updated " + r[1] + " · syncing…");
+                        renderCalendars();
+                        PayoutWidget.updateAll(this);
+                        sync();
+                    })
+                    .setNegativeButton("Not now", null)
+                    .show();
+        } catch (RuntimeException ignored) {
+            // clipboard not readable right now
         }
     }
 

@@ -128,8 +128,19 @@ final class Cal {
      * whose name matches a listing you already have sets that listing's ID instead.
      * Returns {added, linked}.
      */
+    /** What addMany would do, without saving: {would add, would update}. */
+    static int[] previewMany(SharedPreferences p, String text) {
+        return addMany(listings(p), text);
+    }
+
     static int[] addMany(SharedPreferences p, String text) {
         List<Listing> ls = listings(p);
+        int[] r = addMany(ls, text);
+        if (r[0] > 0 || r[1] > 0) saveListings(p, ls);
+        return r;
+    }
+
+    private static int[] addMany(List<Listing> ls, String text) {
         int added = 0, linked = 0;
         int n = ls.size();
         for (String line : text.split("\\r?\\n")) {
@@ -159,9 +170,11 @@ final class Cal {
                 for (Listing l : ls) if (l.name.trim().equalsIgnoreCase(name)) existing = l;
             }
             if (existing != null) {
+                boolean change = (pid != null && !pid.equals(existing.pageId))
+                        || (!name.isEmpty() && !name.equals(existing.name));
                 if (pid != null) existing.pageId = pid;
                 if (!name.isEmpty()) existing.name = name;
-                linked++;
+                if (change) linked++;
                 continue;
             }
             if (ical == null) continue; // a calendar-page link for a listing we don't have
@@ -174,7 +187,6 @@ final class Cal {
             ls.add(l);
             added++;
         }
-        if (added > 0 || linked > 0) saveListings(p, ls);
         return new int[]{added, linked};
     }
 
