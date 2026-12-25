@@ -18,6 +18,12 @@ import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.Button;
+import android.widget.EditText;
+import android.widget.SeekBar;
+import android.text.InputType;
+import android.content.pm.ShortcutInfo;
+import android.content.pm.ShortcutManager;
+import android.graphics.drawable.Icon;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.Switch;
@@ -94,7 +100,7 @@ public class MainActivity extends Activity {
     private void build() {
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
-        root.setBackgroundColor(Color.WHITE);
+        rootView = root;
 
         LinearLayout band = new LinearLayout(this);
         band.setOrientation(LinearLayout.VERTICAL);
@@ -113,6 +119,7 @@ public class MainActivity extends Activity {
         body.setPadding(dp(20), dp(12), dp(20), dp(28));
 
         Button open = button("▶  Open the reader", ACC, Color.WHITE);
+        accentButtons.add(open);
         open.setOnClickListener(v -> openReader());
         body.addView(open);
 
@@ -153,12 +160,130 @@ public class MainActivity extends Activity {
         note.setLayoutParams(nlp);
         body.addView(note);
 
+        watchSection(body);
+        lookSection(body);
+
+        Button shortcut = button("➕  Add home screen shortcut", CARD, INK);
+        shortcut.setOnClickListener(v -> pinShortcut());
+        body.addView(shortcut);
+
         root.addView(body);
         ScrollView sv = new ScrollView(this);
         sv.setFillViewport(true);
-        sv.setBackgroundColor(Color.WHITE);
         sv.addView(root);
         setContentView(sv);
+        applyLook();
+    }
+
+    // ---------------- Galaxy Watch ----------------
+    private EditText keyIn, wordsIn;
+    private TextView watchStatus;
+    private LinearLayout rootView;
+
+    private TextView header(String s) {
+        TextView t = text(s, 20, INK, true);
+        t.setPadding(0, dp(26), 0, dp(2));
+        return t;
+    }
+
+    private EditText field(String hint, boolean secret, int lines) {
+        EditText e = new EditText(this);
+        e.setHint(hint);
+        e.setTextSize(15);
+        e.setTextColor(INK);
+        e.setHintTextColor(MUT);
+        e.setBackground(round(CARD, 12));
+        e.setPadding(dp(12), dp(10), dp(12), dp(10));
+        if (secret) e.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
+        else { e.setMinLines(lines); e.setGravity(Gravity.TOP | Gravity.START); }
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        lp.topMargin = dp(10);
+        e.setLayoutParams(lp);
+        return e;
+    }
+
+    private void watchSection(LinearLayout body) {
+        body.addView(header("Galaxy Watch"));
+        body.addView(text("Word reminders, a word tile, instant offline lookups and spoken conversation practice on your watch.", 14, MUT, false));
+        keyIn = field(prefs.getString("gkey", "").isEmpty() ? "Gemini API key (from aistudio.google.com)" : "Gemini key saved ✓ (type to replace)", true, 1);
+        body.addView(keyIn);
+        wordsIn = field("Words to learn: paste from the reader (Words → Copy for watch), or one word per line", false, 4);
+        body.addView(wordsIn);
+        Button send = button("⌚  Send to watch", ACC, Color.WHITE);
+        accentButtons.add(send);
+        send.setOnClickListener(v -> sendToWatch());
+        body.addView(send);
+        watchStatus = text("", 14, INK, false);
+        watchStatus.setPadding(0, dp(8), 0, 0);
+        body.addView(watchStatus);
+        Button get = button("Get the watch app", CARD, INK);
+        get.setOnClickListener(v -> {
+            try { startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(Updater.BASE + "ChineseReaderWatch.apk"))); }
+            catch (ActivityNotFoundException e) { watchStatus.setText("No browser found."); }
+            watchStatus.setText("First install: use the free Wear Installer 2 app (Play Store) with Wireless debugging turned on "
+                    + "in the watch's Developer options, and pick the downloaded ChineseReaderWatch.apk. After that, "
+                    + "the watch app updates itself from its Settings screen.");
+        });
+        body.addView(get);
+    }
+
+    private void sendToWatch() {
+        String key = keyIn.getText().toString().trim();
+        if (!key.isEmpty()) prefs.edit().putString("gkey", key).apply();
+        key = prefs.getString("gkey", "");
+        org.json.JSONArray words = Wear.parseWords(wordsIn.getText().toString());
+        watchStatus.setText("Sending…");
+        final String k = key;
+        new Thread(() -> {
+            String msg = Wear.send(this, k, words);
+            runOnUiThread(() -> {
+                watchStatus.setText(msg);
+                if (msg.startsWith("Sent")) { keyIn.setText(""); keyIn.setHint("Gemini key saved ✓ (type to replace)"); wordsIn.setText(""); }
+            });
+        }).start();
+    }
+
+    // ---------------- Look (sliders only) ----------------
+    private void lookSection(LinearLayout body) {
+        body.addView(header("Colors"));
+        TextView a = text("Accent", 14, MUT, false);
+        a.setPadding(0, dp(8), 0, dp(4));
+        body.addView(a);
+        body.addView(ColorSlider.make(this, prefs.getInt("acc", ACC), c -> { prefs.edit().putInt("acc", c).apply(); applyLook(); }, null));
+        TextView o = text("See-through background", 14, MUT, false);
+        o.setPadding(0, dp(14), 0, dp(4));
+        body.addView(o);
+        SeekBar sb = new SeekBar(this);
+        sb.setMax(100);
+        sb.setProgress(100 - prefs.getInt("bgop", 100));
+        sb.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+            @Override public void onProgressChanged(SeekBar s, int v, boolean u) { if (u) { prefs.edit().putInt("bgop", 100 - v).apply(); applyLook(); } }
+            @Override public void onStartTrackingTouch(SeekBar s) { }
+            @Override public void onStopTrackingTouch(SeekBar s) { }
+        });
+        body.addView(sb);
+    }
+
+    private final java.util.List<Button> accentButtons = new java.util.ArrayList<>();
+
+    private void applyLook() {
+        int op = prefs.getInt("bgop", 100);
+        int a = Math.round(op * 255 / 100f);
+        if (rootView != null) rootView.setBackgroundColor((a << 24) | 0xFFFFFF);
+        int acc = prefs.getInt("acc", ACC);
+        for (Button b : accentButtons) b.setBackground(round(acc, 14));
+    }
+
+    private void pinShortcut() {
+        ShortcutManager sm = getSystemService(ShortcutManager.class);
+        if (sm == null || !sm.isRequestPinShortcutSupported()) { say("Your home screen doesn't support adding shortcuts."); return; }
+        Intent open = new Intent(this, MainActivity.class).setAction(Intent.ACTION_MAIN);
+        ShortcutInfo info = new ShortcutInfo.Builder(this, "reader")
+                .setShortLabel("Chinese Reader")
+                .setIcon(Icon.createWithResource(this, R.drawable.ic_launcher))
+                .setIntent(open)
+                .build();
+        sm.requestPinShortcut(info, null);
     }
 
     private void say(String s) { status.setText(s); }

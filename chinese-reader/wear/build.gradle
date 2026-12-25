@@ -1,0 +1,42 @@
+plugins {
+    id 'com.android.application'
+}
+
+android {
+    namespace 'com.chinesereader.wear'
+    compileSdk 35
+
+    defaultConfig {
+        // Same id and key as the phone app, so the two can talk over the watch connection.
+        applicationId 'com.chinesereader.app'
+        minSdk 30
+        targetSdk 35
+        versionCode((project.findProperty('vc') ?: '1') as Integer)
+        versionName '1.0'
+    }
+
+    signingConfigs {
+        debug {
+            storeFile file('../app/reader.keystore')
+            storePassword 'chinesereader'
+            keyAlias 'reader'
+            keyPassword 'chinesereader'
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+
+    androidResources {
+        noCompress 'tsv'
+    }
+}
+
+dependencies {
+    implementation 'androidx.wear.tiles:tiles:1.4.1'
+    implementation 'androidx.wear.protolayout:protolayout:1.2.1'
+    implementation 'androidx.concurrent:concurrent-futures:1.2.0'
+    implementation 'com.google.android.gms:play-services-wearable:18.2.0'
+}

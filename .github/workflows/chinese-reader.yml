@@ -21,17 +21,27 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
+      - name: Build the watch dictionary (CC-CEDICT + jieba word frequencies)
+        run: |
+          mkdir -p /tmp/d && cd /tmp/d
+          npm pack cedict-json@1.3.20251213 >/dev/null && tar xzf cedict-json-*.tgz
+          pip download jieba==0.42.1 --no-deps --no-binary :all: -d . -q && tar xzf jieba-0.42.1.tar.gz
+          cd "$GITHUB_WORKSPACE/chinese-reader"
+          mkdir -p wear/src/main/assets
+          python3 tools/build_dict.py /tmp/d/package/cedict.json /tmp/d/jieba-0.42.1/jieba/dict.txt wear/src/main/assets/dict.tsv
       - name: Build
         run: |
           chmod +x gradlew
           VC=$((GITHUB_RUN_NUMBER + 100))
-          ./gradlew assembleDebug --no-daemon -Pvc=$VC
+          ./gradlew :app:assembleDebug :wear:assembleDebug --no-daemon -Pvc=$VC
           cp app/build/outputs/apk/debug/app-debug.apk ChineseReader.apk
+          cp wear/build/outputs/apk/debug/wear-debug.apk ChineseReaderWatch.apk
           echo $VC > version.txt
+          echo $VC > watch-version.txt
       - name: Publish to the "latest" release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release delete chinese-reader --yes --cleanup-tag || true
-          gh release create chinese-reader ChineseReader.apk version.txt --title "Chinese Reader" \
-            --notes "Open this page on your phone, tap ChineseReader.apk, then install."
+          gh release create chinese-reader ChineseReader.apk version.txt ChineseReaderWatch.apk watch-version.txt --title "Chinese Reader" \
+            --notes "Phone: tap ChineseReader.apk and install. Watch: install ChineseReaderWatch.apk once with Wear Installer 2; after that it updates itself."

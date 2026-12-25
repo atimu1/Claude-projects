@@ -1,0 +1,13 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="192dp" android:height="192dp"
+    android:viewportWidth="192" android:viewportHeight="192">
+    <path android:fillColor="#FF000000" android:pathData="M96,0a96,96 0,1 1,0 192a96,96 0,1 1,0 -192z" />
+    <!-- big character block -->
+    <path android:fillColor="#FF9A96FF" android:pathData="M66,54h60v44h-60z" />
+    <!-- pinyin line in tone colors -->
+    <path android:fillColor="#FFFF6B6B" android:pathData="M60,110h22v6h-22z" />
+    <path android:fillColor="#FF6FB2FF" android:pathData="M86,110h22v6h-22z" />
+    <path android:fillColor="#FF5FD07A" android:pathData="M112,110h22v6h-22z" />
+    <!-- meaning line -->
+    <path android:fillColor="#FF8F94A0" android:pathData="M62,126h68v5h-68z" />
+</vector>

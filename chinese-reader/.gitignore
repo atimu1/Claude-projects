@@ -4,3 +4,4 @@ app/build/
 local.properties
 *.iml
 .idea/
+wear/src/main/assets/dict.tsv
