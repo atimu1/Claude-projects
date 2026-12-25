@@ -30,6 +30,11 @@ public class SyncJob extends JobService {
                 // a bad calendar must never crash the app
             }
             PayoutWidget.updateAll(this);
+            try {
+                Notifier.check(this, true);
+            } catch (RuntimeException ignored) {
+                // never let an alert problem stop the sync
+            }
             jobFinished(params, false);
         }).start();
         return true;

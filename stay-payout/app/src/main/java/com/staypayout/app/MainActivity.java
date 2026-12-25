@@ -31,6 +31,7 @@ import java.util.List;
 
 public class MainActivity extends Activity {
     static final String EXTRA_TAB = "tab";
+    private RoomsPage roomsPage;
 
     private SharedPreferences p;
     private View root;
@@ -81,10 +82,12 @@ public class MainActivity extends Activity {
         p = Calc.prefs(this);
         root = findViewById(R.id.root);
 
-        tabs = new TextView[]{findViewById(R.id.tab_0), findViewById(R.id.tab_1),
+        // Tabs: 0 Calc, 1 Rooms, 2 Stays, 3 Vacant, 4 Widget
+        tabs = new TextView[]{findViewById(R.id.tab_0), findViewById(R.id.tab_r), findViewById(R.id.tab_1),
                 findViewById(R.id.tab_2), findViewById(R.id.tab_3)};
-        pages = new View[]{findViewById(R.id.page_0), findViewById(R.id.page_1),
+        pages = new View[]{findViewById(R.id.page_0), findViewById(R.id.page_r), findViewById(R.id.page_1),
                 findViewById(R.id.page_2), findViewById(R.id.page_3)};
+        roomsPage = new RoomsPage(this, p, findViewById(R.id.rooms_root));
         for (int i = 0; i < tabs.length; i++) {
             final int k = i;
             tabs[i].setOnClickListener(v -> showTab(k));
@@ -127,6 +130,8 @@ public class MainActivity extends Activity {
         renderCalendars();
         updatePreview();
         if (!checkedThisOpen) { checkedThisOpen = true; check(false); }
+        roomsPage.render();
+        Notifier.check(this, false);
         if (!Cal.listings(p).isEmpty()
                 && System.currentTimeMillis() - Cal.lastSync(p) > 10 * 60 * 1000L) sync();
     }
@@ -143,7 +148,8 @@ public class MainActivity extends Activity {
         tab = Math.max(0, Math.min(pages.length - 1, k));
         for (int i = 0; i < pages.length; i++) pages[i].setVisibility(i == tab ? View.VISIBLE : View.GONE);
         styleTabs();
-        if (tab == 3) updatePreview();
+        if (tab == 4) updatePreview();
+        if (tab == 1) roomsPage.render();
     }
 
     // ================= Calculator =================
@@ -177,6 +183,23 @@ public class MainActivity extends Activity {
                     new ComponentName(this, PayoutWidget.class), null, null));
         } else {
             pin.setVisibility(View.GONE);
+        }
+        View talk = findViewById(R.id.pin_talk);
+        android.content.pm.ShortcutManager sm = getSystemService(android.content.pm.ShortcutManager.class);
+        if (sm != null && sm.isRequestPinShortcutSupported()) {
+            talk.setOnClickListener(v -> {
+                Intent i = new Intent(this, RecordActivity.class).setAction(Intent.ACTION_VIEW)
+                        .putExtra(RecordActivity.EXTRA_AUTO, true);
+                android.content.pm.ShortcutInfo s = new android.content.pm.ShortcutInfo.Builder(this, "talk")
+                        .setShortLabel("Talk rooms")
+                        .setLongLabel("Tell Stay Payout about your rooms")
+                        .setIcon(android.graphics.drawable.Icon.createWithResource(this, R.drawable.ic_launcher))
+                        .setIntent(i)
+                        .build();
+                sm.requestPinShortcut(s, null);
+            });
+        } else {
+            talk.setVisibility(View.GONE);
         }
     }
 
@@ -808,6 +831,7 @@ public class MainActivity extends Activity {
         renderSections();
         styleOpenIn();
         updatePreview();
+        if (roomsPage != null) roomsPage.render();
     }
 
     private void styleTabs() {
@@ -900,6 +924,13 @@ public class MainActivity extends Activity {
             busy = false;
             say("Install didn't finish · tap to try again");
         }
+    }
+
+    @Override
+    public void onRequestPermissionsResult(int code, String[] perms, int[] results) {
+        super.onRequestPermissionsResult(code, perms, results);
+        roomsPage.render();
+        Notifier.check(this, false);
     }
 
     // ================= Helpers =================

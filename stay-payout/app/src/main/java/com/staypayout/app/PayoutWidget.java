@@ -31,20 +31,21 @@ public class PayoutWidget extends AppWidgetProvider {
     static final String EXTRA_KEY = "key";
 
     // ---- Sections ----
-    static final String CALC = "calc", STAYS = "stays", VAC = "vac";
-    static final String[] ALL = {CALC, STAYS, VAC};
+    static final String CALC = "calc", STAYS = "stays", VAC = "vac", ROOMS = "rooms";
+    static final String[] ALL = {ROOMS, CALC, STAYS, VAC};
 
     static String title(String id) {
         switch (id) {
             case STAYS: return "Check-ins & check-outs";
             case VAC: return "Vacancies";
+            case ROOMS: return "Rooms (your updates)";
             default: return "Payout calculator";
         }
     }
 
     static List<String> order(SharedPreferences p) {
         List<String> out = new ArrayList<>();
-        for (String s : p.getString("secOrder", "calc,stays,vac").split(",")) {
+        for (String s : p.getString("secOrder", "rooms,calc,stays,vac").split(",")) {
             if (Arrays.asList(ALL).contains(s) && !out.contains(s)) out.add(s);
         }
         for (String s : ALL) if (!out.contains(s)) out.add(s);
@@ -123,6 +124,10 @@ public class PayoutWidget extends AppWidgetProvider {
         v.setInt(R.id.w_bg, "setColorFilter", t.bg);
         v.setInt(R.id.w_bg, "setImageAlpha", Math.round(Look.opacity(p) * 2.55f));
         v.removeAllViews(R.id.w_stack);
+        v.setOnClickPendingIntent(R.id.w_mic, PendingIntent.getActivity(c, 600,
+                new Intent(c, RecordActivity.class).putExtra(RecordActivity.EXTRA_AUTO, true)
+                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK),
+                PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE));
 
         boolean any = false;
         for (String s : order(p)) {
@@ -132,6 +137,7 @@ public class PayoutWidget extends AppWidgetProvider {
                 case CALC: v.addView(R.id.w_stack, calc(c, p, t)); break;
                 case STAYS: v.addView(R.id.w_stack, stays(c, p, t)); break;
                 case VAC: v.addView(R.id.w_stack, vacancies(c, p, t)); break;
+                case ROOMS: v.addView(R.id.w_stack, rooms(c, p, t)); break;
                 default: break;
             }
         }
@@ -196,7 +202,7 @@ public class PayoutWidget extends AppWidgetProvider {
     // ---- Check-ins / check-outs section ----
 
     private static RemoteViews stays(Context c, SharedPreferences p, Theme t) {
-        RemoteViews v = list(c, t, "Check-ins & check-outs", 1);
+        RemoteViews v = list(c, t, "Check-ins & check-outs", 2);
         if (Cal.listings(p).isEmpty()) {
             empty(v, t, "Add your Airbnb calendar on the app's Stays tab");
             return v;
@@ -231,7 +237,7 @@ public class PayoutWidget extends AppWidgetProvider {
     // ---- Vacancies section ----
 
     private static RemoteViews vacancies(Context c, SharedPreferences p, Theme t) {
-        RemoteViews v = list(c, t, "Vacancies", 2);
+        RemoteViews v = list(c, t, "Vacancies", 3);
         if (Cal.listings(p).isEmpty()) {
             empty(v, t, "Add your Airbnb calendar on the app's Stays tab");
             return v;
@@ -259,6 +265,62 @@ public class PayoutWidget extends AppWidgetProvider {
         if (rows == 0) {
             int d = Cal.vacDays(p);
             empty(v, t, "All booked for the next " + d + (d == 1 ? " day" : " days"));
+        }
+        return v;
+    }
+
+    // ---- Rooms section (what you dictated) ----
+
+    private static RemoteViews rooms(Context c, SharedPreferences p, Theme t) {
+        RemoteViews v = list(c, t, "Rooms", 1);
+        List<Rooms.Room> all = Rooms.sorted(p);
+        int alertDays = Rooms.alertDays(p);
+        boolean calm = Rooms.showCalm(p);
+        PendingIntent open = openApp(c, 1);
+        int rows = 0;
+        for (Rooms.Room r : all) {
+            if (rows >= maxRows(p)) break;
+            String s = r.status == null ? "" : r.status;
+            if (s.isEmpty()) continue;
+            boolean urgent = Rooms.urgent(r, alertDays);
+            if (!calm && !urgent && (Rooms.LONG_TERM.equals(s) || Rooms.OCCUPIED.equals(s))) continue;
+            String text = Rooms.widgetLine(r);
+            String tag = Rooms.tag(s);
+            RemoteViews row;
+            if (urgent) {
+                int a, b;
+                switch (s) {
+                    case Rooms.WAITING: a = R.drawable.flash_wait_a; b = R.drawable.flash_wait_b; break;
+                    case Rooms.LONG_TERM: a = R.drawable.flash_long_a; b = R.drawable.flash_long_b; break;
+                    case Rooms.OCCUPIED: a = R.drawable.flash_out_a; b = R.drawable.flash_out_b; break;
+                    default: a = R.drawable.flash_vac_a; b = R.drawable.flash_vac_b; break;
+                }
+                row = flashRow(c, R.layout.widget_row_flash, tag, text, a, b, null);
+                row.setOnClickPendingIntent(R.id.r_a, open);
+                row.setOnClickPendingIntent(R.id.r_b, open);
+            } else if (Rooms.SHOWING.equals(s)) {
+                row = flashRow(c, R.layout.widget_row_pulse, tag, text,
+                        R.drawable.pulse_show_a, R.drawable.pulse_show_b, null);
+                row.setOnClickPendingIntent(R.id.r_a, open);
+                row.setOnClickPendingIntent(R.id.r_b, open);
+            } else {
+                int tagBg;
+                switch (s) {
+                    case Rooms.WAITING: tagBg = R.drawable.tag_wait; break;
+                    case Rooms.LONG_TERM: tagBg = R.drawable.tag_long; break;
+                    case Rooms.OCCUPIED: tagBg = R.drawable.tag_occ; break;
+                    case Rooms.VACANT: tagBg = R.drawable.tag_vac; break;
+                    default: tagBg = R.drawable.tag_none; break;
+                }
+                row = row(c, t, tag, tagBg, text, null);
+                row.setOnClickPendingIntent(R.id.r_row, open);
+            }
+            v.addView(R.id.l_rows, row);
+            rows++;
+        }
+        if (rows == 0) {
+            empty(v, t, all.isEmpty() ? "Tap the mic and tell me about your rooms"
+                    : "Nothing needs you right now · tap the mic to update");
         }
         return v;
     }
@@ -294,7 +356,11 @@ public class PayoutWidget extends AppWidgetProvider {
     }
 
     private static RemoteViews flashRow(Context c, String tag, String text, int bgA, int bgB, PendingIntent check) {
-        RemoteViews r = new RemoteViews(c.getPackageName(), R.layout.widget_row_flash);
+        return flashRow(c, R.layout.widget_row_flash, tag, text, bgA, bgB, check);
+    }
+
+    private static RemoteViews flashRow(Context c, int layout, String tag, String text, int bgA, int bgB, PendingIntent check) {
+        RemoteViews r = new RemoteViews(c.getPackageName(), layout);
         int[][] ids = {
                 {R.id.r_a, R.id.r_tag_a, R.id.r_text_a, R.id.r_check_a},
                 {R.id.r_b, R.id.r_tag_b, R.id.r_text_b, R.id.r_check_b}
