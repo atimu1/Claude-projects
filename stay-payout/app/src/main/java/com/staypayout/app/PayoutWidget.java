@@ -124,6 +124,12 @@ public class PayoutWidget extends AppWidgetProvider {
         v.setInt(R.id.w_bg, "setColorFilter", t.bg);
         v.setInt(R.id.w_bg, "setImageAlpha", Math.round(Look.opacity(p) * 2.55f));
         v.removeAllViews(R.id.w_stack);
+        // Mic: white icon on a circle in the widget's accent colour.
+        v.setInt(R.id.w_mic, "setColorFilter", Look.onAccent(t.rawAcc));
+        if (android.os.Build.VERSION.SDK_INT >= 31) {
+            v.setColorStateList(R.id.w_mic, "setBackgroundTintList",
+                    android.content.res.ColorStateList.valueOf(t.rawAcc));
+        }
         v.setOnClickPendingIntent(R.id.w_mic, PendingIntent.getActivity(c, 600,
                 new Intent(c, RecordActivity.class).putExtra(RecordActivity.EXTRA_AUTO, true)
                         .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK),
