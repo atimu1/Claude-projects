@@ -280,19 +280,21 @@ final class FxView extends View {
                 float cx = where.left + (x + 0.5f) * cell, cy = where.top + (y + 0.5f) * cell;
                 float ddx = cx - fromX, ddy = cy - fromY;
                 float len = Math.max(1, (float) Math.hypot(ddx, ddy));
-                // explode: every piece flies off in its own direction, some far, some staying on screen
-                double an = Math.atan2(ddy, ddx) + (r.nextFloat() - 0.5f) * 2.4f;
-                float sp = (0.15f + r.nextFloat() * r.nextFloat() * 1.3f + r.nextFloat() * 0.3f) * U;
+                // explode: every piece shoots outward and all the way off the edge of the screen
+                double an = Math.atan2(ddy, ddx) + (r.nextFloat() - 0.5f) * 1.0f;
+                float ux = (float) Math.cos(an), uy = (float) Math.sin(an);
+                float toEdge = rayToEdge(cx, cy, ux, uy, getWidth(), getHeight(), cell * 2);
+                float sp = toEdge * (1.05f + r.nextFloat() * 0.3f);
                 float[] q = shards[i++];
                 q[0] = x * cell; q[1] = y * cell; q[2] = cell;
-                q[3] = (float) Math.cos(an) * sp;
-                q[4] = (float) Math.sin(an) * sp;
+                q[3] = ux * sp;
+                q[4] = uy * sp;
                 q[5] = (r.nextFloat() - 0.5f) * 2880;
                 q[6] = (r.nextFloat() - 0.5f) * 30;
             }
         }
         shardStart = SystemClock.uptimeMillis();
-        shardDur = Math.max(160, Math.round(1000 / Math.max(0.1f, speed)));
+        shardDur = Math.max(160, Math.round(480 / Math.max(0.1f, speed)));
         boomX = fromX;
         boomY = fromY;
         postInvalidateOnAnimation();
@@ -305,21 +307,21 @@ final class FxView extends View {
             shardPic = null;
             return;
         }
-        float e = 1 - (1 - t) * (1 - t) * (1 - t);    // blasts out, then drifts
-        if (t < 0.25f) {   // the flash of the blast
-            float ft = t / 0.25f;
+        float e = 1 - (float) Math.pow(1 - t, 1.6);    // fast from the first frame, all the way out
+        if (t < 0.15f) {   // a quick flash of the blast
+            float ft = t / 0.15f;
             float rad = (0.1f + ft * 0.5f) * Math.max(getWidth(), getHeight());
             fill.setShader(new android.graphics.RadialGradient(boomX, boomY, rad,
                     a(0xFFFFFFFF, 0.85f * (1 - ft)), 0x00FFFFFF, Shader.TileMode.CLAMP));
             c.drawCircle(boomX, boomY, rad, fill);
             fill.setShader(null);
         }
-        float alpha = (1 - t) * (1 - t) * (2 - (1 - t) * (1 - t));
+        float alpha = t < 0.85f ? 1f : (1 - t) / 0.15f;
         Rect src = new Rect();
         for (float[] q : shards) {
-            float size = q[2] * (1 - t * 0.6f);
+            float size = q[2] * (1 - t * 0.3f);
             float cx = shardRect.left + q[0] + q[2] / 2 + q[3] * e;
-            float cy = shardRect.top + q[1] + q[2] / 2 + q[4] * e + t * t * 320 * dp;
+            float cy = shardRect.top + q[1] + q[2] / 2 + q[4] * e;
             c.save();
             c.translate(cx, cy);
             c.rotate(q[6] + q[5] * t);

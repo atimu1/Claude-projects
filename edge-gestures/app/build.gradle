@@ -11,7 +11,7 @@ android {
         minSdk 26
         targetSdk 35
         versionCode((project.findProperty('vc') ?: '1') as Integer)
-        versionName '6.16'
+        versionName '6.17'
     }
 
     // Fixed key so each new build installs over the previous one.
