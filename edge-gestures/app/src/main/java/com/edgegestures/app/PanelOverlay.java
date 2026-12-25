@@ -636,14 +636,21 @@ final class PanelOverlay {
     static List<String> loadAll(Context c) {
         PackageManager pm = c.getPackageManager();
         Intent main = new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER);
+        List<android.content.pm.ResolveInfo> all = pm.queryIntentActivities(main, 0);
+        java.util.Map<String, Integer> perPkg = new java.util.HashMap<>();
+        for (android.content.pm.ResolveInfo r : all) {
+            String pkg = r.activityInfo.packageName;
+            perPkg.put(pkg, perPkg.containsKey(pkg) ? perPkg.get(pkg) + 1 : 1);
+        }
         java.util.Set<String> seen = new java.util.HashSet<>();
         List<String[]> rows = new ArrayList<>();
-        for (android.content.pm.ResolveInfo r : pm.queryIntentActivities(main, 0)) {
+        for (android.content.pm.ResolveInfo r : all) {
             String pkg = r.activityInfo.packageName;
-            if (!seen.add(pkg)) continue;
+            String entry = perPkg.get(pkg) > 1 ? pkg + "/" + r.activityInfo.name : pkg;
+            if (!seen.add(entry)) continue;
             String label = r.loadLabel(pm).toString();
-            LABELS.put(pkg, label);
-            rows.add(new String[]{label, pkg});
+            LABELS.put(entry, label);
+            rows.add(new String[]{label, entry});
         }
         java.util.Collections.sort(rows, (a, b) -> a[0].compareToIgnoreCase(b[0]));
         List<String> out = new ArrayList<>();
@@ -665,7 +672,8 @@ final class PanelOverlay {
         android.graphics.drawable.Drawable d = ICONS.get(pkg);
         if (d != null) return d;
         try {
-            d = c.getPackageManager().getApplicationIcon(pkg);
+            android.content.ComponentName cn = Actions.component(pkg);
+            d = cn != null ? c.getPackageManager().getActivityIcon(cn) : c.getPackageManager().getApplicationIcon(pkg);
             ICONS.put(pkg, d);
         } catch (PackageManager.NameNotFoundException ignored) { }
         return d;
@@ -910,7 +918,7 @@ final class PanelOverlay {
         }
         @Override public void appInfo(String pkg) {
             Intent i = new Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
-                    android.net.Uri.parse("package:" + pkg));
+                    android.net.Uri.parse("package:" + Actions.pkgOf(pkg)));
             i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
             try { svc.startActivity(i); } catch (RuntimeException ignored) { }
             close();
@@ -966,9 +974,15 @@ final class PanelOverlay {
     /** Replaces the open panel's card with a fresh one, without animating. */
     private void rebuildCard() {
         if (root == null || panels == null) return;
+        int keepY = appsView != null ? appsView.sv.getScrollY() : 0;
         if (card != null) root.removeView(card);
         card = buildCard(panels.get(index));
         root.addView(card, 0);
+        if (appsView != null && keepY > 0) {
+            final AppsPanelView av = appsView;
+            av.sv.post(() -> av.sv.scrollTo(0, keepY));
+            av.sv.postDelayed(() -> av.sv.scrollTo(0, keepY), 60);
+        }
     }
 
     private TextView chip(String text, boolean filled) {

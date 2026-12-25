@@ -217,6 +217,7 @@ public class DictateService extends AccessibilityService implements Panel.Listen
     @Override
     public void onDestroy() {
         main.removeCallbacksAndMessages(null);
+        resumeAudio();
         if (look != null) look.prefs().unregisterOnSharedPreferenceChangeListener(lookChanged);
         if (prefs != null) prefs.raw().unregisterOnSharedPreferenceChangeListener(prefsChanged);
         releaseRecorder();
@@ -432,6 +433,7 @@ public class DictateService extends AccessibilityService implements Panel.Listen
         bubble.setState(BubbleView.LISTENING);
         panel.showRecording(recMode);
         showPanel(true);
+        pauseAudio();
         MicService.start(this);
         // Give the "listening" notification a moment to come up so Android allows the mic.
         main.postDelayed(this::beginRecorder, 150);
@@ -463,6 +465,7 @@ public class DictateService extends AccessibilityService implements Panel.Listen
         } catch (Exception e) {
             releaseRecorder();
             MicService.stop(this);
+            resumeAudio();
             recording = false;
             bubble.setState(BubbleView.IDLE);
             showPanel(false);
@@ -485,6 +488,7 @@ public class DictateService extends AccessibilityService implements Panel.Listen
         }
         releaseRecorder();
         MicService.stop(this);
+        resumeAudio();
         recording = false;
         showPanel(false);
 
@@ -499,6 +503,63 @@ public class DictateService extends AccessibilityService implements Panel.Listen
         bubble.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY);
         if (mode == Modes.MEMO) saveMemo(file, len);
         else transcribe(file, mode);
+    }
+
+    // ---- pausing music / videos while you talk
+
+    private android.media.AudioFocusRequest focus;
+    private boolean pausedByKey;
+
+    /**
+     * Asks other apps to pause while you talk. Most players pause when another app takes the
+     * audio for a moment, and start again when it's handed back. For any that keep playing,
+     * a Pause button press is sent (and Play afterwards).
+     */
+    private void pauseAudio() {
+        android.media.AudioManager am = (android.media.AudioManager) getSystemService(AUDIO_SERVICE);
+        if (am == null) return;
+        boolean wasPlaying = am.isMusicActive();
+        try {
+            if (Build.VERSION.SDK_INT >= 26) {
+                focus = new android.media.AudioFocusRequest.Builder(android.media.AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_EXCLUSIVE)
+                        .setAudioAttributes(new android.media.AudioAttributes.Builder()
+                                .setUsage(android.media.AudioAttributes.USAGE_ASSISTANT)
+                                .setContentType(android.media.AudioAttributes.CONTENT_TYPE_SPEECH).build())
+                        .setOnAudioFocusChangeListener(ch -> { })
+                        .build();
+                am.requestAudioFocus(focus);
+            }
+        } catch (RuntimeException ignored) { }
+        pausedByKey = false;
+        if (wasPlaying) {
+            main.postDelayed(() -> {
+                if (recording && am.isMusicActive()) {
+                    mediaKey(am, android.view.KeyEvent.KEYCODE_MEDIA_PAUSE);
+                    pausedByKey = true;
+                }
+            }, 300);
+        }
+    }
+
+    /** Hands the audio back so what you were playing carries on. */
+    private void resumeAudio() {
+        android.media.AudioManager am = (android.media.AudioManager) getSystemService(AUDIO_SERVICE);
+        if (am == null) return;
+        try {
+            if (focus != null && Build.VERSION.SDK_INT >= 26) am.abandonAudioFocusRequest(focus);
+        } catch (RuntimeException ignored) { }
+        focus = null;
+        if (pausedByKey) {
+            pausedByKey = false;
+            main.postDelayed(() -> { if (!am.isMusicActive()) mediaKey(am, android.view.KeyEvent.KEYCODE_MEDIA_PLAY); }, 250);
+        }
+    }
+
+    private static void mediaKey(android.media.AudioManager am, int code) {
+        try {
+            am.dispatchMediaKeyEvent(new android.view.KeyEvent(android.view.KeyEvent.ACTION_DOWN, code));
+            am.dispatchMediaKeyEvent(new android.view.KeyEvent(android.view.KeyEvent.ACTION_UP, code));
+        } catch (RuntimeException ignored) { }
     }
 
     private void releaseRecorder() {

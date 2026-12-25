@@ -198,7 +198,7 @@ final class Store {
             "find:Venmo|com.venmo",
             "find:Discord|com.discord",
             "find:Voice|com.google.android.apps.googlevoice",
-            "find:Phone|com.hihonor.contacts",
+            "find:Phone",
             "find:T-Life|com.tmobile.tlife|com.tmobile.pr.mytmobile",
             "find:Airbnb|com.airbnb.android",
             "find:Opera|com.opera.browser",
@@ -217,12 +217,27 @@ final class Store {
             if (pm.getLaunchIntentForPackage(parts[i]) != null) return parts[i];
         }
         String want = parts[0].trim().toLowerCase();
+        String hit = byLabel(c, want);
+        if (hit != null) return hit;
+        return e;
+    }
+
+    /** The icon named exactly (or starting with) this, as "package/activity" (or just the package if it has one icon). */
+    static String byLabel(Context c, String want) {
         String starts = null;
         for (String[] app : labels(c)) {
-            if (app[0].equals(want)) return app[1];
+            if (app[0].equals(want)) return single(c, app[1]);
             if (starts == null && app[0].startsWith(want)) starts = app[1];
         }
-        return starts != null ? starts : e;
+        return starts != null ? single(c, starts) : null;
+    }
+
+    /** "package/activity" -> "package" when that app has only one icon. */
+    private static String single(Context c, String comp) {
+        String pkg = Actions.pkgOf(comp);
+        int n = 0;
+        for (String[] app : labels(c)) if (Actions.pkgOf(app[1]).equals(pkg)) n++;
+        return n > 1 ? comp : pkg;
     }
 
     private static List<String[]> labelCache;
@@ -236,7 +251,8 @@ final class Store {
                 .addCategory(android.content.Intent.CATEGORY_LAUNCHER);
         List<String[]> out = new ArrayList<>();
         for (android.content.pm.ResolveInfo r : pm.queryIntentActivities(main, 0)) {
-            out.add(new String[]{r.loadLabel(pm).toString().trim().toLowerCase(), r.activityInfo.packageName});
+            out.add(new String[]{r.loadLabel(pm).toString().trim().toLowerCase(),
+                    r.activityInfo.packageName + "/" + r.activityInfo.name});
         }
         labelCache = out;
         labelCacheAt = System.currentTimeMillis();
@@ -249,6 +265,23 @@ final class Store {
     }
 
     void upgradeLayout() {
+        if (!p.getBoolean("phone_fix_v1", false)) {
+            p.edit().putBoolean("phone_fix_v1", true).apply();
+            // his Phone spot pointed at the Phone/Contacts app as a whole, which opens Contacts
+            String phone = byLabel(ctx, "phone");
+            if (phone != null) {
+                List<Panel> ps = panels();
+                boolean changed = false;
+                for (Panel x : ps) {
+                    if (x.type != Panel.APPS) continue;
+                    for (int i = 0; i < x.apps.size(); i++) {
+                        String cur = x.apps.get(i);
+                        if (cur.equals(Actions.pkgOf(phone)) && !cur.equals(phone)) { x.apps.set(i, phone); changed = true; }
+                    }
+                }
+                if (changed) savePanels(ps);
+            }
+        }
         if (!p.getBoolean("self_app_v1", false)) {
             p.edit().putBoolean("self_app_v1", true).apply();
             // Edge Gestures itself goes at the end of his main apps panel

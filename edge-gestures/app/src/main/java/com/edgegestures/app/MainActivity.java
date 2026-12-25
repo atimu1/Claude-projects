@@ -572,17 +572,8 @@ public class MainActivity extends Activity {
         if (apps != null) { r.run(); return; }
         Toast.makeText(this, "Loading your apps…", Toast.LENGTH_SHORT).show();
         new Thread(() -> {
-            PackageManager pm = getPackageManager();
-            Intent main = new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER);
-            List<ResolveInfo> ri = pm.queryIntentActivities(main, 0);
-            Set<String> seen = new HashSet<>();
             List<String[]> list = new ArrayList<>();
-            for (ResolveInfo r1 : ri) {
-                String pkg = r1.activityInfo.packageName;
-                if (!seen.add(pkg)) continue;
-                list.add(new String[]{r1.loadLabel(pm).toString(), pkg});
-            }
-            Collections.sort(list, (a, b) -> a[0].compareToIgnoreCase(b[0]));
+            for (String entry : PanelOverlay.loadAll(this)) list.add(new String[]{PanelOverlay.labelFor(this, entry), entry});
             runOnUiThread(() -> { apps = list; r.run(); });
         }).start();
     }
@@ -1473,7 +1464,7 @@ public class MainActivity extends Activity {
         r.addView(num, new LinearLayout.LayoutParams(dp(22), ViewGroup.LayoutParams.WRAP_CONTENT));
         android.widget.ImageView icon = new android.widget.ImageView(this);
         if (real) {
-            try { icon.setImageDrawable(getPackageManager().getApplicationIcon(e)); } catch (PackageManager.NameNotFoundException ignored) { }
+            icon.setImageDrawable(PanelOverlay.iconFor(this, e));
         }
         r.addView(icon, new LinearLayout.LayoutParams(dp(28), dp(28)));
         String label = real ? Actions.appName(this, e)

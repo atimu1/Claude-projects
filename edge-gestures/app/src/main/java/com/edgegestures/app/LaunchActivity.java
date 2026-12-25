@@ -24,7 +24,7 @@ public class LaunchActivity extends Activity {
         done = true;
         String pkg = getIntent().getStringExtra("pkg");
         if (pkg != null) {
-            Intent i = getPackageManager().getLaunchIntentForPackage(pkg);
+            Intent i = Actions.launchIntent(this, pkg);
             if (i != null) {
                 i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED);
                 try {

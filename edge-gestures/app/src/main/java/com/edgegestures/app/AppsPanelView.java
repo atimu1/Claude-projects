@@ -173,7 +173,7 @@ final class AppsPanelView extends FrameLayout {
         c.setPadding(0, dp(6), 0, dp(4));
         f.addView(c, new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
         boolean real = Store.isPackage(e)
-                && getContext().getPackageManager().getLaunchIntentForPackage(e) != null;
+                && Actions.canLaunch(getContext(), e);
         if (real) {
             ImageView iv = new ImageView(getContext());
             iv.setImageDrawable(PanelOverlay.shapedIcon(getContext(), e, iconPx, p.iconRadius));

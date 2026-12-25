@@ -58,7 +58,40 @@ final class Actions {
         return code;
     }
 
+    /** "package/activity" entries name one icon of an app that has several (Honor's Phone + Contacts). */
+    static android.content.ComponentName component(String entry) {
+        if (entry == null || entry.indexOf('/') < 0) return null;
+        return android.content.ComponentName.unflattenFromString(entry);
+    }
+
+    static String pkgOf(String entry) {
+        int i = entry == null ? -1 : entry.indexOf('/');
+        return i < 0 ? entry : entry.substring(0, i);
+    }
+
+    /** The intent that opens this entry (a package, or one icon of it). */
+    static Intent launchIntent(Context c, String entry) {
+        android.content.ComponentName cn = component(entry);
+        if (cn != null) {
+            Intent i = new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER).setComponent(cn);
+            return c.getPackageManager().resolveActivity(i, 0) != null ? i : null;
+        }
+        return c.getPackageManager().getLaunchIntentForPackage(entry);
+    }
+
+    static boolean canLaunch(Context c, String entry) {
+        return launchIntent(c, entry) != null;
+    }
+
     static String appName(Context c, String pkg) {
+        android.content.ComponentName cn = component(pkg);
+        if (cn != null) {
+            try {
+                return c.getPackageManager().getActivityInfo(cn, 0).loadLabel(c.getPackageManager()).toString();
+            } catch (PackageManager.NameNotFoundException e) {
+                return pkg;
+            }
+        }
         try {
             PackageManager pm = c.getPackageManager();
             ApplicationInfo ai = pm.getApplicationInfo(pkg, 0);
@@ -73,7 +106,7 @@ final class Actions {
      * Then checks the app really came up; if not, explains the Honor setting that blocks it.
      */
     static boolean launchApp(Context c, String pkg) {
-        if (c.getPackageManager().getLaunchIntentForPackage(pkg) == null) return false;
+        if (!canLaunch(c, pkg)) return false;
         // 1. through our own invisible screen (works even if the app is already running)
         try {
             Intent t = new Intent(c, LaunchActivity.class)
@@ -81,7 +114,7 @@ final class Actions {
                     .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_NO_ANIMATION
                             | Intent.FLAG_ACTIVITY_CLEAR_TASK);
             c.startActivity(t);
-            if (EdgeService.instance != null) EdgeService.instance.expectLaunch(pkg);
+            if (EdgeService.instance != null) EdgeService.instance.expectLaunch(pkgOf(pkg));
             return true;
         } catch (RuntimeException ignored) { }
         // 2. the way a home screen does it, 3. a plain launch
@@ -89,14 +122,17 @@ final class Actions {
         try {
             android.content.pm.LauncherApps la = c.getSystemService(android.content.pm.LauncherApps.class);
             android.os.UserHandle me = android.os.Process.myUserHandle();
-            java.util.List<android.content.pm.LauncherActivityInfo> acts = la.getActivityList(pkg, me);
+            android.content.ComponentName want = component(pkg);
+            java.util.List<android.content.pm.LauncherActivityInfo> acts = la.getActivityList(pkgOf(pkg), me);
             if (acts != null && !acts.isEmpty()) {
-                la.startMainActivity(acts.get(0).getComponentName(), me, null, null);
+                android.content.ComponentName cn = acts.get(0).getComponentName();
+                if (want != null) for (android.content.pm.LauncherActivityInfo a : acts) if (a.getComponentName().equals(want)) cn = want;
+                la.startMainActivity(cn, me, null, null);
                 started = true;
             }
         } catch (RuntimeException ignored) { }
         if (!started) {
-            Intent i = c.getPackageManager().getLaunchIntentForPackage(pkg);
+            Intent i = launchIntent(c, pkg);
             if (i == null) return false;
             i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED);
             try {
@@ -106,7 +142,7 @@ final class Actions {
                 return false;
             }
         }
-        if (EdgeService.instance != null) EdgeService.instance.expectLaunch(pkg);
+        if (EdgeService.instance != null) EdgeService.instance.expectLaunch(pkgOf(pkg));
         return true;
     }
 
