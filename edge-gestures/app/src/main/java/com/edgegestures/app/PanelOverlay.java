@@ -1117,13 +1117,14 @@ final class PanelOverlay {
             FrameLayout.LayoutParams lp = (FrameLayout.LayoutParams) cardView.getLayoutParams();
             switch (e.getActionMasked()) {
                 case MotionEvent.ACTION_DOWN: {
-                    float band = dp(26);
+                    // thin grab zones, so the buttons at the top and apps near the sides still work
+                    float side = dp(14), top = dp(9), bottom = dp(18);
                     float x = e.getX(), y = e.getY();
                     edges = 0;
-                    if (x < band) edges |= L;
-                    if (x > getWidth() - band) edges |= R;
-                    if (y < band) edges |= T;
-                    if (y > getHeight() - band) edges |= B;
+                    if (x < side) edges |= L;
+                    if (x > getWidth() - side) edges |= R;
+                    if (y < top) edges |= T;
+                    if (y > getHeight() - bottom) edges |= B;
                     if (edges == 0) return false;   // not an edge: let the panel have it
                     getParent().requestDisallowInterceptTouchEvent(true);
                     performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS);
