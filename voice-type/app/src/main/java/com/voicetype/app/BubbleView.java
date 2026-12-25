@@ -8,7 +8,7 @@ import android.graphics.RectF;
 import android.os.SystemClock;
 import android.view.View;
 
-/** The tab that sticks out from the right edge: grey when idle, red while listening, pulsing while typing. */
+/** A sideways bell curve on the screen edge with a color gradient and the mic bars in it. */
 final class BubbleView extends View {
     static final int IDLE = 0, LISTENING = 1, WORKING = 2;
 
@@ -49,34 +49,82 @@ final class BubbleView extends View {
         invalidate();
     }
 
+    /** Size at 100%: a narrow, tall window so the bell curve can taper into the screen edge. */
+    static final int W_DP = 44, H_DP = 96;
+
+    private final android.graphics.Paint rim = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
+    private final Path curve = new Path();
+    private float lastW = -1, lastH = -1;
+
+    /** Builds a sideways bell curve (a normal distribution) bulging out of the screen edge. */
+    private void buildCurve(float w, float h) {
+        shape.reset();
+        curve.reset();
+        float amp = w - 1.5f * density;      // how far the bump sticks out
+        float cy = h / 2f;
+        float sigma = h / 6.2f;
+        double g0 = Math.exp(-(cy * cy) / (2.0 * sigma * sigma));
+        int steps = 64;
+        shape.moveTo(w, 0);
+        for (int i = 0; i <= steps; i++) {
+            float y = h * i / steps;
+            double g = Math.exp(-((y - cy) * (y - cy)) / (2.0 * sigma * sigma));
+            g = (g - g0) / (1 - g0);          // tails land exactly on the edge
+            float x = (float) (w - amp * g);
+            shape.lineTo(x, y);
+            if (i == 0) curve.moveTo(x, y); else curve.lineTo(x, y);
+        }
+        shape.lineTo(w, h);
+        shape.close();
+        lastW = w;
+        lastH = h;
+    }
+
     @Override
     protected void onDraw(Canvas c) {
         float w = getWidth(), h = getHeight();
-        float rad = 16 * density;
-
-        // Rounded on the left, flat against the screen edge on the right.
-        shape.reset();
-        r.set(0, 0, w + rad, h);
-        shape.addRoundRect(r, rad, rad, Path.Direction.CW);
-        int fill;
-        if (state == LISTENING) fill = look.listen();
-        else if (state == WORKING) fill = look.work();
-        else fill = look.idle();
-        bg.setColor(Look.withAlpha(fill, look.bubbleOpacity()));
-        c.save();
-        if (leftSide) c.scale(-1, 1, w / 2f, h / 2f);
-        c.clipRect(0, 0, w, h);
-        c.drawPath(shape, bg);
-        c.restore();
-
-        bar.setColor(Look.withAlpha(look.bars(), look.barsOpacity()));
-        float bw = 3.2f * density, gap = 3.2f * density;
-        float total = 5 * bw + 4 * gap;
-        float x0 = (w - total) / 2f;
-        float cy = h / 2f;
-        float maxH = h * 0.56f, minH = 4 * density;
-        float[] idle = {0.25f, 0.6f, 1f, 0.6f, 0.25f};
+        if (w != lastW || h != lastH) buildCurve(w, h);
         long t = SystemClock.uptimeMillis();
+
+        c.save();
+        if (leftSide) c.scale(-1, 1, w / 2f, h / 2f);   // mirrored when docked on the left
+
+        // Gradient fill: your two curve colors when idle, the state color blended in otherwise.
+        int top, bottom;
+        if (state == LISTENING) { top = look.listen(); bottom = mix(look.listen(), look.curve2(), 0.45f); }
+        else if (state == WORKING) { top = look.work(); bottom = mix(look.work(), look.curve2(), 0.45f); }
+        else { top = look.curve1(); bottom = look.curve2(); }
+        int alpha = look.bubbleOpacity();
+        android.graphics.LinearGradient grad = new android.graphics.LinearGradient(w, 0, 0, h,
+                new int[]{Look.withAlpha(top, alpha), Look.withAlpha(mix(top, bottom, 0.5f), alpha),
+                        Look.withAlpha(bottom, alpha)},
+                new float[]{0f, 0.5f, 1f}, android.graphics.Shader.TileMode.CLAMP);
+        if (state != IDLE) {   // the colors slowly swirl while it's busy
+            android.graphics.Matrix m = new android.graphics.Matrix();
+            m.setRotate((t / 12f) % 360f, w / 2f, h / 2f);
+            grad.setLocalMatrix(m);
+        }
+        bg.setShader(grad);
+        c.drawPath(shape, bg);
+
+        // A thin, soft highlight along the curve for a glassy edge.
+        rim.setStyle(android.graphics.Paint.Style.STROKE);
+        rim.setStrokeWidth(1.2f * density);
+        rim.setStrokeCap(android.graphics.Paint.Cap.ROUND);
+        rim.setShader(new android.graphics.LinearGradient(0, 0, 0, h,
+                new int[]{0x00FFFFFF, Look.withAlpha(0xFFFFFFFF, Math.round(alpha * 0.55f)), 0x00FFFFFF},
+                null, android.graphics.Shader.TileMode.CLAMP));
+        c.drawPath(curve, rim);
+
+        // The mic bars sit in the fattest part of the curve.
+        bar.setColor(Look.withAlpha(look.bars(), look.barsOpacity()));
+        float bw = 2.4f * density, gap = 2.4f * density;
+        float total = 5 * bw + 4 * gap;
+        float cx = w - (w - 1.5f * density) * 0.46f;
+        float x0 = cx - total / 2f;
+        float cy = h / 2f;
+        float maxH = h * 0.24f, minH = 3.5f * density;
+        float[] idle = {0.25f, 0.6f, 1f, 0.6f, 0.25f};
 
         for (int i = 0; i < 5; i++) {
             float target;
@@ -96,6 +144,14 @@ final class BubbleView extends View {
             r.set(x, cy - bh / 2f, x + bw, cy + bh / 2f);
             c.drawRoundRect(r, bw / 2f, bw / 2f, bar);
         }
+        c.restore();
         if (state != IDLE) postInvalidateOnAnimation();
+    }
+
+    private static int mix(int a, int b, float f) {
+        int ar = (a >> 16) & 0xFF, ag = (a >> 8) & 0xFF, ab = a & 0xFF;
+        int br = (b >> 16) & 0xFF, bg = (b >> 8) & 0xFF, bb = b & 0xFF;
+        return 0xFF000000 | (Math.round(ar + (br - ar) * f) << 16)
+                | (Math.round(ag + (bg - ag) * f) << 8) | Math.round(ab + (bb - ab) * f);
     }
 }

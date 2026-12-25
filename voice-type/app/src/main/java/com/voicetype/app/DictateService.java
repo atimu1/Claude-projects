@@ -117,7 +117,7 @@ public class DictateService extends AccessibilityService implements Panel.Listen
         bubble = new BubbleView(this);
         bubble.setContentDescription("Voice Type: tap to talk, hold to pick a mode, drag to move");
         bubble.setOnTouchListener(new Drag());
-        lp = overlayParams(size(46), size(50));
+        lp = overlayParams(size(BubbleView.W_DP), size(BubbleView.H_DP));
         bubble.setVisibility(View.GONE);
 
         panel = new Panel(this, this);
@@ -169,7 +169,7 @@ public class DictateService extends AccessibilityService implements Panel.Listen
     /** Colors or size changed in the app: redraw right away. */
     private void applyLook() {
         if (bubble == null) return;
-        int w = size(46), h = size(50);
+        int w = size(BubbleView.W_DP), h = size(BubbleView.H_DP);
         if (lp.width != w || lp.height != h) {
             lp.width = w;
             lp.height = h;
@@ -247,7 +247,7 @@ public class DictateService extends AccessibilityService implements Panel.Listen
         }
 
         int h = lp.height;
-        int bottom = (ime != null ? ime.top : screenH() - dp(90)) - h - dp(10);
+        int bottom = (ime != null ? ime.top : screenH() - dp(90)) - h - dp(2);
         int y;
         if (prefs.bubbleY() >= 0) {
             y = prefs.bubbleY();                 // where you dragged it
@@ -258,7 +258,7 @@ public class DictateService extends AccessibilityService implements Panel.Listen
             if (focus != null) {
                 Rect f = new Rect();
                 focus.getBoundsInScreen(f);
-                if (f.top > 0 && f.top < ime.top) y = f.top - h - dp(10); // …or just above the text box
+                if (f.top > 0 && f.top < ime.top) y = f.top - h / 2 - dp(36); // …or just above the text box
             }
             y = Math.max(y, ime.top - h - dp(170));
         }

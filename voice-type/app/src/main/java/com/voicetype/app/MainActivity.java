@@ -36,11 +36,13 @@ public class MainActivity extends Activity {
     private Look look;
     private ScrollView scroll;
     private LinearLayout col;
-    private static final int PAGE_MAIN = 0, PAGE_LOOK = 1, PAGE_HISTORY = 2;
+    private static final int PAGE_MAIN = 0, PAGE_MODE = 1, PAGE_FX = 2, PAGE_HISTORY = 3;
     private int page;
     private LinearLayout root;
     private TextView pageTitle, status;
     private View dot;
+    private final TextView[] tabLabels = new TextView[5];
+    private final View[] tabLines = new View[5];
     private History history;
     private boolean updateReady;
     private TextView keyStatus, micStatus, svcStatus;
@@ -98,47 +100,70 @@ public class MainActivity extends Activity {
         out.putInt("scrollY", scroll.getScrollY());
     }
 
-    // ---- top bar with the ☰ menu on the right
+    // ---- title and tabs along the top: Main · Modes · FX · History · Update
 
     private View topBar() {
-        LinearLayout bar = new LinearLayout(this);
-        bar.setOrientation(LinearLayout.HORIZONTAL);
-        bar.setGravity(Gravity.CENTER_VERTICAL);
-        bar.setPadding(dp(20), dp(18), dp(8), dp(6));
-        pageTitle = text("Voice Type", 26, INK, true);
-        bar.addView(pageTitle, new LinearLayout.LayoutParams(0, -2, 1));
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        pageTitle = text("Voice Type", 24, INK, true);
+        pageTitle.setPadding(dp(20), dp(16), dp(20), dp(4));
+        box.addView(pageTitle);
 
-        android.widget.FrameLayout burger = new android.widget.FrameLayout(this);
-        TextView icon = text("☰", 24, INK, false);
-        icon.setGravity(Gravity.CENTER);
-        burger.addView(icon, new android.widget.FrameLayout.LayoutParams(dp(48), dp(48)));
-        dot = new View(this);
-        GradientDrawable dg = new GradientDrawable();
-        dg.setShape(GradientDrawable.OVAL);
-        dg.setColor(ACCENT);
-        dot.setBackground(dg);
-        android.widget.FrameLayout.LayoutParams dlp = new android.widget.FrameLayout.LayoutParams(dp(9), dp(9));
-        dlp.gravity = Gravity.TOP | Gravity.END;
-        dlp.setMargins(0, dp(10), dp(8), 0);
-        burger.addView(dot, dlp);
-        dot.setVisibility(View.GONE);
-        burger.setContentDescription("Menu");
-        burger.setOnClickListener(this::openMenu);
-        bar.addView(burger);
-        return bar;
+        LinearLayout tabs = new LinearLayout(this);
+        tabs.setOrientation(LinearLayout.HORIZONTAL);
+        tabs.setPadding(dp(8), 0, dp(8), 0);
+        String[] names = {"Main", "Modes", "FX", "History", "Update"};
+        for (int i = 0; i < names.length; i++) {
+            int idx = i;
+            LinearLayout tab = new LinearLayout(this);
+            tab.setOrientation(LinearLayout.VERTICAL);
+            tab.setGravity(Gravity.CENTER_HORIZONTAL);
+            android.widget.FrameLayout labelBox = new android.widget.FrameLayout(this);
+            TextView label = text(names[i], 14, MUTED, true);
+            label.setGravity(Gravity.CENTER);
+            label.setPadding(0, dp(12), 0, dp(10));
+            labelBox.addView(label, new android.widget.FrameLayout.LayoutParams(-1, -2));
+            if (idx == 4) {   // a dot on Update when a new version is out
+                dot = new View(this);
+                GradientDrawable dg = new GradientDrawable();
+                dg.setShape(GradientDrawable.OVAL);
+                dg.setColor(ACCENT);
+                dot.setBackground(dg);
+                android.widget.FrameLayout.LayoutParams dlp =
+                        new android.widget.FrameLayout.LayoutParams(dp(7), dp(7));
+                dlp.gravity = Gravity.TOP | Gravity.END;
+                dlp.setMargins(0, dp(9), dp(2), 0);
+                labelBox.addView(dot, dlp);
+                dot.setVisibility(View.GONE);
+            }
+            tab.addView(labelBox, new LinearLayout.LayoutParams(-1, -2));
+            View line = new View(this);
+            GradientDrawable lg = new GradientDrawable();
+            lg.setCornerRadius(dp(2));
+            lg.setColor(ACCENT);
+            line.setBackground(lg);
+            tab.addView(line, new LinearLayout.LayoutParams(dp(28), dp(3)));
+            tabLabels[i] = label;
+            tabLines[i] = line;
+            tab.setOnClickListener(v -> {
+                if (idx == 4) updateNow();
+                else showPage(idx);
+            });
+            tabs.addView(tab, new LinearLayout.LayoutParams(0, -2, 1));
+        }
+        box.addView(tabs);
+        View divider = new View(this);
+        divider.setBackgroundColor(Look.withAlpha(INK, 12));
+        box.addView(divider, new LinearLayout.LayoutParams(-1, dp(1)));
+        return box;
     }
 
-    private void openMenu(View anchor) {
-        android.widget.PopupMenu m = new android.widget.PopupMenu(this, anchor, Gravity.END);
-        m.getMenu().add(0, PAGE_MAIN, 0, (page == PAGE_MAIN ? "• " : "") + "Main");
-        m.getMenu().add(0, PAGE_HISTORY, 2, (page == PAGE_HISTORY ? "• " : "") + "History");
-        m.getMenu().add(0, 99, 3, updateReady ? "Update now (new version)" : "Update");
-        m.setOnMenuItemClickListener(item -> {
-            if (item.getItemId() == 99) updateNow();
-            else showPage(item.getItemId());
-            return true;
-        });
-        m.show();
+    private void markTabs() {
+        for (int i = 0; i < tabLabels.length; i++) {
+            boolean on = i == page;
+            tabLabels[i].setTextColor(on ? INK : MUTED);
+            tabLines[i].setVisibility(on ? View.VISIBLE : View.INVISIBLE);
+        }
     }
 
     private void showPage(int p) {
@@ -147,14 +172,24 @@ public class MainActivity extends Activity {
         keyStatus = micStatus = svcStatus = null;
         historyList = null;
         if (p == PAGE_HISTORY) {
-            pageTitle.setText("History");
             buildHistory();
+        } else if (p == PAGE_MODE) {
+            buildModes();
+        } else if (p == PAGE_FX) {
+            buildAppearance();
         } else {
-            pageTitle.setText("Voice Type");
+            page = PAGE_MAIN;
             buildMain();
             refresh();
         }
+        markTabs();
         scroll.scrollTo(0, 0);
+    }
+
+    private void buildModes() {
+        col.addView(text("What happens to your words. You can also switch right from the bubble: "
+                + "tap the icon on the pop-out, or hold the bubble.", 14, MUTED, false));
+        col.addView(modeChooser());
     }
 
     private void buildMain() {
@@ -216,12 +251,6 @@ public class MainActivity extends Activity {
         test.setHintTextColor(FIELD_HINT);
         col.addView(test);
 
-        // Mode
-        section("Mode");
-        col.addView(text("What happens to your words. You can also switch from the bubble: "
-                + "tap the icon on the pop-out, or hold the bubble.", 13, MUTED, false));
-        col.addView(modeChooser());
-
         // Options
         section("Options");
         col.addView(toggle("Show the bubble when the keyboard is open", prefs.bubbleOn(),
@@ -254,9 +283,6 @@ public class MainActivity extends Activity {
                 + "The free plan covers about 2,000 recordings or 8 hours of talking a day.", 13, MUTED, false);
         foot.setPadding(0, dp(10), 0, 0);
         col.addView(foot);
-
-        section("Colors & bubble");
-        buildAppearance();
 
         section("Home screen");
         col.addView(button("Add Home screen shortcut", false, v -> pinShortcut()));
@@ -334,9 +360,9 @@ public class MainActivity extends Activity {
         }
     }
 
-    // ---- updates: one press in the ☰ menu
+    // ---- updates: one press on the Update tab
 
-    /** Quiet check on launch: puts a dot on the menu when a new version is out. */
+    /** Quiet check on launch: puts a dot on the Update tab when a new version is out. */
     private void check(boolean userAsked) {
         new Thread(() -> {
             int latest = Updater.latestVersion();
@@ -377,7 +403,7 @@ public class MainActivity extends Activity {
     private void install() {
         if (busy) return;
         if (!Updater.ensurePermission(this)) {
-            showStatus("Allow Voice Type to install updates, then tap ☰ → Update again");
+            showStatus("Allow Voice Type to install updates, then tap Update again");
             return;
         }
         busy = true;
@@ -386,7 +412,7 @@ public class MainActivity extends Activity {
             try {
                 Updater.downloadAndInstall(this, msg -> runOnUiThread(() -> showStatus(msg)));
             } catch (Exception e) {
-                runOnUiThread(() -> { busy = false; showStatus("Download failed. Tap ☰ → Update to try again."); });
+                runOnUiThread(() -> { busy = false; showStatus("Download failed. Tap Update to try again."); });
             }
         }).start();
     }
@@ -402,7 +428,7 @@ public class MainActivity extends Activity {
             if (confirm != null) startActivity(confirm);
         } else if (st != PackageInstaller.STATUS_SUCCESS) {
             busy = false;
-            showStatus("Install didn't finish. Tap ☰ → Update to try again.");
+            showStatus("Install didn't finish. Tap Update to try again.");
         }
     }
 
@@ -712,33 +738,40 @@ public class MainActivity extends Activity {
         TextView pl = text("Preview: idle · listening · typing", 14, MUTED, false);
         col.addView(pl);
         LinearLayout stage = new LinearLayout(this);
-        stage.setOrientation(LinearLayout.VERTICAL);
-        stage.setGravity(Gravity.END);
-        stage.setPadding(0, dp(8), 0, dp(8));
-        GradientDrawable sbg = new GradientDrawable(GradientDrawable.Orientation.TL_BR,
-                new int[]{0xFF6D5DFC, 0xFFFF6FB5, 0xFFFFC36B});
-        sbg.setCornerRadius(dp(14));
-        stage.setBackground(sbg);
-        stage.setClipToOutline(true);
+        stage.setOrientation(LinearLayout.HORIZONTAL);
+        stage.setPadding(0, dp(4), 0, 0);
         previews = new BubbleView[3];
         int[] states = {BubbleView.IDLE, BubbleView.LISTENING, BubbleView.WORKING};
         for (int i = 0; i < 3; i++) {
+            // Each state on its own busy background, stuck to the right edge like on screen.
+            LinearLayout cell = new LinearLayout(this);
+            cell.setGravity(Gravity.END | Gravity.CENTER_VERTICAL);
+            GradientDrawable sbg = new GradientDrawable(GradientDrawable.Orientation.TL_BR,
+                    new int[]{0xFF6D5DFC, 0xFFFF6FB5, 0xFFFFC36B});
+            sbg.setCornerRadius(dp(14));
+            cell.setBackground(sbg);
+            cell.setClipToOutline(true);
+            cell.setPadding(0, dp(10), 0, dp(10));
             BubbleView b = new BubbleView(this);
             b.setState(states[i]);
             b.setDemo(true);
             previews[i] = b;
-            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(1, 1);
-            lp.setMargins(0, dp(6), 0, dp(6));
-            stage.addView(b, lp);
+            cell.addView(b, new LinearLayout.LayoutParams(1, 1));
+            LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(0, -2, 1);
+            clp.setMargins(i == 0 ? 0 : dp(4), 0, i == 2 ? 0 : dp(4), 0);
+            stage.addView(cell, clp);
         }
         sizePreviews();
         col.addView(stage);
-        TextView note = text("The busy background shows how see-through the bubble is.", 13, MUTED, false);
+        TextView note = text("The busy backgrounds show how see-through it is.", 13, MUTED, false);
         note.setPadding(0, dp(4), 0, 0);
         col.addView(note);
 
-        sub("Bubble color");
-        col.addView(colorSlider(look.idle(), c -> { look.set("idle", c); redrawPreviews(); }, false));
+        sub("Bell curve color · top");
+        col.addView(colorSlider(look.curve1(), c -> { look.set("curve1", c); redrawPreviews(); }, false));
+        sub("Bell curve color · bottom");
+        col.addView(colorSlider(look.curve2(), c -> { look.set("curve2", c); redrawPreviews(); }, false));
+        col.addView(text("The two colors blend into a smooth gradient across the curve.", 13, MUTED, false));
 
         sub("While listening");
         col.addView(colorSlider(look.listen(), c -> { look.set("listen", c); redrawPreviews(); }, false));
@@ -746,7 +779,7 @@ public class MainActivity extends Activity {
         sub("While typing");
         col.addView(colorSlider(look.work(), c -> { look.set("work", c); redrawPreviews(); }, false));
 
-        sub("Mic bars");
+        sub("Mic bars color");
         col.addView(colorSlider(look.bars(), c -> { look.set("bars", c); redrawPreviews(); }, false));
 
         TextView bo = text("", 15, INK, false);
@@ -762,7 +795,7 @@ public class MainActivity extends Activity {
                 + "for a barely-there bubble. It still works when you tap it.", 13, MUTED, false));
 
         TextView op = text("", 15, INK, false);
-        sub("Bubble see-through");
+        sub("Bell curve see-through");
         col.addView(op);
         labelOpacity(op, look.bubbleOpacity(), "Invisible background (0%)");
         col.addView(slider(20, look.bubbleOpacity() / 5, v -> {
@@ -770,11 +803,11 @@ public class MainActivity extends Activity {
             labelOpacity(op, v * 5, "Invisible background (0%)");
             redrawPreviews();
         }, false));
-        col.addView(text("The background behind the bars. Lower lets the app behind show through.",
+        col.addView(text("The curve behind the bars. Lower lets the app behind show through.",
                 13, MUTED, false));
 
         TextView sz = text("", 15, INK, false);
-        sub("Bubble size");
+        sub("Bell curve size");
         col.addView(sz);
         sz.setText(look.bubbleSize() + "%");
         col.addView(slider(16, (look.bubbleSize() - 70) / 5, v -> {
@@ -821,8 +854,8 @@ public class MainActivity extends Activity {
     }
 
     private void sizePreviews() {
-        int w = Math.round(dp(46) * look.bubbleSize() / 100f);
-        int h = Math.round(dp(50) * look.bubbleSize() / 100f);
+        int w = Math.round(dp(BubbleView.W_DP) * look.bubbleSize() / 100f);
+        int h = Math.round(dp(BubbleView.H_DP) * look.bubbleSize() / 100f);
         for (BubbleView b : previews) {
             LinearLayout.LayoutParams lp = (LinearLayout.LayoutParams) b.getLayoutParams();
             lp.width = w;

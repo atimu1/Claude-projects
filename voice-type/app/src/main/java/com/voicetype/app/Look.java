@@ -12,6 +12,8 @@ final class Look {
     static final int DEF_IDLE = 0xFF3A3A3F;
     static final int DEF_LISTEN = 0xFFE53935;
     static final int DEF_WORK = 0xFFF59E0B;
+    static final int DEF_CURVE1 = 0xFF7B2FF7;   // violet
+    static final int DEF_CURVE2 = 0xFF00C2C7;   // teal
     static final int DEF_BARS = 0xFFFFFFFF;
     static final int DEF_PANEL = 0xFF000000;
     static final int DEF_APP_BG = 0xFF111113;
@@ -26,6 +28,9 @@ final class Look {
     SharedPreferences prefs() { return p; }
 
     int idle() { return p.getInt("idle", DEF_IDLE); }
+    /** The bell curve's gradient: top color and bottom color. */
+    int curve1() { return p.getInt("curve1", DEF_CURVE1); }
+    int curve2() { return p.getInt("curve2", DEF_CURVE2); }
     int listen() { return p.getInt("listen", DEF_LISTEN); }
     int work() { return p.getInt("work", DEF_WORK); }
     int bars() { return p.getInt("bars", DEF_BARS); }
