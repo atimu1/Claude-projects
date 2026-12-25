@@ -421,11 +421,20 @@ final class PanelOverlay {
 
         View body;
         switch (p.type) {
-            case Panel.APPS:
+            case Panel.APPS: {
                 appsView = new AppsPanelView(svc, p, w - dp(20), ink, muted, editing, appsHost);
                 body = appsView;
                 s.scroll = appsView.sv;
+                // remember where each panel was scrolled to, and come back to exactly that spot
+                final ScrollView psv = appsView.sv;
+                psv.setOnScrollChangeListener((v, x, y, ox, oy) -> { if (psv.isAttachedToWindow()) SCROLLS.put(p.id, y); });
+                Integer at = SCROLLS.get(p.id);
+                if (at != null && at > 0) {
+                    psv.post(() -> psv.scrollTo(0, at));
+                    psv.postDelayed(() -> psv.scrollTo(0, at), 80);
+                }
                 break;
+            }
             case Panel.NOTES: body = notesBody(p, ink, muted); s.scroll = body; break;
             case Panel.TODO: {
                 ScrollView tsv = new ScrollView(svc);
@@ -713,6 +722,8 @@ final class PanelOverlay {
     // ---------------------------------------------------------------- editing a panel in place
 
     private boolean editing;
+    /** How far each panel was scrolled, kept while the service runs. */
+    private static final java.util.Map<String, Integer> SCROLLS = new java.util.HashMap<>();
     private AppsPanelView appsView;
     private View settingsCol;
 
