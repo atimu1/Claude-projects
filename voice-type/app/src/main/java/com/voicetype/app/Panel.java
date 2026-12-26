@@ -16,7 +16,7 @@ import android.widget.TextView;
 
 /**
  * The pill that pops out next to the bubble.
- * Recording:  [×]  ( mode | • • • • • | ■ )
+ * Recording:  ( mode | • • • • • | ■ )  [×]
  * Choosing:        ( ‹  icon Label  › )  [✓]
  */
 final class Panel extends LinearLayout {
@@ -74,7 +74,6 @@ final class Panel extends LinearLayout {
         int ink = Look.ink(look.panel());
 
         if (state == RECORDING) {
-            addView(margins(circle(R.drawable.ic_close, bg, ink, 40, v -> listener.onCancel()), 0, 8));
             LinearLayout pill = pill(bg);
             pill.addView(circle(Modes.ICON[mode], Look.withAlpha(ink, 22), ink, 44,
                     v -> showPicker(mode)));
@@ -82,6 +81,8 @@ final class Panel extends LinearLayout {
             pill.addView(dots, new LayoutParams(dp(92), dp(44)));
             pill.addView(circle(R.drawable.ic_stop, look.listen(), 0xFFFFFFFF, 44, v -> listener.onStop()));
             addView(pill);
+            // × sits to the right of the stop button
+            addView(margins(circle(R.drawable.ic_close, bg, ink, 40, v -> listener.onCancel()), 8, 0));
         } else {
             LinearLayout pill = pill(bg);
             pill.addView(circle(R.drawable.ic_left, 0, ink, 40, v -> step(-1)));
