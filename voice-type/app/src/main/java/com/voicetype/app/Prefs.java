@@ -39,6 +39,13 @@ final class Prefs {
     void resetBubblePlace() { p.edit().remove("bubble_y").remove("bubble_left").apply(); }
 
     /** Keep the bubble on screen even without a keyboard (handy for voice memos). */
+    /** true = a horizontal bubble at the bottom, under the keyboard; false = on the side. */
+    boolean bubbleBottom() { return p.getBoolean("bubble_bottom", false); }
+    void setBubbleBottom(boolean b) { p.edit().putBoolean("bubble_bottom", b).apply(); }
+    /** Sideways offset of the bottom bubble from the middle, in pixels. */
+    int bottomX() { return p.getInt("bottom_x", 0); }
+    void setBottomX(int x) { p.edit().putInt("bottom_x", x).apply(); }
+
     boolean alwaysShow() { return p.getBoolean("always", false); }
     void setAlwaysShow(boolean b) { p.edit().putBoolean("always", b).apply(); }
 

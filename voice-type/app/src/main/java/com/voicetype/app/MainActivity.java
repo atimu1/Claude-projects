@@ -265,6 +265,8 @@ public class MainActivity extends Activity {
                 prefs::setBubbleOn));
         col.addView(toggle("Keep the bubble on screen even without a keyboard (for voice memos anytime)",
                 prefs.alwaysShow(), prefs::setAlwaysShow));
+        col.addView(toggle("Put the bubble at the bottom, lying flat under the keyboard (instead of on the side). "
+                + "Drag it left or right there.", prefs.bubbleBottom(), prefs::setBubbleBottom));
         col.addView(button("Put the bubble back above the text box", false, v -> {
             prefs.resetBubblePlace();
             Toast.makeText(this, "The bubble will sit on the right, above the text box, again",

@@ -84,7 +84,8 @@ public class DictateService extends AccessibilityService implements Panel.Listen
     private final SharedPreferences.OnSharedPreferenceChangeListener lookChanged = (sp, key) -> applyLook();
     private final Runnable reposition = this::reposition;
     private final SharedPreferences.OnSharedPreferenceChangeListener prefsChanged = (sp, key) -> {
-        if ("bubble_left".equals(key) || "bubble_y".equals(key) || key == null) {
+        if ("bubble_left".equals(key) || "bubble_y".equals(key) || "bubble_bottom".equals(key)
+                || "bottom_x".equals(key) || key == null) {
             if (!dragging) applySide();
         }
         main.post(reposition);
@@ -173,26 +174,39 @@ public class DictateService extends AccessibilityService implements Panel.Listen
     /** Colors or size changed in the app: redraw right away. */
     private void applyLook() {
         if (bubble == null) return;
-        int w = size(BubbleView.W_DP), h = size(BubbleView.H_DP);
-        if (lp.width != w || lp.height != h) {
-            lp.width = w;
-            lp.height = h;
-            update(bubble, lp);
-            main.post(reposition);
-        }
+        applySide();
+        main.post(reposition);
         bubble.invalidate();
         if (panelShown) panel.restyle();
     }
 
     private void applySide() {
-        boolean left = prefs.bubbleLeft();
-        lp.gravity = Gravity.TOP | (left ? Gravity.START : Gravity.END);
-        lp.x = 0;
-        panelLp.gravity = lp.gravity;
-        bubble.setLeftSide(left);
+        boolean bottom = prefs.bubbleBottom();
+        bubble.setBottom(bottom);
+        lockedY = -1;
+        if (bottom) {
+            // lying on its side in the strip under the keyboard
+            lp.width = size(BubbleView.H_DP);
+            lp.height = size(BubbleView.W_DP);
+            lp.gravity = Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL;
+            lp.x = prefs.bottomX();
+            lp.y = 0;
+            bubble.setLeftSide(false);
+        } else {
+            boolean left = prefs.bubbleLeft();
+            lp.width = size(BubbleView.W_DP);
+            lp.height = size(BubbleView.H_DP);
+            lp.gravity = Gravity.TOP | (left ? Gravity.START : Gravity.END);
+            lp.x = 0;
+            bubble.setLeftSide(left);
+        }
         update(bubble, lp);
         placePanel();
     }
+
+    // Where the bubble was put for the current keyboard, so typing doesn't make it jump.
+    private int lockedY = -1, lockedImeTop = -1;
+    private String lockedApp = "";
 
     private void update(View v, WindowManager.LayoutParams p) {
         try { wm.updateViewLayout(v, p); } catch (RuntimeException ignored) { }
@@ -250,6 +264,8 @@ public class DictateService extends AccessibilityService implements Panel.Listen
             if (focus != null && focus.isPassword()) { show(false); return; }
         }
 
+        if (prefs.bubbleBottom()) { show(true); return; }   // sits in the strip under the keyboard
+
         int h = lp.height;
         int bottom = (ime != null ? ime.top : screenH() - dp(90)) - h - dp(2);
         int y;
@@ -258,13 +274,21 @@ public class DictateService extends AccessibilityService implements Panel.Listen
         } else if (ime == null) {
             y = Math.round(screenH() * 0.55f);
         } else {
-            y = bottom;                          // just above the keyboard…
-            if (focus != null) {
-                Rect f = new Rect();
-                focus.getBoundsInScreen(f);
-                if (f.top > 0 && f.top < ime.top) y = f.top - h / 2 - dp(36); // …or just above the text box
+            String app = focus != null && focus.getPackageName() != null ? focus.getPackageName().toString() : "";
+            if (lockedY >= 0 && lockedImeTop == ime.top && (app.isEmpty() || lockedApp.equals(app))) {
+                y = lockedY;                     // same keyboard, same app: stay put while typing
+            } else {
+                y = bottom;                      // just above the keyboard…
+                if (focus != null) {
+                    Rect f = new Rect();
+                    focus.getBoundsInScreen(f);
+                    if (f.top > 0 && f.top < ime.top) y = f.top - h / 2 - dp(36); // …or the text box
+                }
+                y = Math.max(y, ime.top - h - dp(170));
+                lockedY = y;
+                lockedImeTop = ime.top;
+                lockedApp = app;
             }
-            y = Math.max(y, ime.top - h - dp(170));
         }
         y = Math.min(y, bottom);
         y = Math.max(y, dp(40));
@@ -291,6 +315,7 @@ public class DictateService extends AccessibilityService implements Panel.Listen
     }
 
     private void show(boolean on) {
+        if (!on) lockedY = -1;                   // next time, place it fresh
         if (on == shown) return;
         shown = on;
         bubble.setVisibility(on ? View.VISIBLE : View.GONE);
@@ -300,7 +325,7 @@ public class DictateService extends AccessibilityService implements Panel.Listen
 
     private final class Drag implements View.OnTouchListener {
         private float downX, downY;
-        private int startY;
+        private int startY, startX;
         private boolean moved, held;
         private final int slop = ViewConfiguration.get(DictateService.this).getScaledTouchSlop();
         private final Runnable hold = () -> {
@@ -317,6 +342,7 @@ public class DictateService extends AccessibilityService implements Panel.Listen
                     downX = e.getRawX();
                     downY = e.getRawY();
                     startY = lp.y;
+                    startX = lp.x;
                     moved = held = false;
                     main.postDelayed(hold, 450);
                     return true;
@@ -327,7 +353,12 @@ public class DictateService extends AccessibilityService implements Panel.Listen
                         dragging = true;
                         main.removeCallbacks(hold);
                     }
-                    if (moved) {
+                    if (moved && prefs.bubbleBottom()) {     // bottom: slides left and right
+                        int half = (screenW() - lp.width) / 2;
+                        lp.x = Math.max(-half, Math.min(half, startX + Math.round(dx)));
+                        update(bubble, lp);
+                        placePanel();
+                    } else if (moved) {
                         lp.y = Math.max(0, Math.min(screenH() - lp.height, startY + Math.round(dy)));
                         // follow the finger sideways too; snaps to an edge on release
                         boolean fromLeft = (lp.gravity & Gravity.HORIZONTAL_GRAVITY_MASK) == Gravity.START;
@@ -341,7 +372,10 @@ public class DictateService extends AccessibilityService implements Panel.Listen
                 case MotionEvent.ACTION_UP:
                 case MotionEvent.ACTION_CANCEL:
                     main.removeCallbacks(hold);
-                    if (moved) {
+                    if (moved && prefs.bubbleBottom()) {
+                        dragging = false;
+                        prefs.setBottomX(lp.x);
+                    } else if (moved) {
                         dragging = false;
                         boolean left = e.getRawX() < screenW() / 2f;
                         prefs.setBubblePlace(lp.y, left);
@@ -360,6 +394,13 @@ public class DictateService extends AccessibilityService implements Panel.Listen
     private void placePanel() {
         if (panel == null) return;
         int ph = dp(56);
+        if (prefs.bubbleBottom()) {               // pops out above the bottom bubble
+            panelLp.gravity = Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL;
+            panelLp.x = lp.x;
+            panelLp.y = lp.height + dp(4);
+            if (panelShown) update(panel, panelLp);
+            return;
+        }
         panelLp.gravity = lp.gravity;
         panelLp.x = lp.x + lp.width;   // the bubble already has a few dp of spare room
         panelLp.y = lp.y + (lp.height - ph) / 2;
