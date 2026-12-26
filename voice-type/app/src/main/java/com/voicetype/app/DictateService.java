@@ -361,7 +361,7 @@ public class DictateService extends AccessibilityService implements Panel.Listen
         if (panel == null) return;
         int ph = dp(56);
         panelLp.gravity = lp.gravity;
-        panelLp.x = lp.x + lp.width + dp(6);
+        panelLp.x = lp.x + lp.width;   // the bubble already has a few dp of spare room
         panelLp.y = lp.y + (lp.height - ph) / 2;
         if (panelShown) update(panel, panelLp);
     }

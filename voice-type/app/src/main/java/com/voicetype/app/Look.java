@@ -40,8 +40,18 @@ final class Look {
     int barsOpacity() { return p.getInt("bars_opacity", 100); }
     /** Bubble size in percent of normal (70..150). */
     int bubbleSize() { return p.getInt("bubble_size", 100); }
-    /** 0 = C curve (wide on the edge, round C tip), 1 = bell curve, 2 = pill. */
-    int shape() { return Math.max(0, Math.min(2, p.getInt("shape", 0))); }
+    /** Which design: see BubbleView.SHAPES. */
+    int shape() { return clamp(p.getInt("shape", 0), BubbleView.SHAPES.length - 1); }
+    /** What's drawn inside it: see BubbleView.ICONS. */
+    int icon() { return clamp(p.getInt("icon", 0), BubbleView.ICONS.length - 1); }
+    /** Animation while on screen but not in use, and its speed (1 = slowest … 10 = fastest). */
+    int idleAnim() { return clamp(p.getInt("idle_anim", p.getInt("idle_pulse", 2) == 0 ? 0 : 1), BubbleView.IDLE_ANIMS.length - 1); }
+    int idleSpeed() { return Math.max(1, clamp(p.getInt("idle_speed", 3), 10)); }
+    /** Animation while listening and typing, and its speed. */
+    int talkAnim() { return clamp(p.getInt("talk_anim", 3), BubbleView.TALK_ANIMS.length - 1); }
+    int talkSpeed() { return Math.max(1, clamp(p.getInt("talk_speed", 5), 10)); }
+
+    private static int clamp(int v, int max) { return Math.max(0, Math.min(max, v)); }
     /** Slow breathing while idle on screen: 0 = off, 1 = slowest … 10 = fastest. */
     int idlePulse() { return Math.max(0, Math.min(10, p.getInt("idle_pulse", 2))); }
     /** The pop-out panel with the mode button and stop button. */

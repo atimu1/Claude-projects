@@ -777,28 +777,20 @@ public class MainActivity extends Activity {
         note.setPadding(0, dp(4), 0, 0);
         col.addView(note);
 
-        TextView shapeL = text("", 15, INK, false);
-        sub("Shape");
-        col.addView(shapeL);
-        String[] shapes = {"C curve: wide on the edge, round tip", "Bell curve", "Pill"};
-        shapeL.setText(shapes[look.shape()]);
-        col.addView(slider(2, look.shape(), v -> {
-            look.set("shape", v);
-            shapeL.setText(shapes[v]);
-            redrawPreviews();
-        }, false));
+        // Design: shape and icon
+        choice("Shape", BubbleView.SHAPES, look.shape(), "shape");
+        choice("Icon inside", BubbleView.ICONS, look.icon(), "icon");
 
-        TextView pulseL = text("", 15, INK, false);
-        sub("Slow pulse while waiting");
-        col.addView(pulseL);
-        pulseL.setText(pulseName(look.idlePulse()));
-        col.addView(slider(10, look.idlePulse(), v -> {
-            look.set("idle_pulse", v);
-            pulseL.setText(pulseName(v));
-            redrawPreviews();
-        }, false));
-        col.addView(text("A gentle breathing glow when the bubble is on screen but not in use.", 13, MUTED, false));
+        // Animations
+        section("Animations");
+        choice("While waiting on screen", BubbleView.IDLE_ANIMS, look.idleAnim(), "idle_anim");
+        speed("Waiting speed", look.idleSpeed(), "idle_speed");
+        choice("While talking", BubbleView.TALK_ANIMS, look.talkAnim(), "talk_anim");
+        speed("Talking speed", look.talkSpeed(), "talk_speed");
+        col.addView(text("The previews above play the animations live. \"Pulse with voice\", "
+                + "\"Glow with voice\" and the icons react to how loud you talk.", 13, MUTED, false));
 
+        section("Colors");
         sub("Bubble color · top");
         col.addView(colorSlider(look.curve1(), c -> { look.set("curve1", c); redrawPreviews(); }, false));
         sub("Bubble color · bottom");
@@ -922,6 +914,36 @@ public class MainActivity extends Activity {
         SeekBar sb = ColorSlider.make(this, current, pick, recreateWhenDone ? this::recreate : null);
         sb.setLayoutParams(new LinearLayout.LayoutParams(-1, dp(32)));
         return sb;
+    }
+
+    /** A slider that steps through named options, with the current name shown above it. */
+    private void choice(String title, String[] names, int current, String key) {
+        TextView label = text("", 15, INK, false);
+        sub(title);
+        col.addView(label);
+        label.setText(names[current] + "   (" + (current + 1) + " of " + names.length + ")");
+        col.addView(slider(names.length - 1, current, v -> {
+            look.set(key, v);
+            label.setText(names[v] + "   (" + (v + 1) + " of " + names.length + ")");
+            redrawPreviews();
+        }, false));
+    }
+
+    private void speed(String title, int current, String key) {
+        TextView label = text("", 15, INK, false);
+        sub(title);
+        col.addView(label);
+        label.setText(speedName(current));
+        col.addView(slider(9, current - 1, v -> {
+            look.set(key, v + 1);
+            label.setText(speedName(v + 1));
+            redrawPreviews();
+        }, false));
+    }
+
+    private static String speedName(int v) {
+        return String.format(java.util.Locale.US, "%.1f×", v / 5.0)
+                + (v <= 2 ? " · very slow" : v <= 4 ? " · slow" : v <= 6 ? " · normal" : v <= 8 ? " · fast" : " · very fast");
     }
 
     private void sub(String title) {
