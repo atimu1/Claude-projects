@@ -18,6 +18,9 @@ final class Prefs {
 
     /** Tell the model you speak English, which avoids it guessing the wrong language on short clips. */
     boolean englishOnly() { return p.getBoolean("english", true); }
+    /** Type words into the box while you're still talking, then tidy them when you stop. */
+    boolean liveText() { return p.getBoolean("live_text", true); }
+    void setLiveText(boolean on) { p.edit().putBoolean("live_text", on).apply(); }
     void setEnglishOnly(boolean b) { p.edit().putBoolean("english", b).apply(); }
 
     /** Words the model should spell your way (names, places), comma separated. */

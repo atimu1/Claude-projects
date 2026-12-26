@@ -67,6 +67,10 @@ public class DictateService extends AccessibilityService implements Panel.Listen
     private History history;
 
     private MediaRecorder rec;
+    private LiveRecorder live;          // raw recorder used when words are shown while you talk
+    private boolean liveTyping;         // the target box is taking live words
+    private String liveOriginal = "", livePrefix = "", liveSuffix = "";
+    private int liveCaretBase;
     private File file;
     private long recStart;
     private int peak;
@@ -88,9 +92,9 @@ public class DictateService extends AccessibilityService implements Panel.Listen
 
     private final Runnable meter = new Runnable() {
         @Override public void run() {
-            if (rec == null) return;
+            if (rec == null && live == null) return;
             try {
-                int amp = rec.getMaxAmplitude();
+                int amp = live != null ? live.takeAmp() : rec.getMaxAmplitude();
                 if (amp > peak) peak = amp;
                 float lvl = Math.min(1f, amp / 12000f);
                 bubble.setLevel(lvl);
@@ -392,6 +396,12 @@ public class DictateService extends AccessibilityService implements Panel.Listen
     @Override
     public void onCancel() {
         main.removeCallbacks(meter);
+        if (live != null) {
+            live.stop(null);
+            live = null;
+        }
+        if (liveTyping) liveShow("");
+        liveTyping = false;
         if (rec != null) {
             try { rec.stop(); } catch (RuntimeException ignored) { }
         }
@@ -450,6 +460,20 @@ public class DictateService extends AccessibilityService implements Panel.Listen
             file = new File(dir, "Voice memo " + stamp + ".m4a");
         } else {
             file = new File(getCacheDir(), "speech.m4a");
+            if (prefs.liveText()) {
+                file = new File(getCacheDir(), "speech.wav");
+                live = new LiveRecorder(main, getCacheDir(), prefs.apiKey(), prefs.englishOnly(),
+                        prefs.vocabulary(), true, this::onLive);
+                if (live.start()) {
+                    setupLive();
+                    recStart = SystemClock.uptimeMillis();
+                    peak = 0;
+                    main.post(meter);
+                    return;
+                }
+                live = null; // couldn't open the raw mic: fall back to the normal recorder
+                file = new File(getCacheDir(), "speech.m4a");
+            }
         }
         try {
             rec = Build.VERSION.SDK_INT >= 31 ? new MediaRecorder(this) : new MediaRecorder();
@@ -482,9 +506,15 @@ public class DictateService extends AccessibilityService implements Panel.Listen
         if (!recording) return;
         main.removeCallbacks(meter);
         long len = SystemClock.uptimeMillis() - recStart;
-        boolean ok = rec != null;
-        if (rec != null) {
-            try { rec.stop(); } catch (RuntimeException e) { ok = false; }
+        boolean ok;
+        if (live != null) {
+            ok = live.stop(file);
+            live = null;
+        } else {
+            ok = rec != null;
+            if (rec != null) {
+                try { rec.stop(); } catch (RuntimeException e) { ok = false; }
+            }
         }
         releaseRecorder();
         MicService.stop(this);
@@ -497,6 +527,8 @@ public class DictateService extends AccessibilityService implements Panel.Listen
             bubble.setState(BubbleView.IDLE);
             toast(ok && peak == 0 ? "No sound came through. Is the mic allowed?" : "Didn't catch that");
             if (file != null) file.delete();
+            if (liveTyping) liveShow("");
+            liveTyping = false;
             main.post(reposition);
             return;
         }
@@ -612,9 +644,10 @@ public class DictateService extends AccessibilityService implements Panel.Listen
         if (err != null) toast(err);
         else if (text == null || text.isEmpty()) toast("Didn't catch that");
         else {
-            insert(text);
+            if (!liveTyping || !liveShow(text)) insert(text);
             if (warn != null) toast(warn);
         }
+        liveTyping = false;
         target = null;
         main.post(reposition);
     }
@@ -672,6 +705,62 @@ public class DictateService extends AccessibilityService implements Panel.Listen
                 try { cr.delete(uri, null, null); } catch (Exception ignored) { }
             }
             return null;
+        }
+    }
+
+    // ---- live words while you talk
+
+    /** Remembers the box's text around the cursor, so live words can be swapped in and out. */
+    private void setupLive() {
+        liveTyping = false;
+        AccessibilityNodeInfo node = target;
+        if (node == null) return;
+        try {
+            if (!node.refresh() || !node.isEditable()) return;
+            CharSequence cur = node.getText();
+            String s = cur == null ? "" : cur.toString();
+            if (node.isShowingHintText()) s = "";
+            CharSequence hint = node.getHintText();
+            if (hint != null && s.contentEquals(hint)) s = "";
+            int a = node.getTextSelectionStart(), b = node.getTextSelectionEnd();
+            if (a < 0 || a > s.length()) a = s.length();
+            if (b < a || b > s.length()) b = a;
+            liveOriginal = s;
+            livePrefix = s.substring(0, a) + (a > 0 && !Character.isWhitespace(s.charAt(a - 1)) ? " " : "");
+            liveSuffix = (b < s.length() && !Character.isWhitespace(s.charAt(b)) ? " " : "") + s.substring(b);
+            liveCaretBase = a;
+            liveTyping = true;
+        } catch (RuntimeException e) {
+            liveTyping = false;
+        }
+    }
+
+    private void onLive(String soFar) {
+        if (liveTyping && recording) liveShow(soFar);
+    }
+
+    /** Puts these words where you were typing (empty = put the box back how it was). */
+    private boolean liveShow(String words) {
+        AccessibilityNodeInfo node = target;
+        if (node == null) return false;
+        try {
+            if (!node.refresh()) return false;
+            String out = words.isEmpty() ? liveOriginal : livePrefix + words + liveSuffix;
+            Bundle args = new Bundle();
+            args.putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, out);
+            if (!node.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, args)) {
+                if (!words.isEmpty()) liveTyping = false;
+                return false;
+            }
+            int caret = words.isEmpty() ? liveCaretBase : livePrefix.length() + words.length();
+            Bundle sel = new Bundle();
+            sel.putInt(AccessibilityNodeInfo.ACTION_ARGUMENT_SELECTION_START_INT, caret);
+            sel.putInt(AccessibilityNodeInfo.ACTION_ARGUMENT_SELECTION_END_INT, caret);
+            node.performAction(AccessibilityNodeInfo.ACTION_SET_SELECTION, sel);
+            return true;
+        } catch (RuntimeException e) {
+            liveTyping = false;
+            return false;
         }
     }
 

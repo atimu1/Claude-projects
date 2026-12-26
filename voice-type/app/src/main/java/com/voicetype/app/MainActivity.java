@@ -186,6 +186,14 @@ public class MainActivity extends Activity {
         scroll.scrollTo(0, 0);
     }
 
+    private static String pulseName(int v) {
+        if (v == 0) return "Off";
+        if (v <= 2) return "Very slow";
+        if (v <= 5) return "Slow";
+        if (v <= 8) return "Medium";
+        return "Fast";
+    }
+
     private void buildModes() {
         col.addView(text("What happens to your words. You can also switch right from the bubble: "
                 + "tap the icon on the pop-out, or hold the bubble.", 14, MUTED, false));
@@ -264,6 +272,8 @@ public class MainActivity extends Activity {
         }));
         col.addView(toggle("I'm speaking English (more accurate; turn off for other languages)",
                 prefs.englishOnly(), prefs::setEnglishOnly));
+        col.addView(toggle("Show my words in the text box while I talk (then tidy them when I stop)",
+                prefs.liveText(), prefs::setLiveText));
         TextView vl = text("Names and words to spell your way (comma separated)", 14, MUTED, false);
         vl.setPadding(0, dp(12), 0, 0);
         col.addView(vl);
@@ -767,9 +777,31 @@ public class MainActivity extends Activity {
         note.setPadding(0, dp(4), 0, 0);
         col.addView(note);
 
-        sub("Bell curve color · top");
+        TextView shapeL = text("", 15, INK, false);
+        sub("Shape");
+        col.addView(shapeL);
+        String[] shapes = {"C curve: wide on the edge, round tip", "Bell curve", "Pill"};
+        shapeL.setText(shapes[look.shape()]);
+        col.addView(slider(2, look.shape(), v -> {
+            look.set("shape", v);
+            shapeL.setText(shapes[v]);
+            redrawPreviews();
+        }, false));
+
+        TextView pulseL = text("", 15, INK, false);
+        sub("Slow pulse while waiting");
+        col.addView(pulseL);
+        pulseL.setText(pulseName(look.idlePulse()));
+        col.addView(slider(10, look.idlePulse(), v -> {
+            look.set("idle_pulse", v);
+            pulseL.setText(pulseName(v));
+            redrawPreviews();
+        }, false));
+        col.addView(text("A gentle breathing glow when the bubble is on screen but not in use.", 13, MUTED, false));
+
+        sub("Bubble color · top");
         col.addView(colorSlider(look.curve1(), c -> { look.set("curve1", c); redrawPreviews(); }, false));
-        sub("Bell curve color · bottom");
+        sub("Bubble color · bottom");
         col.addView(colorSlider(look.curve2(), c -> { look.set("curve2", c); redrawPreviews(); }, false));
         col.addView(text("The two colors blend into a smooth gradient across the curve.", 13, MUTED, false));
 
@@ -795,7 +827,7 @@ public class MainActivity extends Activity {
                 + "for a barely-there bubble. It still works when you tap it.", 13, MUTED, false));
 
         TextView op = text("", 15, INK, false);
-        sub("Bell curve see-through");
+        sub("Bubble see-through");
         col.addView(op);
         labelOpacity(op, look.bubbleOpacity(), "Invisible background (0%)");
         col.addView(slider(20, look.bubbleOpacity() / 5, v -> {
@@ -807,7 +839,7 @@ public class MainActivity extends Activity {
                 13, MUTED, false));
 
         TextView sz = text("", 15, INK, false);
-        sub("Bell curve size");
+        sub("Bubble size");
         col.addView(sz);
         sz.setText(look.bubbleSize() + "%");
         col.addView(slider(16, (look.bubbleSize() - 70) / 5, v -> {

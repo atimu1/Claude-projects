@@ -36,9 +36,10 @@ final class Groq {
             // Names and words you want spelled your way.
             if (vocab != null && !vocab.trim().isEmpty()) field(out, boundary, "prompt", vocab.trim());
             if (english) field(out, boundary, "language", "en");
+            boolean wav = audio.getName().endsWith(".wav");
             write(out, "--" + boundary + "\r\n"
-                    + "Content-Disposition: form-data; name=\"file\"; filename=\"speech.m4a\"\r\n"
-                    + "Content-Type: audio/mp4\r\n\r\n");
+                    + "Content-Disposition: form-data; name=\"file\"; filename=\"" + (wav ? "speech.wav" : "speech.m4a") + "\"\r\n"
+                    + "Content-Type: " + (wav ? "audio/wav" : "audio/mp4") + "\r\n\r\n");
             try (InputStream in = new FileInputStream(audio)) {
                 byte[] buf = new byte[16384];
                 int n;

@@ -40,6 +40,10 @@ final class Look {
     int barsOpacity() { return p.getInt("bars_opacity", 100); }
     /** Bubble size in percent of normal (70..150). */
     int bubbleSize() { return p.getInt("bubble_size", 100); }
+    /** 0 = C curve (wide on the edge, round C tip), 1 = bell curve, 2 = pill. */
+    int shape() { return Math.max(0, Math.min(2, p.getInt("shape", 0))); }
+    /** Slow breathing while idle on screen: 0 = off, 1 = slowest … 10 = fastest. */
+    int idlePulse() { return Math.max(0, Math.min(10, p.getInt("idle_pulse", 2))); }
     /** The pop-out panel with the mode button and stop button. */
     int panel() { return p.getInt("panel", DEF_PANEL); }
     int panelOpacity() { return p.getInt("panel_opacity", 92); }
