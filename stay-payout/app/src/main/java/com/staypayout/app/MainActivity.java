@@ -138,6 +138,11 @@ public class MainActivity extends Activity {
         if (!checkedThisOpen) { checkedThisOpen = true; check(false); }
         roomsPage.render();
         Notifier.check(this, false);
+        TextView ov = findViewById(R.id.overlay_perm);
+        ov.setText(OverlayEditor.allowed(this)
+                ? "Widget editing floats over the sidebar ✓ (tap to try it)"
+                : "Edit from the widget without leaving the sidebar (allow \"display over other apps\")");
+        PayoutWidget.updateAll(this); // so the widget's buttons use the floating editor if allowed
         if (!Cal.listings(p).isEmpty()
                 && System.currentTimeMillis() - Cal.lastSync(p) > 10 * 60 * 1000L) sync();
     }
@@ -190,6 +195,17 @@ public class MainActivity extends Activity {
         } else {
             pin.setVisibility(View.GONE);
         }
+        TextView overlay = findViewById(R.id.overlay_perm);
+        overlay.setOnClickListener(v -> {
+            if (OverlayEditor.allowed(this)) {
+                OverlayEditor.show(this, "rate"); // let you see it
+                return;
+            }
+            try {
+                startActivity(new Intent(android.provider.Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                        android.net.Uri.parse("package:" + getPackageName())));
+            } catch (RuntimeException ignored) { }
+        });
         View talk = findViewById(R.id.pin_talk);
         android.content.pm.ShortcutManager sm = getSystemService(android.content.pm.ShortcutManager.class);
         if (sm != null && sm.isRequestPinShortcutSupported()) {

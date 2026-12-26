@@ -29,6 +29,8 @@ public class PayoutWidget extends AppWidgetProvider {
     static final String EXTRA_NIGHTS = "nights";
     static final String EXTRA_RATE = "rate";
     static final String EXTRA_KEY = "key";
+    static final String ACTION_EDIT = "com.staypayout.app.EDIT";
+    static final String EXTRA_FOCUS = "focus";
 
     // ---- Sections ----
     static final String CALC = "calc", STAYS = "stays", VAC = "vac", ROOMS = "rooms";
@@ -86,6 +88,8 @@ public class PayoutWidget extends AppWidgetProvider {
         } else if (ACTION_NIGHTS.equals(a)) {
             p.edit().putInt("nights", i.getIntExtra(EXTRA_NIGHTS, 30)).apply();
             updateAll(c);
+        } else if (ACTION_EDIT.equals(a)) {
+            OverlayEditor.show(c, i.getStringExtra(EXTRA_FOCUS));
         } else if (ACTION_DONE.equals(a)) {
             String key = i.getStringExtra(EXTRA_KEY);
             if (key != null) Cal.setDone(p, key, true);
@@ -435,6 +439,12 @@ public class PayoutWidget extends AppWidgetProvider {
     }
 
     private static PendingIntent editor(Context c, String focus, int code) {
+        if (OverlayEditor.allowed(c)) {
+            // Floating panel instead of a screen, so the phone's sidebar can stay open.
+            Intent b = new Intent(c, PayoutWidget.class).setAction(ACTION_EDIT).putExtra(EXTRA_FOCUS, focus);
+            return PendingIntent.getBroadcast(c, code, b,
+                    PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+        }
         Intent i = new Intent(c, EditActivity.class)
                 .putExtra(EditActivity.EXTRA_FOCUS, focus)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK);
