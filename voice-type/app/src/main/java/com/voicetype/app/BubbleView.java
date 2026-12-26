@@ -45,7 +45,7 @@ final class BubbleView extends View {
     private final Look look;
     private int state = IDLE;
     private float level;
-    private boolean demo, leftSide, bottom;
+    private boolean demo, leftSide, atBottom;
 
     // geometry of the built shape
     private float lastW = -1, lastH = -1;
@@ -78,7 +78,7 @@ final class BubbleView extends View {
 
     /** Lying on its side at the bottom of the screen, its flat side on the bottom edge. */
     void setBottom(boolean b) {
-        if (bottom != b) { bottom = b; lastW = -1; }
+        if (atBottom != b) { atBottom = b; lastW = -1; }
         invalidate();
     }
 
@@ -214,7 +214,7 @@ final class BubbleView extends View {
     protected void onDraw(Canvas c) {
         // The design is drawn as if stuck to a right-hand edge. At the bottom, the canvas is turned
         // a quarter so that "edge" is the bottom of the screen.
-        float w = bottom ? getHeight() : getWidth(), h = bottom ? getWidth() : getHeight();
+        float w = atBottom ? getHeight() : getWidth(), h = atBottom ? getWidth() : getHeight();
         if (w <= 0 || h <= 0) return;
         if (w != lastW || h != lastH || look.shape() != builtShape) build(w, h);
         long t = SystemClock.uptimeMillis();
@@ -263,7 +263,7 @@ final class BubbleView extends View {
         int alpha = Math.round(look.bubbleOpacity() * alphaMul);
 
         c.save();
-        if (bottom) {
+        if (atBottom) {
             c.translate(getWidth(), 0);
             c.rotate(90);
         } else if (leftSide) {
@@ -335,7 +335,7 @@ final class BubbleView extends View {
         ink.setStrokeCap(Paint.Cap.ROUND);
         float s = gs;
         c.save();
-        if (bottom) c.rotate(-90, gx, gy);   // keep the icon upright when lying on its side
+        if (atBottom) c.rotate(-90, gx, gy);   // keep the icon upright when lying on its side
         switch (kind) {
             case 1: mic(c, s, voice); break;
             case 2: dots(c, s, t, voice); break;
