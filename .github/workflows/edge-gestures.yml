@@ -45,5 +45,5 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release delete edge-gestures --yes --cleanup-tag || true
-          gh release create edge-gestures EdgeGestures.apk version.txt --title "Edge Gestures" \
+          gh release create edge-gestures EdgeGestures.apk version.txt --title "Enigmanifesicate" \
             --notes "Open this page on your phone, tap EdgeGestures.apk, then install."

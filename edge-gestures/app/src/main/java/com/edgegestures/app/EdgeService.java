@@ -32,6 +32,7 @@ public class EdgeService extends AccessibilityService
 
     static EdgeService instance;
 
+    ButtonEngine buttons;
     private final Handler h = new Handler(Looper.getMainLooper());
     private final List<ZoneView> views = new ArrayList<>();
     private WindowManager wm;
@@ -73,6 +74,12 @@ public class EdgeService extends AccessibilityService
         store.p.registerOnSharedPreferenceChangeListener(this);
         readSettings();
         rebuild();
+        buttons = new ButtonEngine(this, store);
+    }
+
+    @Override
+    protected boolean onKeyEvent(android.view.KeyEvent e) {
+        return buttons != null && buttons.onKey(e);
     }
 
     @Override
@@ -90,6 +97,8 @@ public class EdgeService extends AccessibilityService
     private void shutdown() {
         if (store != null) store.p.unregisterOnSharedPreferenceChangeListener(this);
         h.removeCallbacksAndMessages(null);
+        if (buttons != null) buttons.shutdown();
+        buttons = null;
         removeAll();
         views.clear();
         removeFx();
@@ -107,11 +116,16 @@ public class EdgeService extends AccessibilityService
         h.removeCallbacks(relayout);
         h.postDelayed(relayout, 120);
         removeFx();   // re-added at the new screen size next time
+        if (buttons != null) h.postDelayed(() -> { if (buttons != null) buttons.layoutSpot(); }, 150);
         closePanel();
     }
 
     @Override
     public void onSharedPreferenceChanged(SharedPreferences sp, String key) {
+        if (key != null && Store.isButtonKey(key)) {   // nothing to do with the edge bars
+            if (buttons != null) buttons.refresh();
+            return;
+        }
         readSettings();
         if (Store.K_ZONES.equals(key) || (key != null && key.startsWith("gap_") && key.endsWith("_on"))) rebuild();
         else {
@@ -214,7 +228,7 @@ public class EdgeService extends AccessibilityService
         for (ZoneView v : views) detach(v);
     }
 
-    private Rect screen() {
+    Rect screen() {
         DisplayMetrics m = new DisplayMetrics();
         DisplayManager dm = (DisplayManager) getSystemService(Context.DISPLAY_SERVICE);
         Display d = dm.getDisplay(Display.DEFAULT_DISPLAY);
@@ -264,7 +278,7 @@ public class EdgeService extends AccessibilityService
         }
     }
 
-    private WindowManager.LayoutParams params(int x, int y, int w, int hgt) {
+    WindowManager.LayoutParams params(int x, int y, int w, int hgt) {
         WindowManager.LayoutParams lp = new WindowManager.LayoutParams(
                 w, hgt,
                 WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
@@ -306,8 +320,10 @@ public class EdgeService extends AccessibilityService
     }
 
     private void setTouchable(boolean on) {
-        for (ZoneView v : views) {
-            if (!v.attached) continue;
+        List<android.view.View> all = new ArrayList<>();
+        for (ZoneView v : views) if (v.attached) all.add(v);
+        if (buttons != null && buttons.spot != null && buttons.spot.attached) all.add(buttons.spot);
+        for (android.view.View v : all) {
             WindowManager.LayoutParams lp = (WindowManager.LayoutParams) v.getLayoutParams();
             if (lp == null) continue;
             if (on) lp.flags &= ~WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE;
@@ -396,7 +412,7 @@ public class EdgeService extends AccessibilityService
         h.postDelayed(checkLaunch, 2500);
     }
 
-    private void buzz() {
+    void buzz() {
         if (vibrate && vib != null && vib.hasVibrator()) {
             try {
                 if (Build.VERSION.SDK_INT >= 29) vib.vibrate(VibrationEffect.createPredefined(VibrationEffect.EFFECT_TICK));

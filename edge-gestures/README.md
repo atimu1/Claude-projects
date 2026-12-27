@@ -1,4 +1,10 @@
-# Edge Gestures
+# Enigmanifesicate
+
+Was "Edge Gestures"; the folder, package name and release tag keep the old name so updates install over the old app. Three binder tabs: Edge Gestures, Panels, Button Mapping.
+
+**Button Mapping:** set what volume presses, holds and combos, power x3, back taps, shakes, a tap spot and other buttons do, separately for screen on and screen off. Screen-off buttons are read through Shizuku (`KeyReader`). `KeyLogic` and `TapLogic` are plain Java and can be tested off the phone.
+
+## Edge Gestures
 
 Custom edge-swipe gestures for Android, made to replace the native back gesture.
 
