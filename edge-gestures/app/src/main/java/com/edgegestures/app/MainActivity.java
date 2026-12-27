@@ -785,7 +785,17 @@ public class MainActivity extends Activity {
                 renamePinnedShortcut();
                 ((android.view.inputmethod.InputMethodManager) getSystemService(INPUT_METHOD_SERVICE))
                         .hideSoftInputFromWindow(in.getWindowToken(), 0);
-                Toast.makeText(this, "Renamed to " + store.name(), Toast.LENGTH_SHORT).show();
+                String key = store.p.getString("gh_token", "");
+                if (key.isEmpty()) {
+                    Toast.makeText(this, "Renamed to " + store.name(), Toast.LENGTH_SHORT).show();
+                } else {
+                    Toast.makeText(this, "Renamed to " + store.name() + ". Saving to GitHub…", Toast.LENGTH_SHORT).show();
+                    NameSync.push(this, key, store.name(), (ok, msg) -> {
+                        store.p.edit().putString("gh_status", (ok ? "✓ " : "✗ ") + msg + (ok ? ": " + store.name() : "")).apply();
+                        Toast.makeText(this, msg, Toast.LENGTH_LONG).show();
+                        build(false);
+                    });
+                }
                 build(false);
             };
             in.setOnEditorActionListener((v, id, ev) -> { submit.run(); return true; });
@@ -793,7 +803,39 @@ public class MainActivity extends Activity {
             row.addView(button("Submit", v -> submit.run(), true), weight(1));
             row.addView(button("Back to " + Store.DEFAULT_NAME, v -> { in.setText(""); submit.run(); }, false), weight(1));
             nm.addView(row);
-            nm.addView(text("Changes the name at the top of the app, in its messages and on the Home Screen shortcut (if you added one). The name under the app icon and in Accessibility settings is fixed when the app is built: once you settle on a name, tell Claude and it goes in the next update.", 11, MUTED, false));
+            nm.addView(text("Changes the name at the top of the app, in its messages and on the Home Screen shortcut (if you added one). The name under the app icon and in Accessibility settings is set when the app is built: with a GitHub key below, Submit also saves the name to your repo, and the next update uses it.", 11, MUTED, false));
+
+            nm.addView(text("GitHub key", 14, INK, true));
+            boolean hasKey = !store.p.getString("gh_token", "").isEmpty();
+            EditText key = new EditText(this);
+            key.setSingleLine(true);
+            key.setInputType(android.text.InputType.TYPE_CLASS_TEXT | android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD);
+            key.setHint(hasKey ? "Key saved (paste a new one to replace)" : "Paste key (github_pat_…)");
+            key.setTextColor(INK);
+            key.setHintTextColor(MUTED);
+            nm.addView(key);
+            LinearLayout krow = new LinearLayout(this);
+            krow.addView(button("Save key", v -> {
+                String t = key.getText().toString().trim();
+                if (t.isEmpty()) { Toast.makeText(this, "Paste the key first", Toast.LENGTH_SHORT).show(); return; }
+                store.p.edit().putString("gh_token", t).remove("gh_status").apply();
+                ((android.view.inputmethod.InputMethodManager) getSystemService(INPUT_METHOD_SERVICE))
+                        .hideSoftInputFromWindow(key.getWindowToken(), 0);
+                Toast.makeText(this, "Key saved. Saving the current name to GitHub…", Toast.LENGTH_SHORT).show();
+                NameSync.push(this, t, store.name(), (ok, msg) -> {
+                    store.p.edit().putString("gh_status", (ok ? "✓ " : "✗ ") + msg + (ok ? ": " + store.name() : "")).apply();
+                    Toast.makeText(this, msg, Toast.LENGTH_LONG).show();
+                    build(false);
+                });
+            }, true), weight(1));
+            if (hasKey) krow.addView(button("Remove key", v -> {
+                store.p.edit().remove("gh_token").remove("gh_status").apply();
+                build(false);
+            }, false), weight(1));
+            nm.addView(krow);
+            String st = store.p.getString("gh_status", null);
+            if (st != null) nm.addView(text(st, 12, st.startsWith("✓") ? ACCENT : MUTED, true));
+            nm.addView(text("Make a fine-grained key on github.com → Settings → Developer settings → Personal access tokens → Fine-grained tokens: only the Claude-projects repo, Contents: Read and write. It stays on this phone and is only used to save the name.", 11, MUTED, false));
         }
     }
 
