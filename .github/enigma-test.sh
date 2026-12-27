@@ -51,10 +51,10 @@ echo "=== screen on: hold volume down -> light, volume same"; ph "$(key 114 1.4)
 echo "=== screen on: double volume up -> home, volume same"; ph "$(key 115 0.06) $(key 115 0.06)"; sleep 1; log 1; adb shell dumpsys window | grep mCurrentFocus; vol
 echo "=== single volume up still works"; ph "$(key 115 0.06)"; sleep 1; vol
 echo "=== tap spot"; adb shell "input tap 540 100; input tap 540 100"; sleep 1; log 1
-echo "=== power x3"; ph "$(key 116 0.06 0.45) $(key 116 0.06 0.45) $(key 116 0.06 0.45)"; sleep 3; log 2
+echo "=== power x3"; ph "$(key 116 0.06 0.45) $(key 116 0.06 0.45) $(key 116 0.06 0.45)"; sleep 3; log 2; adb logcat -d -s EnigmaFlip; adb logcat -d | grep -i "powermanagerservice.*\(Going to sleep\|Waking up\|sleep\)" | tail -8
 echo "=== Shizuku"
 S=moe.shizuku.privileged.api
-U=$(curl -s https://api.github.com/repos/RikkaApps/Shizuku/releases/latest | grep -o 'https://[^"]*\.apk' | head -1); echo $U
+U=https://github.com/RikkaApps/Shizuku/releases/download/v13.6.0/shizuku-v13.6.0.r1086.2650830c-release.apk
 curl -sL -o /tmp/sz.apk "$U"; adb install -r -g /tmp/sz.apk
 adb shell input keyevent WAKEUP; adb shell wm dismiss-keyguard
 adb shell pm grant $P moe.shizuku.manager.permission.API_V23
@@ -71,6 +71,7 @@ echo "--- two quick bumps (want: nothing new)"; ph "$(key 114 0.08) $(key 114 0.
 adb shell dumpsys power | grep mWakefulness=
 echo "--- pocket: something over the screen (want: ignored)"; adb emu sensor set proximity 0; sleep 1; ph "$(key 114 1.3)"; sleep 2; log 1; adb emu sensor set proximity 5
 echo "--- shake"; for n in 1 2 3 4 5 6; do adb emu sensor set acceleration 25:0:9.8; sleep 0.1; adb emu sensor set acceleration -25:0:9.8; sleep 0.1; done; adb emu sensor set acceleration 0:0:9.8; sleep 1; log 1
+echo "--- power x3 from dark"; ph "$(key 116 0.06 0.45) $(key 116 0.06 0.45) $(key 116 0.06 0.45)"; sleep 3; log 1; adb logcat -d -s EnigmaFlip | tail -4
 echo "--- screen back on: reader stops"; adb shell input keyevent WAKEUP; sleep 3; adb shell ps -Af | grep -i keyreader
 adb shell wm dismiss-keyguard; sleep 1
 adb shell am start -W -n $P/.MainActivity; sleep 2; tapt "Refresh"; shot 05_noticed

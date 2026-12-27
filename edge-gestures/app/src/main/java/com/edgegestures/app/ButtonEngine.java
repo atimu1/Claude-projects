@@ -374,6 +374,7 @@ final class ButtonEngine {
         @Override public void onReceive(Context c, Intent i) {
             boolean nowOn = Intent.ACTION_SCREEN_ON.equals(i.getAction());
             long t = SystemClock.elapsedRealtime();
+            android.util.Log.i("EnigmaFlip", nowOn + " " + t);
             while (!flips.isEmpty() && t - flips.peekFirst() > 2600) flips.removeFirst();
             flips.addLast(t);
             if (flips.size() >= 3) {
