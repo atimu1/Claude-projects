@@ -29,7 +29,7 @@ jobs:
       - name: Save results
         if: always()
         run: |
-          git checkout -q --orphan enigma-test-results && git rm -rfq . 
+          git checkout -q --orphan enigma-test-results && git rm -rfq . ; git clean -fdxq
           cp /tmp/out/* . && git add -A
           git -c user.name=ci -c user.email=ci@users.noreply.github.com commit -qm "run ${{ github.sha }}"
           git push -qf origin enigma-test-results

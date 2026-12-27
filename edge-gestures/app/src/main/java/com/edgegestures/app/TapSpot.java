@@ -21,15 +21,26 @@ final class TapSpot extends View {
     private boolean done, moved, waiting;
     boolean attached;
 
-    private final Runnable hold = () -> { if (!moved) { done = true; eng.fire("S_", true); } };
+    private final Runnable hold = this::held;
     /** No second tap came: it was an ordinary tap. */
-    private final Runnable single = () -> { waiting = false; svc.replay(new ArrayList<>(pts), waitingLen, true); };
+    private final Runnable single = this::passOn;
 
     TapSpot(EdgeService svc, ButtonEngine eng) {
         super(svc);
         this.svc = svc;
         this.eng = eng;
         slop = ViewConfiguration.get(svc).getScaledTouchSlop();
+    }
+
+    private void held() {
+        if (moved) return;
+        done = true;
+        eng.fire("S_", true);
+    }
+
+    private void passOn() {
+        waiting = false;
+        svc.replay(new ArrayList<>(pts), waitingLen, true);
     }
 
     @Override
