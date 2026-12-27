@@ -29,6 +29,8 @@ final class Panel extends LinearLayout {
         void onNudge(int dir);      // -1 = left/up, +1 = right/down
         void onCenter();
         void onMoveDone();
+        /** Dragging the recording pill: total finger movement so far; done = finger lifted. */
+        void onPanelDrag(float dx, float dy, boolean done);
     }
 
     static final int RECORDING = 0, PICKING = 1, MOVING = 2;
@@ -103,6 +105,7 @@ final class Panel extends LinearLayout {
             dots = new Dots(getContext(), ink);
             pill.addView(dots, new LayoutParams(dp(92), dp(44)));
             pill.addView(circle(R.drawable.ic_stop, look.listen(), 0xFFFFFFFF, 44, v -> listener.onStop()));
+            dragToMove(pill);   // slide the whole thing while you talk (grab the dots or the pill)
             addView(pill);
             // × sits to the right of the stop button
             addView(margins(circle(R.drawable.ic_close, bg, ink, 40, v -> listener.onCancel()), 8, 0));
@@ -131,6 +134,34 @@ final class Panel extends LinearLayout {
             }
             addView(margins(circle(R.drawable.ic_check, bg, ink, 40, v -> listener.onPickerClosed()), 8, 0));
         }
+    }
+
+    @android.annotation.SuppressLint("ClickableViewAccessibility")
+    private void dragToMove(View v) {
+        int slop = android.view.ViewConfiguration.get(getContext()).getScaledTouchSlop();
+        float[] down = new float[2];
+        boolean[] moving = new boolean[1];
+        v.setOnTouchListener((view, e) -> {
+            switch (e.getActionMasked()) {
+                case android.view.MotionEvent.ACTION_DOWN:
+                    down[0] = e.getRawX();
+                    down[1] = e.getRawY();
+                    moving[0] = false;
+                    return true;
+                case android.view.MotionEvent.ACTION_MOVE: {
+                    float dx = e.getRawX() - down[0], dy = e.getRawY() - down[1];
+                    if (!moving[0] && Math.hypot(dx, dy) > slop) moving[0] = true;
+                    if (moving[0]) listener.onPanelDrag(dx, dy, false);
+                    return true;
+                }
+                case android.view.MotionEvent.ACTION_UP:
+                case android.view.MotionEvent.ACTION_CANCEL:
+                    if (moving[0]) listener.onPanelDrag(e.getRawX() - down[0], e.getRawY() - down[1], true);
+                    moving[0] = false;
+                    return true;
+            }
+            return false;
+        });
     }
 
     /** An arrow that nudges once on press and keeps going while held. */

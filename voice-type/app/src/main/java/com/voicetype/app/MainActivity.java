@@ -255,9 +255,7 @@ public class MainActivity extends Activity {
     }
 
     private void buildMain() {
-        TextView sub = text("Tap the bubble, talk, then tap it again (or ■). Hold the bubble to switch "
-                + "modes or to move it. Setup (Groq key, microphone, Accessibility) is under ⚙.", 15, MUTED, false);
-        col.addView(sub);
+
 
         // Try it
         section("Try it");

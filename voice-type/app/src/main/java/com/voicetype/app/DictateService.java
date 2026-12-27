@@ -551,6 +551,29 @@ public class DictateService extends AccessibilityService implements Panel.Listen
         placePanel();
     }
 
+    private int panelDragX = Integer.MIN_VALUE, panelDragY;
+
+    /** Sliding the recording pill moves the whole bubble along its edge. */
+    @Override
+    public void onPanelDrag(float dx, float dy, boolean done) {
+        if (panelDragX == Integer.MIN_VALUE) { panelDragX = lp.x; panelDragY = lp.y; }
+        dragging = !done;
+        if (prefs.bubbleBottom()) {
+            int half = (screenW() - lp.width) / 2;
+            lp.x = Math.max(-half, Math.min(half, panelDragX + Math.round(dx)));
+        } else {
+            lp.y = Math.max(dp(40), Math.min(screenH() - lp.height, panelDragY + Math.round(dy)));
+        }
+        try { wm.updateViewLayout(bubble, lp); } catch (RuntimeException ignored) { }
+        placeTouch();
+        placePanel();
+        if (done) {
+            panelDragX = Integer.MIN_VALUE;
+            if (prefs.bubbleBottom()) prefs.setBottomX(lp.x);
+            else prefs.setBubblePlace(lp.y, prefs.bubbleLeft());
+        }
+    }
+
     @Override
     public void onMoveDone() {
         showPanel(false);
