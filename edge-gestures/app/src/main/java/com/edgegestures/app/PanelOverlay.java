@@ -598,7 +598,7 @@ final class PanelOverlay {
         list.setOrientation(LinearLayout.VERTICAL);
         sv.addView(list);
         if (p.widgets.isEmpty() || host == null) {
-            list.addView(emptyText("No widgets yet. Add them in " + Store.name(getContext()) + " → Panels → " + p.name + ".", muted));
+            list.addView(emptyText("No widgets yet. Add them in " + Store.name(svc) + " → Panels → " + p.name + ".", muted));
             return sv;
         }
         AppWidgetManager awm = AppWidgetManager.getInstance(svc);
@@ -641,7 +641,7 @@ final class PanelOverlay {
         sv.addView(grid);
         List<String> list = p.allApps ? allApps(svc) : p.apps;
         if (list.isEmpty()) {
-            grid.addView(emptyText("No apps yet. Pick them in " + Store.name(getContext()) + " → Panels → " + p.name + ".", ink));
+            grid.addView(emptyText("No apps yet. Pick them in " + Store.name(svc) + " → Panels → " + p.name + ".", ink));
             return sv;
         }
         PackageManager pm = svc.getPackageManager();

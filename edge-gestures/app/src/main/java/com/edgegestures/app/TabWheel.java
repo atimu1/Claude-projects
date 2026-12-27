@@ -134,7 +134,8 @@ final class TabWheel extends View {
             float hgt = slot * (0.78f + 0.5f * grow);
             float cy = (i + 0.5f) * slot;
             r.set(W - w, cy - hgt / 2, W + 12 * d, cy + hgt / 2);
-            p.setColor(fills[i] | 0xFF000000);
+            int a = Math.max(0x60, fills[i] >>> 24);   // stays readable while popped out
+            p.setColor((fills[i] & 0xFFFFFF) | (a << 24));
             c.drawRoundRect(r, 14 * d, 14 * d, p);
             p.setColor(inks[i]);
             p.setTypeface(Typeface.DEFAULT_BOLD);

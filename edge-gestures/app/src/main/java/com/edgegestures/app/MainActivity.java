@@ -323,7 +323,7 @@ public class MainActivity extends Activity {
         for (int i = 0; i < n; i++) {
             boolean sel = i == mode;
             int c = tabColor(i);
-            fills[i] = sel ? c | 0xFF000000 : (dim(c, 62) & 0xFFFFFF) | (alpha << 24);
+            fills[i] = ((sel ? c : dim(c, 62)) & 0xFFFFFF) | (alpha << 24);
             inks[i] = isLight(c) ? 0xFF1F2933 : 0xFFFFFFFF;
         }
         tabs.setTabs(TAB_NAMES, fills, inks, mode, this::openMode);
@@ -333,7 +333,7 @@ public class MainActivity extends Activity {
     /** Each divider gets its own color, stepped around from the accent. */
     private int tabColor(int i) {
         float[] hsv = new float[3];
-        Color.colorToHSV(BTN, hsv);
+        Color.colorToHSV(store.p.contains("tab_color") ? store.p.getInt("tab_color", BTN) : BTN, hsv);
         hsv[0] = (hsv[0] + i * 48) % 360;
         return Color.HSVToColor(hsv);
     }
@@ -732,8 +732,12 @@ public class MainActivity extends Activity {
             app.addView(slider("Button brightness", 20, 100, store.p.getInt("btn_bright", 100),
                     v -> v == 100 ? "full" : v + "%", v -> store.setInt("btn_bright", v)));
             app.addView(text("Dims every filled button, selected tab and the bottom bar. Lift your finger to see it.", 11, MUTED, false));
-            app.addView(slider("Binder tabs see-through", 0, 100, store.p.getInt("tab_solid", 100),
-                    v -> v == 0 ? "invisible" : v + "% solid", v -> store.setInt("tab_solid", v)));
+            app.addView(text("Binder tabs color", 13, MUTED, false));
+            app.addView(colorSlider(store.p.contains("tab_color") ? store.p.getInt("tab_color", BTN) : BTN,
+                    c -> { store.setInt("tab_color", c); buildTabs(); }));
+            app.addView(text("Sets the first tab's color; the others step around the color wheel from it.", 11, MUTED, false));
+            app.addView(slider("Binder tabs see-through", 5, 100, store.p.getInt("tab_solid", 100),
+                    v -> v + "% solid", v -> { store.setInt("tab_solid", v); buildTabs(); }));
             app.addView(slider("See-through background", 0, 100, store.appOpacity(),
                     v -> v == 100 ? "solid" : v + "%", v -> { store.setInt("app_opacity", v); applyBg(); }));
         }
