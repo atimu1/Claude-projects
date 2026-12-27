@@ -278,10 +278,12 @@ final class BubbleView extends View {
         }
         if (look.showTouch() && !demo) {              // show where a press counts, for testing
             zone.setStyle(Paint.Style.FILL);
+            zone.setPathEffect(null);
             zone.setColor(0x3300E5FF);
             r.set(0, 0, fullW + 20 * d, fullH);
             c.drawRoundRect(r, 14 * d, 14 * d, zone);
             zone.setStyle(Paint.Style.STROKE);
+            zone.setPathEffect(dash);             // dashed outline
             zone.setStrokeWidth(1.5f * d);
             zone.setColor(0xCC00E5FF);
             r.set(d, d, fullW + 20 * d, fullH - d);
