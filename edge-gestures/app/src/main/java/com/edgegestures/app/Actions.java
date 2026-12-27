@@ -180,8 +180,17 @@ final class Actions {
                 s.performGlobalAction(AccessibilityService.GLOBAL_ACTION_NOTIFICATIONS); break;
             case "quick_settings":
                 s.performGlobalAction(AccessibilityService.GLOBAL_ACTION_QUICK_SETTINGS); break;
-            case "split":
-                s.performGlobalAction(AccessibilityService.GLOBAL_ACTION_TOGGLE_SPLIT_SCREEN); break;
+            case "split": {
+                // Honor's MagicOS often ignores Android's split-screen action. If no split divider
+                // shows up, open Recents instead, where the app cards have a split-screen button.
+                boolean sent = s.performGlobalAction(AccessibilityService.GLOBAL_ACTION_TOGGLE_SPLIT_SCREEN);
+                new Handler(Looper.getMainLooper()).postDelayed(() -> {
+                    if (sent && hasSplitDivider(s)) return;
+                    s.performGlobalAction(AccessibilityService.GLOBAL_ACTION_RECENTS);
+                    Toast.makeText(s, "Your phone didn't start split screen for the app. In Recents, tap the split-screen icon on an app card.", Toast.LENGTH_LONG).show();
+                }, sent ? 700 : 0);
+                break;
+            }
             case "screenshot":
                 if (Build.VERSION.SDK_INT >= 28)
                     s.performGlobalAction(AccessibilityService.GLOBAL_ACTION_TAKE_SCREENSHOT);
@@ -218,5 +227,17 @@ final class Actions {
         android.media.AudioManager am = c.getSystemService(android.media.AudioManager.class);
         am.dispatchMediaKeyEvent(new android.view.KeyEvent(android.view.KeyEvent.ACTION_DOWN, key));
         am.dispatchMediaKeyEvent(new android.view.KeyEvent(android.view.KeyEvent.ACTION_UP, key));
+    }
+
+    private static boolean hasSplitDivider(AccessibilityService s) {
+        try {
+            int apps = 0;
+            for (android.view.accessibility.AccessibilityWindowInfo w : s.getWindows()) {
+                if (w.getType() == android.view.accessibility.AccessibilityWindowInfo.TYPE_SPLIT_SCREEN_DIVIDER) return true;
+                if (w.getType() == android.view.accessibility.AccessibilityWindowInfo.TYPE_APPLICATION) apps++;
+            }
+            if (apps >= 2) return true;   // two apps showing side by side (Honor's own split screen)
+        } catch (Exception ignored) { }
+        return false;
     }
 }
