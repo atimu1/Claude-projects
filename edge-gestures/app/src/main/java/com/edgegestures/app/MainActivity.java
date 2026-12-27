@@ -45,7 +45,7 @@ import java.util.List;
 import java.util.Set;
 
 /**
- * Tabs live in a small orb floating bottom-right; hold it and they fan out around it: Edge Gestures, Panels, Button Mapping and App. They sit slim;
+ * Tabs live in a small orb floating bottom-left; hold it and they fan out around it: Edge Gestures, Panels, Button Mapping and App. They sit slim;
  * touch them and they pop out into a wheel you slide your thumb along.
  * Each has its own list down the left, and the chosen item's options fill the page.
  */
@@ -749,7 +749,7 @@ public class MainActivity extends Activity {
                     v -> v + " dp", v -> { store.setInt("orb_size", v); buildTabs(); }));
             app.addView(slider("Orb see-through", 20, 100, store.p.getInt("orb_solid", 100),
                     v -> v + "% solid", v -> { store.setInt("orb_solid", v); buildTabs(); }));
-            app.addView(slider("Distance from right edge", 0, 120, store.p.getInt("orb_right", 18),
+            app.addView(slider("Distance from left edge", 0, 120, store.p.getInt("orb_right", 18),
                     v -> v + " dp", v -> { store.setInt("orb_right", v); buildTabs(); }));
             app.addView(slider("Distance from bottom", 0, 240, store.p.getInt("orb_bottom", 24),
                     v -> v + " dp", v -> { store.setInt("orb_bottom", v); buildTabs(); }));

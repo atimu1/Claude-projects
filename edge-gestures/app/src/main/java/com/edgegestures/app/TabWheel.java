@@ -11,7 +11,7 @@ import android.view.MotionEvent;
 import android.view.View;
 
 /**
- * A small black orb floating in the bottom-right corner, over the page. Hold it and the tabs
+ * A small black orb floating in the bottom-left corner, over the page. Hold it and the tabs
  * fan out around it in an arc; move your thumb around the arc, the tab you point at grows,
  * and letting go opens it. Letting go back on the orb changes nothing.
  * The view covers the whole page but only catches touches that start on the orb.
@@ -62,7 +62,7 @@ final class TabWheel extends View {
         invalidate();
     }
 
-    private float cx() { return getWidth() - marginRight - orbR; }
+    private float cx() { return marginRight + orbR; }   // distance from the left edge
     private float cy() { return getHeight() - marginBottom - orbR; }
 
     /** Ring radius grows with the number of tabs so they don't crowd. */
@@ -70,11 +70,11 @@ final class TabWheel extends View {
         return Math.max(120 * d, labels.length * 30 * d) * ring;
     }
 
-    /** Angle of tab i, spread from straight left (180°) to straight up (270°, screen coords). */
+    /** Angle of tab i, spread from straight up (270°, screen coords) to straight right (360°). */
     private float angleOf(int i) {
         int n = labels.length;
-        if (n <= 1) return 225;
-        return 180 + 90f * i / (n - 1);
+        if (n <= 1) return 315;
+        return 270 + 90f * i / (n - 1);
     }
 
     private float focusAt(float x, float y) {
@@ -82,13 +82,12 @@ final class TabWheel extends View {
         if (Math.hypot(dx, dy) < orbR * 1.3f) return -1;   // still on the orb: nothing picked
         float a = (float) Math.toDegrees(Math.atan2(dy, dx));
         if (a < 0) a += 360;
-        // anything pointing right or down sticks to the nearest end
-        if (a < 90) a = 270 + Math.min(a, 45);           // right → just past "up"
-        else if (a < 180) a = 180 - Math.min(180 - a, 45); // down → just past "left"
-        a = Math.max(180, Math.min(270, a));
+        // pointing down or left sticks to the nearest end of the arc
+        if (a < 90) a = 360;          // down-right → the last tab
+        else if (a < 270) a = 270;    // left → the first tab
         int n = labels.length;
         if (n <= 1) return 0;
-        return (a - 180) / 90f * (n - 1);
+        return (a - 270) / 90f * (n - 1);
     }
 
     @SuppressLint("ClickableViewAccessibility")
