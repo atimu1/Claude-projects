@@ -9,12 +9,12 @@ import android.graphics.Typeface;
 import android.view.HapticFeedbackConstants;
 import android.view.MotionEvent;
 import android.view.View;
-import android.widget.FrameLayout;
 
 /**
- * The binder tabs along the bottom. Normally a slim strip, each tab's width an equal share.
- * Touch it and it pops up into a wheel: slide your thumb left and right, the tab under your thumb
- * grows biggest, and letting go opens that tab.
+ * A small black orb floating in the bottom-right corner, over the page. Hold it and the tabs
+ * fan out around it in an arc; move your thumb around the arc, the tab you point at grows,
+ * and letting go opens it. Letting go back on the orb changes nothing.
+ * The view covers the whole page but only catches touches that start on the orb.
  */
 @SuppressLint("ViewConstructor")
 final class TabWheel extends View {
@@ -26,30 +26,30 @@ final class TabWheel extends View {
     private final float d;
     private String[] labels = new String[0];
     private int[] fills = new int[0], inks = new int[0];
-    private int selected;
+    private int selected, orbColor = 0xFF000000;
     private boolean open;
-    private float focus = -1, startFocus, startX;
+    private float focus = -1, open01;
     private int lastTick = -1;
     private OnPick onPick;
 
-    /** Height of the touch area, how thick the visible strip is, and how far the thumb travels per tab. */
-    private int touchH, stripH;
-    private float sens = 1f;
+    private float orbR, marginRight, marginBottom, ring = 1f;
 
     TabWheel(Context c) {
         super(c);
         d = c.getResources().getDisplayMetrics().density;
-        setContentDescription("Tabs. Touch and slide left or right to choose.");
+        orbR = 22 * d;
+        marginRight = 18 * d;
+        marginBottom = 18 * d;
+        setContentDescription("Tabs. Hold the orb and slide to a tab.");
     }
 
-    void setFeel(int touchHeightPx, int stripHeightPx, int sensPct) {
-        touchH = touchHeightPx;
-        stripH = Math.min(stripHeightPx, touchHeightPx);
-        sens = Math.max(0.25f, sensPct / 100f);
-        if (!open && getLayoutParams() != null) {
-            getLayoutParams().height = touchH;
-            setLayoutParams(getLayoutParams());
-        }
+    /** Orb size and position (dp) and ring size (percent). */
+    void setFeel(int orbDp, int rightDp, int bottomDp, int ringPct, int orbAlpha) {
+        orbR = orbDp * d / 2f;
+        marginRight = rightDp * d;
+        marginBottom = bottomDp * d;
+        ring = Math.max(0.6f, ringPct / 100f);
+        orbColor = (Math.max(0x30, orbAlpha) << 24);
         invalidate();
     }
 
@@ -62,16 +62,33 @@ final class TabWheel extends View {
         invalidate();
     }
 
-    private void setOpen(boolean on) {
-        open = on;
-        FrameLayout.LayoutParams lp = (FrameLayout.LayoutParams) getLayoutParams();
-        lp.height = on ? Math.max(Math.round(150 * d), touchH) : touchH;
-        setLayoutParams(lp);
-        invalidate();
+    private float cx() { return getWidth() - marginRight - orbR; }
+    private float cy() { return getHeight() - marginBottom - orbR; }
+
+    /** Ring radius grows with the number of tabs so they don't crowd. */
+    private float radius() {
+        return Math.max(120 * d, labels.length * 30 * d) * ring;
     }
 
-    private float clamp(float f) {
-        return Math.max(0, Math.min(labels.length - 1, f));
+    /** Angle of tab i, spread from straight left (180°) to straight up (270°, screen coords). */
+    private float angleOf(int i) {
+        int n = labels.length;
+        if (n <= 1) return 225;
+        return 180 + 90f * i / (n - 1);
+    }
+
+    private float focusAt(float x, float y) {
+        float dx = x - cx(), dy = y - cy();
+        if (Math.hypot(dx, dy) < orbR * 1.3f) return -1;   // still on the orb: nothing picked
+        float a = (float) Math.toDegrees(Math.atan2(dy, dx));
+        if (a < 0) a += 360;
+        // anything pointing right or down sticks to the nearest end
+        if (a < 90) a = 270 + Math.min(a, 45);           // right → just past "up"
+        else if (a < 180) a = 180 - Math.min(180 - a, 45); // down → just past "left"
+        a = Math.max(180, Math.min(270, a));
+        int n = labels.length;
+        if (n <= 1) return 0;
+        return (a - 180) / 90f * (n - 1);
     }
 
     @SuppressLint("ClickableViewAccessibility")
@@ -79,83 +96,112 @@ final class TabWheel extends View {
     public boolean onTouchEvent(MotionEvent e) {
         switch (e.getActionMasked()) {
             case MotionEvent.ACTION_DOWN: {
+                float dx = e.getX() - cx(), dy = e.getY() - cy();
+                if (Math.hypot(dx, dy) > orbR + 10 * d) return false;   // not on the orb: let the page have it
                 getParent().requestDisallowInterceptTouchEvent(true);
-                float slot = getWidth() / (float) Math.max(1, labels.length);
-                startX = e.getX();
-                startFocus = clamp(startX / slot - 0.5f);
-                focus = startFocus;
-                lastTick = Math.round(focus);
-                setOpen(true);
-                performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY);
+                open = true;
+                focus = -1;
+                lastTick = -1;
+                performHapticFeedback(HapticFeedbackConstants.LONG_PRESS);
+                animateOpen();
                 return true;
             }
             case MotionEvent.ACTION_MOVE: {
-                float slot = getWidth() / (float) Math.max(1, labels.length);
-                focus = clamp(startFocus + (e.getX() - startX) / slot * sens);
-                int now = Math.round(focus);
+                if (!open) return false;
+                focus = focusAt(e.getX(), e.getY());
+                int now = focus < 0 ? -1 : Math.round(focus);
                 if (now != lastTick) {
                     lastTick = now;
-                    performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);
+                    if (now >= 0) performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);
                 }
                 invalidate();
                 return true;
             }
             case MotionEvent.ACTION_UP: {
-                int pick = Math.round(focus);
-                setOpen(false);
+                if (!open) return false;
+                float f = focusAt(e.getX(), e.getY());
+                open = false;
+                open01 = 0;
                 focus = -1;
-                if (pick >= 0 && onPick != null) onPick.pick(pick);
+                invalidate();
+                if (f >= 0 && onPick != null) onPick.pick(Math.round(f));
                 return true;
             }
             case MotionEvent.ACTION_CANCEL:
-                setOpen(false);
+                open = false;
+                open01 = 0;
                 focus = -1;
+                invalidate();
                 return true;
             default:
-                return true;
+                return open;
         }
+    }
+
+    private void animateOpen() {
+        final long t0 = System.currentTimeMillis();
+        Runnable step = new Runnable() {
+            @Override public void run() {
+                if (!open) return;
+                float t = Math.min(1f, (System.currentTimeMillis() - t0) / 160f);
+                open01 = 1 - (1 - t) * (1 - t) * (1 - t);
+                invalidate();
+                if (t < 1) postOnAnimation(this);
+            }
+        };
+        open01 = 0;
+        postOnAnimation(step);
     }
 
     @Override
     protected void onDraw(Canvas c) {
+        float x0 = cx(), y0 = cy();
         int n = labels.length;
-        if (n == 0) return;
-        float W = getWidth(), H = getHeight();
-        float slot = W / n;
-        if (!open) {
-            // slim: equal-width tabs at the bottom of the touch area, the open one taller
+        if (open && n > 0) {
+            p.setColor((Math.round(0x99 * open01) << 24));
+            c.drawRect(0, 0, getWidth(), getHeight(), p);
+            float R = radius() * (0.4f + 0.6f * open01);
             for (int i = 0; i < n; i++) {
-                float h = i == selected ? stripH : stripH * 0.65f;
-                r.set(i * slot + d, H - h, (i + 1) * slot - d, H + 10 * d);
-                p.setColor(fills[i]);
-                c.drawRoundRect(r, 6 * d, 6 * d, p);
+                float dist = focus < 0 ? 9 : Math.abs(i - focus);
+                float grow = (float) Math.exp(-dist * dist / 0.6f);
+                double a = Math.toRadians(angleOf(i));
+                float tx = x0 + (float) Math.cos(a) * R, ty = y0 + (float) Math.sin(a) * R;
+                p.setTypeface(Typeface.DEFAULT_BOLD);
+                p.setTextAlign(Paint.Align.CENTER);
+                float size = (12 + 6 * grow) * getResources().getDisplayMetrics().scaledDensity;
+                p.setTextSize(size);
+                String label = labels[i];
+                float tw = p.measureText(label);
+                float ph = size * 1.9f, pw = tw + 22 * d;
+                // keep the pill on screen
+                float left = Math.max(4 * d, Math.min(getWidth() - 4 * d - pw, tx - pw / 2));
+                float top = Math.max(4 * d, ty - ph / 2);
+                r.set(left, top, left + pw, top + ph);
+                int al = Math.max(0x70, fills[i] >>> 24);
+                p.setColor((fills[i] & 0xFFFFFF) | (Math.round(al * open01) << 24));
+                c.drawRoundRect(r, ph / 2, ph / 2, p);
+                if (i == selected) {
+                    p.setStyle(Paint.Style.STROKE);
+                    p.setStrokeWidth(2 * d);
+                    p.setColor((inks[i] & 0xFFFFFF) | (Math.round(0xCC * open01) << 24));
+                    c.drawRoundRect(r, ph / 2, ph / 2, p);
+                    p.setStyle(Paint.Style.FILL);
+                }
+                p.setColor((inks[i] & 0xFFFFFF) | (Math.round(0xFF * open01) << 24));
+                Paint.FontMetrics fm = p.getFontMetrics();
+                c.drawText(label, r.centerX(), r.centerY() - (fm.ascent + fm.descent) / 2, p);
             }
-            return;
         }
-        // popped up: a dim backdrop, then the wheel
-        p.setColor(0x99000000);
-        c.drawRect(0, 0, W, H, p);
-        float maxH = H - 8 * d, minH = Math.min(maxH, 46 * d);
-        for (int i = 0; i < n; i++) {
-            float dist = Math.abs(i - focus);
-            float grow = (float) Math.exp(-dist * dist / 0.9f);      // 1 under the thumb, falling off around it
-            float h = minH + (maxH - minH) * grow;
-            float w = slot * (0.82f + 0.45f * grow);
-            float cx = (i + 0.5f) * slot;
-            r.set(cx - w / 2, H - h, cx + w / 2, H + 12 * d);
-            int a = Math.max(0x60, fills[i] >>> 24);   // stays readable while popped up
-            p.setColor((fills[i] & 0xFFFFFF) | (a << 24));
-            c.drawRoundRect(r, 14 * d, 14 * d, p);
-            p.setColor(inks[i]);
-            p.setTypeface(Typeface.DEFAULT_BOLD);
-            p.setTextAlign(Paint.Align.CENTER);
-            float size = (11 + 7 * grow) * getResources().getDisplayMetrics().scaledDensity;
-            p.setTextSize(size);
-            String label = labels[i] + (i == selected ? " •" : "");
-            float tw = p.measureText(label), room = w - 10 * d;
-            if (tw > room) p.setTextSize(size * room / tw);
-            Paint.FontMetrics fm = p.getFontMetrics();
-            c.drawText(label, cx, H - h + 22 * d + 10 * d * grow - (fm.ascent + fm.descent) / 2, p);
+        // the orb
+        float rr = orbR * (open ? 1.12f : 1f);
+        p.setColor(0x40000000);
+        c.drawCircle(x0, y0 + 2 * d, rr + 2 * d, p);
+        p.setColor(orbColor);
+        c.drawCircle(x0, y0, rr, p);
+        // a small mark of the open tab's color
+        if (selected < fills.length) {
+            p.setColor(fills[selected] | 0xFF000000);
+            c.drawCircle(x0, y0, rr * 0.22f, p);
         }
     }
 }

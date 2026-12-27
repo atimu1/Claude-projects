@@ -45,7 +45,7 @@ import java.util.List;
 import java.util.Set;
 
 /**
- * Binder tabs along the bottom: Edge Gestures, Panels, Button Mapping and App. They sit slim;
+ * Tabs live in a small orb floating bottom-right; hold it and they fan out around it: Edge Gestures, Panels, Button Mapping and App. They sit slim;
  * touch them and they pop out into a wheel you slide your thumb along.
  * Each has its own list down the left, and the chosen item's options fill the page.
  */
@@ -131,7 +131,7 @@ public class MainActivity extends Activity {
         paneScroll = new ScrollView(this);
         pane = new LinearLayout(this);
         pane.setOrientation(LinearLayout.VERTICAL);
-        pane.setPadding(dp(8), dp(4), dp(14), dp(28));
+        pane.setPadding(dp(8), dp(4), dp(14), dp(96));   // room to scroll the last item above the orb
         paneScroll.addView(pane);
         body.addView(railScroll, new LinearLayout.LayoutParams(dp(108), ViewGroup.LayoutParams.MATCH_PARENT));
         LinearLayout rightCol = new LinearLayout(this);
@@ -150,8 +150,7 @@ public class MainActivity extends Activity {
         // the tabs float over the page so they can pop out over it
         bookFrame = new FrameLayout(this);
         bookFrame.addView(book, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
-        bookFrame.addView(spine, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(2), Gravity.BOTTOM));
-        bookFrame.addView(tabs, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(32), Gravity.BOTTOM));
+        bookFrame.addView(tabs, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         root.setOnApplyWindowInsetsListener((v, in) -> {
             root.setPadding(0, in.getSystemWindowInsetTop() + dp(6), 0, in.getSystemWindowInsetBottom());
             return in;
@@ -332,16 +331,9 @@ public class MainActivity extends Activity {
 
     /** Touch-area height, strip thickness, lift above the bottom edge and slide sensitivity, from the App tab. */
     private void applyTabFeel() {
-        int touch = dp(store.p.getInt("tab_touch", 34)), strip = dp(store.p.getInt("tab_strip", 13));
-        int lift = dp(store.p.getInt("tab_lift", 12));
-        tabs.setFeel(touch, strip, store.p.getInt("tab_sens", 100));
-        FrameLayout.LayoutParams lp = (FrameLayout.LayoutParams) tabs.getLayoutParams();
-        lp.bottomMargin = lift;
-        tabs.setLayoutParams(lp);
-        FrameLayout.LayoutParams sp = (FrameLayout.LayoutParams) spine.getLayoutParams();
-        sp.bottomMargin = lift + Math.min(strip, touch);
-        spine.setLayoutParams(sp);
-        book.setPadding(0, 0, 0, lift + touch);
+        int alpha = Math.round(store.p.getInt("orb_solid", 100) * 2.55f);
+        tabs.setFeel(store.p.getInt("orb_size", 44), store.p.getInt("orb_right", 18),
+                store.p.getInt("orb_bottom", 24), store.p.getInt("orb_ring", 100), alpha);
     }
 
     /** Each divider gets its own color, stepped around from the accent. */
@@ -746,24 +738,25 @@ public class MainActivity extends Activity {
             app.addView(slider("Button brightness", 20, 100, store.p.getInt("btn_bright", 100),
                     v -> v == 100 ? "full" : v + "%", v -> store.setInt("btn_bright", v)));
             app.addView(text("Dims every filled button, selected tab and the bottom bar. Lift your finger to see it.", 11, MUTED, false));
-            app.addView(text("Binder tabs color", 13, MUTED, false));
+            app.addView(text("Tabs color", 13, MUTED, false));
             app.addView(colorSlider(store.p.contains("tab_color") ? store.p.getInt("tab_color", BTN) : BTN,
                     c -> { store.setInt("tab_color", c); buildTabs(); }));
             app.addView(text("Sets the first tab's color; the others step around the color wheel from it.", 11, MUTED, false));
-            app.addView(slider("Binder tabs see-through", 5, 100, store.p.getInt("tab_solid", 100),
+            app.addView(slider("Tabs see-through", 5, 100, store.p.getInt("tab_solid", 100),
                     v -> v + "% solid", v -> { store.setInt("tab_solid", v); buildTabs(); }));
-            app.addView(text("Binder tabs touch area", 14, INK, true));
-            app.addView(slider("Touch area height", 16, 90, store.p.getInt("tab_touch", 34),
-                    v -> v + " dp", v -> { store.setInt("tab_touch", v); buildTabs(); }));
-            app.addView(text("How tall the invisible area is that catches your thumb. Bigger is easier to hit.", 11, MUTED, false));
-            app.addView(slider("Strip thickness", 4, 40, store.p.getInt("tab_strip", 13),
-                    v -> v + " dp", v -> { store.setInt("tab_strip", v); buildTabs(); }));
-            app.addView(slider("Lift above the bottom edge", 0, 80, store.p.getInt("tab_lift", 12),
-                    v -> v + " dp", v -> { store.setInt("tab_lift", v); buildTabs(); }));
-            app.addView(text("Raise the tabs if the phone's swipe-up for Home or app switching grabs your touch first.", 11, MUTED, false));
-            app.addView(slider("Slide sensitivity", 25, 300, store.p.getInt("tab_sens", 100),
-                    v -> v + "%", v -> { store.setInt("tab_sens", v); buildTabs(); }));
-            app.addView(text("Higher moves through the tabs with a shorter slide. 100% = the tab under your thumb.", 11, MUTED, false));
+            app.addView(text("Tab orb", 14, INK, true));
+            app.addView(slider("Orb size", 28, 80, store.p.getInt("orb_size", 44),
+                    v -> v + " dp", v -> { store.setInt("orb_size", v); buildTabs(); }));
+            app.addView(slider("Orb see-through", 20, 100, store.p.getInt("orb_solid", 100),
+                    v -> v + "% solid", v -> { store.setInt("orb_solid", v); buildTabs(); }));
+            app.addView(slider("Distance from right edge", 0, 120, store.p.getInt("orb_right", 18),
+                    v -> v + " dp", v -> { store.setInt("orb_right", v); buildTabs(); }));
+            app.addView(slider("Distance from bottom", 0, 240, store.p.getInt("orb_bottom", 24),
+                    v -> v + " dp", v -> { store.setInt("orb_bottom", v); buildTabs(); }));
+            app.addView(text("Raise it if the phone's swipe-up for Home or app switching gets in the way.", 11, MUTED, false));
+            app.addView(slider("Ring size", 60, 200, store.p.getInt("orb_ring", 100),
+                    v -> v + "%", v -> { store.setInt("orb_ring", v); buildTabs(); }));
+            app.addView(text("How far the tabs fan out from the orb. Bigger spreads them apart for easier picking.", 11, MUTED, false));
             app.addView(slider("See-through background", 0, 100, store.appOpacity(),
                     v -> v == 100 ? "solid" : v + "%", v -> { store.setInt("app_opacity", v); applyBg(); }));
         }
