@@ -220,7 +220,7 @@ final class BubbleView extends View {
         // a quarter so that "edge" is the bottom of the screen.
         float fullW = atBottom ? getHeight() : getWidth(), fullH = atBottom ? getWidth() : getHeight();
         // Extra touch area around the design (Main → Activation area); not in the FX previews.
-        float pad = demo ? 0 : look.touchPad() * d;
+        float pad = 0;   // the press area is its own window now (see DictateService.placeTouch)
         float w = fullW - pad, h = fullH - 2 * pad;
         if (w <= 0 || h <= 0) return;
         if (w != lastW || h != lastH || look.shape() != builtShape) build(w, h);
@@ -276,7 +276,7 @@ final class BubbleView extends View {
         } else if (leftSide) {
             c.scale(-1, 1, fullW / 2f, fullH / 2f);   // mirrored when docked on the left
         }
-        if (look.showTouch() && !demo) {              // show where a press counts, for testing
+        if (false) {   // the press area draws its own outline now
             zone.setStyle(Paint.Style.FILL);
             zone.setPathEffect(null);
             zone.setColor(0x3300E5FF);

@@ -277,14 +277,15 @@ public class MainActivity extends Activity {
         TextView padL = text("", 15, INK, false);
         col.addView(padL);
         padL.setText(padName(look.touchPad()));
-        col.addView(slider(20, look.touchPad() / 2, v -> {
-            look.set("touch_pad", v * 2);
-            padL.setText(padName(v * 2));
+        col.addView(slider(30, (look.touchPad() + 20) / 2, v -> {
+            look.set("touch_pad", v * 2 - 20);
+            padL.setText(padName(v * 2 - 20));
         }, false));
         col.addView(toggle("Show the activation area on the bubble (for testing)", look.showTouch(),
                 on -> look.set("show_touch", on ? 1 : 0)));
-        col.addView(text("Turn on the outline, tap the test box above, and try pressing around the "
-                + "bubble. The slider changes it right away. Turn the outline off when it feels right; "
+        col.addView(text("Slide left to shrink the press area to just the middle of the bubble (fewer "
+                + "accidental taps), right to make it easier to hit. Turn on the outline, tap the test box "
+                + "above and try it; it changes right away. Turn the outline off when it feels right; "
                 + "the size you picked stays.", 13, MUTED, false));
 
         col.addView(toggle("I'm speaking English (more accurate; turn off for other languages)",
@@ -959,8 +960,10 @@ public class MainActivity extends Activity {
     }
 
     private static String padName(int dp) {
-        if (dp == 0) return "Just the bubble";
-        return "+" + dp + " dp around it (about " + String.format(java.util.Locale.US, "%.1f", dp * 0.16f) + " mm)";
+        String mm = String.format(java.util.Locale.US, "%.1f", Math.abs(dp) * 0.16f);
+        if (dp == 0) return "Same as the bubble";
+        if (dp < 0) return "Smaller than the bubble: " + dp + " dp (" + mm + " mm in from its edges)";
+        return "Bigger than the bubble: +" + dp + " dp (" + mm + " mm around it)";
     }
 
     private static String speedName(int v) {

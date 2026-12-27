@@ -10,6 +10,8 @@ import android.content.ContentValues;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
+import android.graphics.Canvas;
+import android.graphics.Paint;
 import android.graphics.PixelFormat;
 import android.graphics.Rect;
 import android.media.MediaRecorder;
@@ -121,7 +123,12 @@ public class DictateService extends AccessibilityService implements Panel.Listen
 
         bubble = new BubbleView(this);
         bubble.setContentDescription("Voice Type: tap to talk, hold to pick a mode, drag to move");
-        bubble.setOnTouchListener(new Drag());
+        // The bubble only draws; a separate invisible window takes the presses, so the
+        // press area can be bigger or smaller than the bubble (Main → Activation area).
+        bubble.setOnTouchListener(null);
+        touch = new TouchArea(this);
+        touch.setOnTouchListener(new Drag());
+        touch.setContentDescription("Voice Type: tap to talk, hold to pick a mode, drag to move");
         lp = overlayParams(size(BubbleView.W_DP), size(BubbleView.H_DP));
         bubble.setVisibility(View.GONE);
 
@@ -130,7 +137,11 @@ public class DictateService extends AccessibilityService implements Panel.Listen
         panel.setVisibility(View.GONE);
 
         try {
+            lp.flags |= WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE;
             wm.addView(bubble, lp);
+            touchLp = overlayParams(dp(40), dp(60));
+            touch.setVisibility(View.GONE);
+            wm.addView(touch, touchLp);
             wm.addView(panel, panelLp);
         } catch (RuntimeException e) {
             bubble = null;
@@ -186,16 +197,16 @@ public class DictateService extends AccessibilityService implements Panel.Listen
         lockedY = -1;
         if (bottom) {
             // lying on its side in the strip under the keyboard
-            lp.width = size(BubbleView.H_DP) + 2 * dp(look.touchPad());
-            lp.height = size(BubbleView.W_DP) + dp(look.touchPad());
+            lp.width = size(BubbleView.H_DP);
+            lp.height = size(BubbleView.W_DP);
             lp.gravity = Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL;
             lp.x = prefs.bottomX();
             lp.y = 0;
             bubble.setLeftSide(false);
         } else {
             boolean left = prefs.bubbleLeft();
-            lp.width = size(BubbleView.W_DP) + dp(look.touchPad());
-            lp.height = size(BubbleView.H_DP) + 2 * dp(look.touchPad());
+            lp.width = size(BubbleView.W_DP);
+            lp.height = size(BubbleView.H_DP);
             lp.gravity = Gravity.TOP | (left ? Gravity.START : Gravity.END);
             lp.x = 0;
             bubble.setLeftSide(left);
@@ -210,6 +221,71 @@ public class DictateService extends AccessibilityService implements Panel.Listen
 
     private void update(View v, WindowManager.LayoutParams p) {
         try { wm.updateViewLayout(v, p); } catch (RuntimeException ignored) { }
+        if (v == bubble) placeTouch();
+    }
+
+    // ---- the press area
+
+    private TouchArea touch;
+    private WindowManager.LayoutParams touchLp;
+
+    /** Sizes and places the press area on the bubble's visible core, grown or shrunk by the slider. */
+    private void placeTouch() {
+        if (touch == null || touchLp == null) return;
+        int v = dp(look.touchPad());                         // may be negative
+        int out = size(BubbleView.W_DP) - dp(7);             // how far the bubble sticks out
+        int len = Math.round(size(BubbleView.H_DP) * 0.62f); // its main body along the edge
+        int across = Math.max(dp(14), out + v);
+        int along = Math.max(dp(18), len + 2 * v);
+        if (prefs.bubbleBottom()) {
+            touchLp.width = along;
+            touchLp.height = across;
+            touchLp.gravity = Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL;
+            touchLp.x = lp.x;
+            touchLp.y = 0;
+        } else {
+            touchLp.width = across;
+            touchLp.height = along;
+            touchLp.gravity = lp.gravity;
+            touchLp.x = lp.x;
+            touchLp.y = lp.y + (lp.height - along) / 2;
+        }
+        touch.setBottom(prefs.bubbleBottom(), prefs.bubbleLeft());
+        try { wm.updateViewLayout(touch, touchLp); } catch (RuntimeException ignored) { }
+        touch.invalidate();
+    }
+
+    /** Invisible, except for a dashed outline when "Show the activation area" is on. */
+    private final class TouchArea extends View {
+        private final Paint fillP = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Paint lineP = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final android.graphics.RectF box = new android.graphics.RectF();
+        private boolean bottom, left;
+
+        TouchArea(android.content.Context c) {
+            super(c);
+            float d = getResources().getDisplayMetrics().density;
+            fillP.setColor(0x3300E5FF);
+            lineP.setStyle(Paint.Style.STROKE);
+            lineP.setStrokeWidth(1.5f * d);
+            lineP.setColor(0xCC00E5FF);
+            lineP.setPathEffect(new android.graphics.DashPathEffect(new float[]{6 * d, 4 * d}, 0));
+        }
+
+        void setBottom(boolean b, boolean l) { bottom = b; left = l; }
+
+        @Override
+        protected void onDraw(Canvas c) {
+            if (!look.showTouch()) return;
+            float d = getResources().getDisplayMetrics().density;
+            float w = getWidth(), h = getHeight(), r = 10 * d, ext = 20 * d;
+            // round on the open sides; runs off the screen edge on the other
+            if (bottom) box.set(d, d, w - d, h + ext);
+            else if (left) box.set(-ext, d, w - d, h - d);
+            else box.set(d, d, w + ext, h - d);
+            c.drawRoundRect(box, r, r, fillP);
+            c.drawRoundRect(box, r, r, lineP);
+        }
     }
 
     @Override
@@ -242,6 +318,7 @@ public class DictateService extends AccessibilityService implements Panel.Listen
         MicService.stop(this);
         if (bubble != null) {
             try { wm.removeView(bubble); } catch (RuntimeException ignored) { }
+            try { wm.removeView(touch); } catch (RuntimeException ignored) { }
             try { wm.removeView(panel); } catch (RuntimeException ignored) { }
         }
         net.shutdown();
@@ -319,6 +396,10 @@ public class DictateService extends AccessibilityService implements Panel.Listen
         if (on == shown) return;
         shown = on;
         bubble.setVisibility(on ? View.VISIBLE : View.GONE);
+        if (touch != null) {
+            touch.setVisibility(on ? View.VISIBLE : View.GONE);
+            if (on) placeTouch();
+        }
     }
 
     // ---- dragging, tapping, holding
@@ -397,12 +478,12 @@ public class DictateService extends AccessibilityService implements Panel.Listen
         if (prefs.bubbleBottom()) {               // pops out above the bottom bubble
             panelLp.gravity = Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL;
             panelLp.x = lp.x;
-            panelLp.y = lp.height - dp(look.touchPad()) + dp(4);
+            panelLp.y = lp.height + dp(4);
             if (panelShown) update(panel, panelLp);
             return;
         }
         panelLp.gravity = lp.gravity;
-        panelLp.x = lp.x + lp.width - dp(look.touchPad());   // next to the bubble itself, not its touch area
+        panelLp.x = lp.x + lp.width;   // the bubble already has a few dp of spare room
         panelLp.y = lp.y + (lp.height - ph) / 2;
         if (panelShown) update(panel, panelLp);
     }

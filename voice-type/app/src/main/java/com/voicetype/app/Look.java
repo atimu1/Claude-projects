@@ -51,8 +51,8 @@ final class Look {
     int talkAnim() { return clamp(p.getInt("talk_anim", 3), BubbleView.TALK_ANIMS.length - 1); }
     int talkSpeed() { return Math.max(1, clamp(p.getInt("talk_speed", 5), 10)); }
 
-    /** Extra room around the bubble that still counts as a press, in dp (0 … 40). */
-    int touchPad() { return clamp(p.getInt("touch_pad", 0), 40); }
+    /** Press area compared with the bubble's body, in dp: below 0 is smaller, above 0 bigger (-20 … 40). */
+    int touchPad() { return Math.max(-20, Math.min(40, p.getInt("touch_pad", 0))); }
     /** Draw the press area on the real bubble while testing. */
     boolean showTouch() { return p.getInt("show_touch", 0) == 1; }
 
