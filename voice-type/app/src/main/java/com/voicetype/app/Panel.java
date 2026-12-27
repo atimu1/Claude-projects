@@ -25,9 +25,14 @@ final class Panel extends LinearLayout {
         void onStop();
         void onModePicked(int mode);
         void onPickerClosed();
+        void onStartMove();
+        void onNudge(int dir);      // -1 = left/up, +1 = right/down
+        void onCenter();
+        void onMoveDone();
     }
 
-    static final int RECORDING = 0, PICKING = 1;
+    static final int RECORDING = 0, PICKING = 1, MOVING = 2;
+    private boolean allowMove, horizontal;
 
     private final float d;
     private final Look look;
@@ -54,9 +59,20 @@ final class Panel extends LinearLayout {
         build();
     }
 
-    void showPicker(int mode) {
+    void showPicker(int mode) { showPicker(mode, false); }
+
+    /** allowMove: also show ✥ Move (when opened by holding the bubble, not while recording). */
+    void showPicker(int mode, boolean allowMove) {
         this.mode = mode;
+        this.allowMove = allowMove;
         state = PICKING;
+        build();
+    }
+
+    /** Arrows to nudge the bubble without dragging. horizontal = it's at the bottom. */
+    void showMover(boolean horizontal) {
+        this.horizontal = horizontal;
+        state = MOVING;
         build();
     }
 
@@ -73,7 +89,14 @@ final class Panel extends LinearLayout {
         int bg = Look.withAlpha(look.panel(), look.panelOpacity());
         int ink = Look.ink(look.panel());
 
-        if (state == RECORDING) {
+        if (state == MOVING) {
+            LinearLayout pill = pill(bg);
+            pill.addView(repeater(horizontal ? R.drawable.ic_left : R.drawable.ic_up, ink, -1));
+            pill.addView(circle(R.drawable.ic_center, Look.withAlpha(ink, 22), ink, 44, v -> listener.onCenter()));
+            pill.addView(repeater(horizontal ? R.drawable.ic_right : R.drawable.ic_down, ink, 1));
+            addView(pill);
+            addView(margins(circle(R.drawable.ic_check, bg, ink, 40, v -> listener.onMoveDone()), 8, 0));
+        } else if (state == RECORDING) {
             LinearLayout pill = pill(bg);
             pill.addView(circle(Modes.ICON[mode], Look.withAlpha(ink, 22), ink, 44,
                     v -> showPicker(mode)));
@@ -103,8 +126,37 @@ final class Panel extends LinearLayout {
             pill.addView(mid, new LayoutParams(-2, dp(44)));
             pill.addView(circle(R.drawable.ic_right, 0, ink, 40, v -> step(1)));
             addView(pill);
+            if (allowMove) {
+                addView(margins(circle(R.drawable.ic_move, bg, ink, 40, v -> listener.onStartMove()), 8, 0));
+            }
             addView(margins(circle(R.drawable.ic_check, bg, ink, 40, v -> listener.onPickerClosed()), 8, 0));
         }
+    }
+
+    /** An arrow that nudges once on press and keeps going while held. */
+    @android.annotation.SuppressLint("ClickableViewAccessibility")
+    private View repeater(int icon, int ink, int dir) {
+        View v = circle(icon, 0, ink, 44, null);
+        Runnable[] again = new Runnable[1];
+        again[0] = () -> {
+            listener.onNudge(dir);
+            v.postDelayed(again[0], 70);
+        };
+        v.setOnTouchListener((view, e) -> {
+            switch (e.getActionMasked()) {
+                case android.view.MotionEvent.ACTION_DOWN:
+                    listener.onNudge(dir);
+                    view.performHapticFeedback(android.view.HapticFeedbackConstants.CLOCK_TICK);
+                    view.postDelayed(again[0], 350);
+                    return true;
+                case android.view.MotionEvent.ACTION_UP:
+                case android.view.MotionEvent.ACTION_CANCEL:
+                    view.removeCallbacks(again[0]);
+                    return true;
+            }
+            return true;
+        });
+        return v;
     }
 
     private void step(int dir) {

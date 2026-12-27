@@ -30,7 +30,10 @@ final class Prefs {
     int mode() { return Modes.byKey(p.getString("mode", "plain")); }
     void setMode(int m) { p.edit().putString("mode", Modes.KEY[m]).apply(); }
 
-    /** Where you dragged the bubble (pixels from the top), or -1 to sit above the text box. */
+    /** bubbleY() value meaning "the middle of the screen edge". */
+    static final int CENTERED = -2;
+
+    /** Where you dragged the bubble (pixels from the top), -1 to sit above the text box, or CENTERED. */
     int bubbleY() { return p.getInt("bubble_y", -1); }
     boolean bubbleLeft() { return p.getBoolean("bubble_left", false); }
     void setBubblePlace(int y, boolean left) {

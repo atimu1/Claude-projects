@@ -345,7 +345,9 @@ public class DictateService extends AccessibilityService implements Panel.Listen
         int h = lp.height;
         int bottom = (ime != null ? ime.top : screenH() - dp(90)) - h - dp(2);
         int y;
-        if (prefs.bubbleY() >= 0) {
+        if (prefs.bubbleY() == Prefs.CENTERED) {
+            y = (screenH() - h) / 2;             // snapped to the middle of the edge
+        } else if (prefs.bubbleY() >= 0) {
             y = prefs.bubbleY();                 // where you dragged it
         } else if (ime == null) {
             y = Math.round(screenH() * 0.55f);
@@ -497,7 +499,7 @@ public class DictateService extends AccessibilityService implements Panel.Listen
     /** Hold the bubble: choose the mode for next time without recording. */
     private void onHold() {
         if (recording || bubble.state() != BubbleView.IDLE) return;
-        panel.showPicker(prefs.mode());
+        panel.showPicker(prefs.mode(), true);
         showPanel(true);
     }
 
@@ -505,6 +507,54 @@ public class DictateService extends AccessibilityService implements Panel.Listen
     public void onModePicked(int mode) {
         prefs.setMode(mode);
         if (recording) recMode = mode;
+    }
+
+    // ---- moving with arrows (no dragging, so the phone's swipe gestures can't interfere)
+
+    @Override
+    public void onStartMove() {
+        panel.showMover(prefs.bubbleBottom());
+        placePanel();
+    }
+
+    @Override
+    public void onNudge(int dir) {
+        int step = dp(6);
+        if (prefs.bubbleBottom()) {
+            int half = (screenW() - lp.width) / 2;
+            lp.x = Math.max(-half, Math.min(half, lp.x + dir * step));
+            update(bubble, lp);
+            prefs.setBottomX(lp.x);
+        } else {
+            int bottom = screenH() - lp.height;
+            Rect ime = keyboardBounds();
+            if (ime != null) bottom = ime.top - lp.height - dp(2);
+            lp.y = Math.max(dp(40), Math.min(bottom, lp.y + dir * step));
+            update(bubble, lp);
+            prefs.setBubblePlace(lp.y, prefs.bubbleLeft());
+        }
+        placePanel();
+    }
+
+    @Override
+    public void onCenter() {
+        if (prefs.bubbleBottom()) {
+            lp.x = 0;
+            update(bubble, lp);
+            prefs.setBottomX(0);
+        } else {
+            lp.y = (screenH() - lp.height) / 2;
+            update(bubble, lp);
+            prefs.setBubblePlace(Prefs.CENTERED, prefs.bubbleLeft());
+        }
+        bubble.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY);
+        placePanel();
+    }
+
+    @Override
+    public void onMoveDone() {
+        showPanel(false);
+        main.post(reposition);
     }
 
     @Override
@@ -539,6 +589,7 @@ public class DictateService extends AccessibilityService implements Panel.Listen
     // ---- recording
 
     private void onTap() {
+        if (panelShown && panel.state() == Panel.MOVING) { onMoveDone(); return; }
         if (panelShown && panel.state() == Panel.PICKING && !recording) { onPickerClosed(); return; }
         if (recording) { onStop(); return; }
         if (bubble.state() == BubbleView.IDLE) startRecording();

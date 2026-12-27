@@ -36,13 +36,13 @@ public class MainActivity extends Activity {
     private Look look;
     private ScrollView scroll;
     private LinearLayout col;
-    private static final int PAGE_MAIN = 0, PAGE_MODE = 1, PAGE_FX = 2, PAGE_HISTORY = 3;
+    private static final int PAGE_MAIN = 0, PAGE_MODE = 1, PAGE_FX = 2, PAGE_HISTORY = 3, PAGE_SETTINGS = 5;
     private int page;
     private LinearLayout root;
     private TextView pageTitle, status;
     private View dot;
-    private final TextView[] tabLabels = new TextView[5];
-    private final View[] tabLines = new View[5];
+    private final TextView[] tabLabels = new TextView[6];
+    private final View[] tabLines = new View[6];
     private History history;
     private boolean updateReady;
     private TextView keyStatus, micStatus, svcStatus;
@@ -112,14 +112,14 @@ public class MainActivity extends Activity {
         LinearLayout tabs = new LinearLayout(this);
         tabs.setOrientation(LinearLayout.HORIZONTAL);
         tabs.setPadding(dp(8), 0, dp(8), 0);
-        String[] names = {"Main", "Modes", "FX", "History", "Update"};
+        String[] names = {"Main", "Modes", "FX", "History", "Update", "⚙"};
         for (int i = 0; i < names.length; i++) {
             int idx = i;
             LinearLayout tab = new LinearLayout(this);
             tab.setOrientation(LinearLayout.VERTICAL);
             tab.setGravity(Gravity.CENTER_HORIZONTAL);
             android.widget.FrameLayout labelBox = new android.widget.FrameLayout(this);
-            TextView label = text(names[i], 14, MUTED, true);
+            TextView label = text(names[i], 13, MUTED, true);
             label.setGravity(Gravity.CENTER);
             label.setPadding(0, dp(12), 0, dp(10));
             labelBox.addView(label, new android.widget.FrameLayout.LayoutParams(-1, -2));
@@ -177,6 +177,9 @@ public class MainActivity extends Activity {
             buildModes();
         } else if (p == PAGE_FX) {
             buildAppearance();
+        } else if (p == PAGE_SETTINGS) {
+            buildSettings();
+            refresh();
         } else {
             page = PAGE_MAIN;
             buildMain();
@@ -200,10 +203,10 @@ public class MainActivity extends Activity {
         col.addView(modeChooser());
     }
 
-    private void buildMain() {
-        TextView sub = text("Tap the bubble on the screen edge, talk, then tap it again (or ■). "
-                + "Hold the bubble to switch modes. Drag it to move it out of the way.", 15, MUTED, false);
-        col.addView(sub);
+    /** ⚙ tab: the one-time setup (Groq key, microphone, Accessibility). */
+    private void buildSettings() {
+        col.addView(text("One-time setup. Once all three show a ✓ you won't need this page much.",
+                15, MUTED, false));
 
         // 1. Groq key
         section("1 · Groq key (free)");
@@ -249,6 +252,13 @@ public class MainActivity extends Activity {
                 new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
                         Uri.parse("package:" + getPackageName())))));
 
+    }
+
+    private void buildMain() {
+        TextView sub = text("Tap the bubble, talk, then tap it again (or ■). Hold the bubble to switch "
+                + "modes or to move it. Setup (Groq key, microphone, Accessibility) is under ⚙.", 15, MUTED, false);
+        col.addView(sub);
+
         // Try it
         section("Try it");
         EditText test = new EditText(this);
@@ -269,9 +279,20 @@ public class MainActivity extends Activity {
                 + "Drag it left or right there.", prefs.bubbleBottom(), prefs::setBubbleBottom));
         col.addView(button("Put the bubble back above the text box", false, v -> {
             prefs.resetBubblePlace();
+            prefs.setBubbleBottom(false);
             Toast.makeText(this, "The bubble will sit on the right, above the text box, again",
                     Toast.LENGTH_LONG).show();
+            showPage(PAGE_MAIN);
         }));
+        sub("Snap to the middle");
+        LinearLayout snap = row();
+        snap.addView(button("◧ Left", false, v -> snapTo(0)), weight());
+        snap.addView(button("⬓ Bottom", false, v -> snapTo(1)), weight());
+        snap.addView(button("◨ Right", false, v -> snapTo(2)), weight());
+        col.addView(snap);
+        col.addView(text("Centers the bubble exactly on that edge. To fine-tune without dragging, hold "
+                + "the bubble and tap ✥ Move: arrows nudge it, so your phone's swipe gestures "
+                + "don't get in the way.", 13, MUTED, false));
         // Activation area: how far around the bubble a press still counts
         section("Activation area");
         TextView wL = text("", 15, INK, false);
@@ -966,6 +987,20 @@ public class MainActivity extends Activity {
             label.setText(speedName(v + 1));
             redrawPreviews();
         }, false));
+    }
+
+    /** 0 = middle of the left edge, 1 = middle of the bottom, 2 = middle of the right edge. */
+    private void snapTo(int where) {
+        if (where == 1) {
+            prefs.setBottomX(0);
+            prefs.setBubbleBottom(true);
+        } else {
+            prefs.setBubbleBottom(false);
+            prefs.setBubblePlace(Prefs.CENTERED, where == 0);
+        }
+        Toast.makeText(this, where == 1 ? "Centered at the bottom" : where == 0
+                ? "Centered on the left edge" : "Centered on the right edge", Toast.LENGTH_SHORT).show();
+        showPage(PAGE_MAIN);
     }
 
     private static String padName(int dp) {
