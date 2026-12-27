@@ -69,6 +69,7 @@ final class ButtonEngine {
         sm = svc.getSystemService(SensorManager.class);
         logicOn = new KeyLogic(new Host(true));
         logicOff = new KeyLogic(new Host(false));
+        wasOn = pm.isInteractive();
         brief = lock("keys");
         motionLock = lock("motion");
         alert = lock("alert");
@@ -372,16 +373,19 @@ final class ButtonEngine {
     // ---- power ×3, seen as the screen flipping three times
 
     private final ArrayDeque<Long> flips = new ArrayDeque<>();
+    private boolean wasOn;
     private final BroadcastReceiver screen = new BroadcastReceiver() {
         @Override public void onReceive(Context c, Intent i) {
             boolean nowOn = Intent.ACTION_SCREEN_ON.equals(i.getAction());
             long t = SystemClock.elapsedRealtime();
-            android.util.Log.i("EnigmaFlip", nowOn + " " + t);
-            while (!flips.isEmpty() && t - flips.peekFirst() > 2600) flips.removeFirst();
-            flips.addLast(t);
-            if (flips.size() >= 3) {
-                flips.clear();
-                fire("P3", !nowOn);   // three flips end opposite to how they began
+            if (nowOn != wasOn) {   // Android sometimes repeats a state when power is pressed quickly
+                wasOn = nowOn;
+                while (!flips.isEmpty() && t - flips.peekFirst() > 3200) flips.removeFirst();
+                flips.addLast(t);
+                if (flips.size() >= 3) {
+                    flips.clear();
+                    fire("P3", !nowOn);   // three flips end opposite to how they began
+                }
             }
             fails = 0;
             // Wait a moment before stopping the reader: a wake-up tap turns the screen on and is still on its way.
