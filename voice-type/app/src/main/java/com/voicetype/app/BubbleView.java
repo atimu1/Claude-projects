@@ -35,6 +35,7 @@ final class BubbleView extends View {
     private final Paint ring = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint ink = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint shine = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Paint zone = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Path body = new Path();
     private final Path edge = new Path();     // the outline, for the glassy rim
     private final Path tmp = new Path();
@@ -43,6 +44,7 @@ final class BubbleView extends View {
     private final float d;
     private final float[] levels = new float[5];
     private final Look look;
+    private final android.graphics.PathEffect dash;
     private int state = IDLE;
     private float level;
     private boolean demo, leftSide, atBottom;
@@ -62,6 +64,8 @@ final class BubbleView extends View {
         rim.setStrokeCap(Paint.Cap.ROUND);
         ring.setStyle(Paint.Style.STROKE);
         glow.setMaskFilter(new BlurMaskFilter(5 * d, BlurMaskFilter.Blur.NORMAL));
+        dash = new android.graphics.DashPathEffect(new float[]{6 * d, 4 * d}, 0);
+        zone.setPathEffect(dash);
     }
 
     void setState(int s) {
@@ -214,7 +218,10 @@ final class BubbleView extends View {
     protected void onDraw(Canvas c) {
         // The design is drawn as if stuck to a right-hand edge. At the bottom, the canvas is turned
         // a quarter so that "edge" is the bottom of the screen.
-        float w = atBottom ? getHeight() : getWidth(), h = atBottom ? getWidth() : getHeight();
+        float fullW = atBottom ? getHeight() : getWidth(), fullH = atBottom ? getWidth() : getHeight();
+        // Extra touch area around the design (Main → Activation area); not in the FX previews.
+        float pad = demo ? 0 : look.touchPad() * d;
+        float w = fullW - pad, h = fullH - 2 * pad;
         if (w <= 0 || h <= 0) return;
         if (w != lastW || h != lastH || look.shape() != builtShape) build(w, h);
         long t = SystemClock.uptimeMillis();
@@ -267,8 +274,20 @@ final class BubbleView extends View {
             c.translate(getWidth(), 0);
             c.rotate(90);
         } else if (leftSide) {
-            c.scale(-1, 1, w / 2f, h / 2f);   // mirrored when docked on the left
+            c.scale(-1, 1, fullW / 2f, fullH / 2f);   // mirrored when docked on the left
         }
+        if (look.showTouch() && !demo) {              // show where a press counts, for testing
+            zone.setStyle(Paint.Style.FILL);
+            zone.setColor(0x3300E5FF);
+            r.set(0, 0, fullW + 20 * d, fullH);
+            c.drawRoundRect(r, 14 * d, 14 * d, zone);
+            zone.setStyle(Paint.Style.STROKE);
+            zone.setStrokeWidth(1.5f * d);
+            zone.setColor(0xCC00E5FF);
+            r.set(d, d, fullW + 20 * d, fullH - d);
+            c.drawRoundRect(r, 14 * d, 14 * d, zone);
+        }
+        c.translate(pad, pad);
         c.translate(dx, 0);
         c.scale(scale, scale, ax, ay);
 

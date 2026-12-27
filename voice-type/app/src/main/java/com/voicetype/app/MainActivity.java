@@ -272,6 +272,21 @@ public class MainActivity extends Activity {
             Toast.makeText(this, "The bubble will sit on the right, above the text box, again",
                     Toast.LENGTH_LONG).show();
         }));
+        // Activation area: how far around the bubble a press still counts
+        section("Activation area");
+        TextView padL = text("", 15, INK, false);
+        col.addView(padL);
+        padL.setText(padName(look.touchPad()));
+        col.addView(slider(20, look.touchPad() / 2, v -> {
+            look.set("touch_pad", v * 2);
+            padL.setText(padName(v * 2));
+        }, false));
+        col.addView(toggle("Show the activation area on the bubble (for testing)", look.showTouch(),
+                on -> look.set("show_touch", on ? 1 : 0)));
+        col.addView(text("Turn on the outline, tap the test box above, and try pressing around the "
+                + "bubble. The slider changes it right away. Turn the outline off when it feels right; "
+                + "the size you picked stays.", 13, MUTED, false));
+
         col.addView(toggle("I'm speaking English (more accurate; turn off for other languages)",
                 prefs.englishOnly(), prefs::setEnglishOnly));
         col.addView(toggle("Show my words in the text box while I talk (then tidy them when I stop)",
@@ -941,6 +956,11 @@ public class MainActivity extends Activity {
             label.setText(speedName(v + 1));
             redrawPreviews();
         }, false));
+    }
+
+    private static String padName(int dp) {
+        if (dp == 0) return "Just the bubble";
+        return "+" + dp + " dp around it (about " + String.format(java.util.Locale.US, "%.1f", dp * 0.16f) + " mm)";
     }
 
     private static String speedName(int v) {

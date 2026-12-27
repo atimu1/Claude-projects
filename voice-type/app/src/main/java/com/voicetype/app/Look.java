@@ -51,6 +51,11 @@ final class Look {
     int talkAnim() { return clamp(p.getInt("talk_anim", 3), BubbleView.TALK_ANIMS.length - 1); }
     int talkSpeed() { return Math.max(1, clamp(p.getInt("talk_speed", 5), 10)); }
 
+    /** Extra room around the bubble that still counts as a press, in dp (0 … 40). */
+    int touchPad() { return clamp(p.getInt("touch_pad", 0), 40); }
+    /** Draw the press area on the real bubble while testing. */
+    boolean showTouch() { return p.getInt("show_touch", 0) == 1; }
+
     private static int clamp(int v, int max) { return Math.max(0, Math.min(max, v)); }
     /** Slow breathing while idle on screen: 0 = off, 1 = slowest … 10 = fastest. */
     int idlePulse() { return Math.max(0, Math.min(10, p.getInt("idle_pulse", 2))); }

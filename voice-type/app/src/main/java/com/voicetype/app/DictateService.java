@@ -186,16 +186,16 @@ public class DictateService extends AccessibilityService implements Panel.Listen
         lockedY = -1;
         if (bottom) {
             // lying on its side in the strip under the keyboard
-            lp.width = size(BubbleView.H_DP);
-            lp.height = size(BubbleView.W_DP);
+            lp.width = size(BubbleView.H_DP) + 2 * dp(look.touchPad());
+            lp.height = size(BubbleView.W_DP) + dp(look.touchPad());
             lp.gravity = Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL;
             lp.x = prefs.bottomX();
             lp.y = 0;
             bubble.setLeftSide(false);
         } else {
             boolean left = prefs.bubbleLeft();
-            lp.width = size(BubbleView.W_DP);
-            lp.height = size(BubbleView.H_DP);
+            lp.width = size(BubbleView.W_DP) + dp(look.touchPad());
+            lp.height = size(BubbleView.H_DP) + 2 * dp(look.touchPad());
             lp.gravity = Gravity.TOP | (left ? Gravity.START : Gravity.END);
             lp.x = 0;
             bubble.setLeftSide(left);
@@ -397,12 +397,12 @@ public class DictateService extends AccessibilityService implements Panel.Listen
         if (prefs.bubbleBottom()) {               // pops out above the bottom bubble
             panelLp.gravity = Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL;
             panelLp.x = lp.x;
-            panelLp.y = lp.height + dp(4);
+            panelLp.y = lp.height - dp(look.touchPad()) + dp(4);
             if (panelShown) update(panel, panelLp);
             return;
         }
         panelLp.gravity = lp.gravity;
-        panelLp.x = lp.x + lp.width;   // the bubble already has a few dp of spare room
+        panelLp.x = lp.x + lp.width - dp(look.touchPad());   // next to the bubble itself, not its touch area
         panelLp.y = lp.y + (lp.height - ph) / 2;
         if (panelShown) update(panel, panelLp);
     }
