@@ -550,6 +550,46 @@ final class Store {
     /** Panel animation speed, %: 100 = normal. */
     int panelAnimSpeed() { return p.getInt("pn_speed", 100); }
 
+    // ---- button mapping
+
+    /** The action for a button (see Btn) with the screen on or off; "" = nothing. */
+    String btn(String id, boolean on) {
+        // Starts with the one thing he asked for: hold volume down with the screen off = flashlight.
+        return p.getString((on ? "btn_on_" : "btn_off_") + id, !on && id.equals("D_") ? "flash" : "");
+    }
+
+    void setBtn(String id, boolean on, String code) {
+        p.edit().putString((on ? "btn_on_" : "btn_off_") + id, code).apply();
+    }
+
+    /** Scan codes of extra buttons found with "Find a button". */
+    List<Integer> learned() {
+        List<Integer> out = new ArrayList<>();
+        for (String s : p.getString("btn_learned", "").split(",")) if (!s.isEmpty()) out.add(Integer.parseInt(s));
+        return out;
+    }
+
+    boolean addLearned(int scan) {
+        List<Integer> l = learned();
+        if (l.contains(scan)) return false;
+        l.add(scan);
+        saveLearned(l);
+        return true;
+    }
+
+    void saveLearned(List<Integer> l) {
+        StringBuilder sb = new StringBuilder();
+        for (int c : l) sb.append(sb.length() > 0 ? "," : "").append(c);
+        p.edit().putString("btn_learned", sb.toString()).apply();
+    }
+
+    static boolean isButtonKey(String k) {
+        return k.startsWith("btn_on_") || k.startsWith("btn_off_") || k.startsWith("spot_") || k.startsWith("torch_")
+                || k.equals("btn_learned") || k.equals("btn_master") || k.equals("btn_hold") || k.equals("btn_gap")
+                || k.equals("btn_alert") || k.equals("tap_force") || k.equals("shake_force") || k.equals("pocket_guard")
+                || k.equals("flash_note");
+    }
+
     boolean paused() { return p.getBoolean("paused", false); }
 
     void setPaused(boolean v) {

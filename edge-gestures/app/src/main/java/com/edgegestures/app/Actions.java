@@ -18,11 +18,13 @@ final class Actions {
 
     static final String[] CODES = {
             "", "back", "home", "recents", "prev_app", "notifications", "quick_settings",
-            "split", "screenshot", "lock", "power", APP, PANEL};
+            "split", "screenshot", "lock", "power", "flash", "camera", "assistant",
+            "play_pause", "next_track", "prev_track", "mute", APP, PANEL};
     static final String[] LABELS = {
             "Nothing (pass touches through)", "Back", "Home", "Recent apps",
             "Previous app", "Notifications", "Quick settings", "Split screen",
-            "Screenshot", "Lock screen", "Power menu", "Open an app…", "Open an edge panel…"};
+            "Screenshot", "Lock screen", "Power menu", "Flashlight on/off", "Camera", "Voice assistant",
+            "Play / pause", "Next track", "Previous track", "Mute / unmute media", "Open an app…", "Open an edge panel…"};
 
     private Actions() {}
 
@@ -190,7 +192,31 @@ final class Actions {
                 break;
             case "power":
                 s.performGlobalAction(AccessibilityService.GLOBAL_ACTION_POWER_DIALOG); break;
+            case "flash": Torch.toggle(s); break;
+            case "camera": open(s, new Intent(android.provider.MediaStore.INTENT_ACTION_STILL_IMAGE_CAMERA)); break;
+            case "assistant": open(s, new Intent(Intent.ACTION_VOICE_COMMAND)); break;
+            case "play_pause": media(s, android.view.KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE); break;
+            case "next_track": media(s, android.view.KeyEvent.KEYCODE_MEDIA_NEXT); break;
+            case "prev_track": media(s, android.view.KeyEvent.KEYCODE_MEDIA_PREVIOUS); break;
+            case "mute":
+                s.getSystemService(android.media.AudioManager.class).adjustStreamVolume(
+                        android.media.AudioManager.STREAM_MUSIC, android.media.AudioManager.ADJUST_TOGGLE_MUTE, 0);
+                break;
             default: break;
         }
+    }
+
+    private static void open(Context c, Intent i) {
+        try {
+            c.startActivity(i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+        } catch (RuntimeException e) {
+            Toast.makeText(c, "Nothing on this phone can open that", Toast.LENGTH_SHORT).show();
+        }
+    }
+
+    private static void media(Context c, int key) {
+        android.media.AudioManager am = c.getSystemService(android.media.AudioManager.class);
+        am.dispatchMediaKeyEvent(new android.view.KeyEvent(android.view.KeyEvent.ACTION_DOWN, key));
+        am.dispatchMediaKeyEvent(new android.view.KeyEvent(android.view.KeyEvent.ACTION_UP, key));
     }
 }

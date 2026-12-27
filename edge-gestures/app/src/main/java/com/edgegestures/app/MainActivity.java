@@ -44,8 +44,8 @@ import java.util.List;
 import java.util.Set;
 
 /**
- * Tabs down the left: one per edge bar (each with its own on/off switch), then
- * "FX" and "Update". The chosen tab's options fill the right side.
+ * Three binder tabs stick out of the right side: Edge Gestures, Panels and Button Mapping.
+ * Each has its own list down the left, and the chosen item's options fill the page.
  */
 public class MainActivity extends Activity {
 
@@ -53,12 +53,16 @@ public class MainActivity extends Activity {
     interface Fmt { String f(int v); }
     interface Pick { void pick(String code); }
 
-    private static final int TAB_FEEL = -1, TAB_UPDATE = -2, TAB_FX = -3, PTAB_LOOK = -10, PTAB_FX = -11;
+    static final int GESTURES = 0, PANELS = 1, BUTTONS = 2;
+    static final int TAB_UPDATE = -2;
+    private static final int TAB_FEEL = -1, TAB_FX = -3, PTAB_LOOK = -10, PTAB_FX = -11;
     private static final int REQ_BIND = 71, REQ_CONFIG = 72, REQ_CLOUD_NEW = 73, REQ_CLOUD_OPEN = 74;
     private String cloudFor;
 
-    /** Bottom bar: Gestures (false) or Panels (true). */
-    private boolean panelsMode;
+    /** Which binder tab is open. The app always starts on Edge Gestures. */
+    private int mode = GESTURES;
+    private final ButtonsTab buttonsTab = new ButtonsTab(this);
+    private LinearLayout tabs;
     private int ptab = 0;
     private List<Panel> panels;
     private android.appwidget.AppWidgetHost whost;
@@ -68,19 +72,20 @@ public class MainActivity extends Activity {
     private int pendingSlot = -1;
 
     private final Handler h = new Handler(Looper.getMainLooper());
-    private Store store;
+    Store store;
     private List<Zone> zones;
     private int tab = 0;
     /** Which collapsible sections are open, e.g. "swipes". */
     private final Set<String> open = new HashSet<>();
 
-    private LinearLayout root, body, rail, pane, sticky;
+    private LinearLayout root, body, book, rail, pane, sticky;
+    private View spine;
     private FxView preview;
     private android.graphics.Bitmap mock;
     /** What a swipe in the preview box plays. */
     private List<String> previewFx;
     private ScrollView railScroll, paneScroll;
-    private int BG, INK, MUTED, ACCENT, CARD, BTN;
+    int BG, INK, MUTED, ACCENT, CARD, BTN;
     private boolean light;
 
     private TextView updateText;
@@ -97,7 +102,12 @@ public class MainActivity extends Activity {
         store.upgradeLayout();
         zones = store.zones();
         if (!store.p.contains(Store.K_ZONES)) store.saveZones(zones);
-        panelsMode = store.p.getBoolean("ui_panels", false);
+        if (b != null) {   // folding, unfolding or turning the phone keeps your place
+            mode = b.getInt("mode");
+            tab = b.getInt("tab");
+            ptab = b.getInt("ptab");
+            buttonsTab.tab = b.getInt("btab");
+        }
         panels = store.panels();
         whost = new android.appwidget.AppWidgetHost(this, Store.WIDGET_HOST_ID);
         open.add("swipes");
@@ -118,7 +128,7 @@ public class MainActivity extends Activity {
         pane.setOrientation(LinearLayout.VERTICAL);
         pane.setPadding(dp(8), dp(4), dp(14), dp(28));
         paneScroll.addView(pane);
-        body.addView(railScroll, new LinearLayout.LayoutParams(dp(118), ViewGroup.LayoutParams.MATCH_PARENT));
+        body.addView(railScroll, new LinearLayout.LayoutParams(dp(108), ViewGroup.LayoutParams.MATCH_PARENT));
         LinearLayout rightCol = new LinearLayout(this);
         rightCol.setOrientation(LinearLayout.VERTICAL);
         sticky = new LinearLayout(this);
@@ -127,14 +137,41 @@ public class MainActivity extends Activity {
         rightCol.addView(sticky, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         rightCol.addView(paneScroll, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1));
         body.addView(rightCol, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1));
+        tabs = new LinearLayout(this);
+        tabs.setOrientation(LinearLayout.VERTICAL);
+        book = new LinearLayout(this);
+        book.setOrientation(LinearLayout.HORIZONTAL);
+        book.addView(body, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1));
+        spine = new View(this);
+        book.addView(spine, new LinearLayout.LayoutParams(dp(3), ViewGroup.LayoutParams.MATCH_PARENT));
+        book.addView(tabs, new LinearLayout.LayoutParams(dp(38), ViewGroup.LayoutParams.MATCH_PARENT));
         root.setOnApplyWindowInsetsListener((v, in) -> {
             root.setPadding(0, in.getSystemWindowInsetTop() + dp(6), 0, in.getSystemWindowInsetBottom());
             return in;
         });
         setContentView(root);
+        rikka.shizuku.Shizuku.addRequestPermissionResultListener(shizukuAnswer);
         onNewIntent(getIntent());
         check(false);
     }
+
+    @Override
+    protected void onSaveInstanceState(Bundle b) {
+        super.onSaveInstanceState(b);
+        b.putInt("mode", mode);
+        b.putInt("tab", tab);
+        b.putInt("ptab", ptab);
+        b.putInt("btab", buttonsTab.tab);
+    }
+
+    @Override
+    protected void onDestroy() {
+        rikka.shizuku.Shizuku.removeRequestPermissionResultListener(shizukuAnswer);
+        super.onDestroy();
+    }
+
+    private final rikka.shizuku.Shizuku.OnRequestPermissionResultListener shizukuAnswer =
+            (code, r) -> runOnUiThread(() -> build(false));
 
     @Override
     protected void onResume() {
@@ -170,7 +207,7 @@ public class MainActivity extends Activity {
 
     // ---------------------------------------------------------------- frame
 
-    private void build(boolean newTab) {
+    void build(boolean newTab) {
         final int keepY = newTab ? 0 : paneScroll.getScrollY();
         final int railY = railScroll.getScrollY();
         if (tab >= zones.size()) tab = zones.isEmpty() ? TAB_FEEL : zones.size() - 1;
@@ -186,13 +223,16 @@ public class MainActivity extends Activity {
         root.removeAllViews();
         root.addView(topBar());
         if (!serviceOn()) root.addView(setupBanner());
-        root.addView(body, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1));
-        root.addView(bottomNav());
+        root.addView(book, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1));
+        buildTabs();
         buildRail();
         pane.removeAllViews();
         sticky.removeAllViews();
         preview = null;
-        if (panelsMode) {
+        if (mode == BUTTONS) {
+            if (buttonsTab.tab == TAB_UPDATE) updateTab();
+            else buttonsTab.pane(pane);
+        } else if (mode == PANELS) {
             if (ptab >= panels.size()) ptab = panels.isEmpty() ? PTAB_LOOK : panels.size() - 1;
             if (ptab >= 0) panelTab(panels.get(ptab));
             else if (ptab == PTAB_LOOK) panelLookTab();
@@ -212,9 +252,9 @@ public class MainActivity extends Activity {
         bar.setOrientation(LinearLayout.HORIZONTAL);
         bar.setGravity(Gravity.CENTER_VERTICAL);
         bar.setPadding(dp(14), dp(2), dp(12), dp(6));
-        bar.addView(text("Edge Gestures", 18, INK, true), weight(1));
+        bar.addView(text("Enigmanifesicate", 18, INK, true), weight(1));
         boolean testing = store.p.getBoolean("test_mode", false);
-        TextView test = text(testing ? "● Testing" : "Test bars", 13, testing ? (isLight(BTN) ? 0xFF1F2933 : 0xFFFFFFFF) : INK, true);
+        TextView test = text(testing ? "● Testing" : "Test", 13, testing ? (isLight(BTN) ? 0xFF1F2933 : 0xFFFFFFFF) : INK, true);
         test.setPadding(dp(14), dp(8), dp(14), dp(8));
         GradientDrawable g = new GradientDrawable();
         g.setCornerRadius(dp(18));
@@ -225,7 +265,7 @@ public class MainActivity extends Activity {
         test.setOnClickListener(v -> {
             boolean now = !store.p.getBoolean("test_mode", false);
             store.setBool("test_mode", now);
-            if (now) Toast.makeText(this, "Showing every bar. Swipes buzz and show what they'd do; nothing opens. Leaving the app ends the test.", Toast.LENGTH_LONG).show();
+            if (now) Toast.makeText(this, "Showing every bar. Swipes and buttons buzz and show what they'd do; nothing opens. Leaving the app ends the test.", Toast.LENGTH_LONG).show();
             build(false);
         });
         bar.addView(test);
@@ -254,7 +294,7 @@ public class MainActivity extends Activity {
         LinearLayout card = card();
         ((LinearLayout.LayoutParams) card.getLayoutParams()).setMargins(dp(10), 0, dp(10), dp(6));
         card.addView(text("Not turned on yet", 16, ACCENT, true));
-        card.addView(text("Turn on Edge Gestures in Accessibility settings (Honor: Accessibility → Installed services). If it's greyed out, open App info → ⋮ → Allow restricted settings first.", 13, INK, false));
+        card.addView(text("Turn on Enigmanifesicate in Accessibility settings (Honor: Accessibility → Installed services). If it's greyed out, open App info → ⋮ → Allow restricted settings first.", 13, INK, false));
         LinearLayout row = new LinearLayout(this);
         row.addView(button("Accessibility settings", v ->
                 startActivity(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)), true), weight(1));
@@ -266,39 +306,47 @@ public class MainActivity extends Activity {
 
     // ---------------------------------------------------------------- left tabs
 
-    private View bottomNav() {
-        LinearLayout nav = new LinearLayout(this);
-        nav.setOrientation(LinearLayout.HORIZONTAL);
-        nav.setPadding(dp(10), dp(6), dp(10), dp(6));
-        String[] labels = {"Gestures", "Panels"};
-        for (int i = 0; i < 2; i++) {
-            boolean sel = (i == 1) == panelsMode;
-            TextView t = text(labels[i], 15, sel ? (isLight(BTN) ? 0xFF1F2933 : 0xFFFFFFFF) : INK, true);
-            t.setGravity(Gravity.CENTER);
-            t.setPadding(0, dp(12), 0, dp(12));
-            GradientDrawable g = new GradientDrawable();
-            g.setCornerRadius(dp(16));
-            if (sel) g.setColor(BTN);
-            else g.setColor(CARD);
-            t.setBackground(g);
-            final boolean toPanels = i == 1;
-            t.setOnClickListener(v -> {
-                if (panelsMode == toPanels) return;
-                panelsMode = toPanels;
-                store.setBool("ui_panels", toPanels);
-                build(true);
-                railScroll.post(() -> railScroll.scrollTo(0, 0));
-            });
-            LinearLayout.LayoutParams lp = weight(1);
-            lp.setMargins(dp(4), 0, dp(4), 0);
-            nav.addView(t, lp);
+    private void buildTabs() {
+        String[] labels = {"Edge Gestures", "Panels", "Button Mapping"};
+        tabs.removeAllViews();
+        int alpha = Math.round(store.p.getInt("tab_solid", 100) * 2.55f);
+        for (int i = 0; i < labels.length; i++) {
+            boolean sel = i == mode;
+            int c = tabColor(i);
+            int fill = sel ? c | 0xFF000000 : (dim(c, 62) & 0xFFFFFF) | (alpha << 24);
+            int ink = sel ? (isLight(c) ? 0xFF1F2933 : 0xFFFFFFFF) : alpha < 128 ? INK : isLight(dim(c, 62)) ? 0xFF1F2933 : 0xFFFFFFFF;
+            BinderTab t = new BinderTab(this, labels[i], sel, fill, ink);
+            final int to = i;
+            t.setOnClickListener(v -> openMode(to));
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1);
+            lp.setMargins(0, dp(i == 0 ? 4 : 1), 0, dp(1));
+            lp.height = 0;
+            tabs.addView(t, lp);
         }
-        return nav;
+        // a little page left showing below the last tab
+        tabs.addView(new View(this), new LinearLayout.LayoutParams(1, dp(20)));
+        spine.setBackgroundColor(tabColor(mode) | 0xFF000000);
+    }
+
+    /** Each divider gets its own color, stepped around from the accent. */
+    private int tabColor(int i) {
+        float[] hsv = new float[3];
+        Color.colorToHSV(BTN, hsv);
+        hsv[0] = (hsv[0] + i * 48) % 360;
+        return Color.HSVToColor(hsv);
+    }
+
+    void openMode(int m) {
+        if (mode == m) return;
+        mode = m;
+        build(true);
+        railScroll.post(() -> railScroll.scrollTo(0, 0));
     }
 
     private void buildRail() {
         rail.removeAllViews();
-        if (panelsMode) { buildPanelRail(); return; }
+        if (mode == PANELS) { buildPanelRail(); return; }
+        if (mode == BUTTONS) { buttonsTab.rail(rail); return; }
 
         Switch all = new Switch(this);
         all.setText("All on");
@@ -376,7 +424,7 @@ public class MainActivity extends Activity {
         return t;
     }
 
-    private View plainTab(String label, boolean selected, View.OnClickListener l) {
+    View plainTab(String label, boolean selected, View.OnClickListener l) {
         TextView t = text(label, 13, selected ? INK : MUTED, true);
         t.setPadding(dp(12), dp(12), dp(8), dp(12));
         t.setBackground(tabBg(selected, 0));
@@ -545,7 +593,7 @@ public class MainActivity extends Activity {
         }
     }
 
-    private void pickAction(Pick done) {
+    void pickAction(Pick done) {
         dialog().setTitle("What should it do?")
                 .setItems(Actions.LABELS, (d, w) -> {
                     String code = Actions.CODES[w];
@@ -558,7 +606,7 @@ public class MainActivity extends Activity {
     private void pickPanel(Pick done) {
         panels = store.panels();
         if (panels.isEmpty()) {
-            Toast.makeText(this, "Make a panel in the Panels tab (bottom) first", Toast.LENGTH_LONG).show();
+            Toast.makeText(this, "Make a panel in the Panels tab first", Toast.LENGTH_LONG).show();
             return;
         }
         String[] names = new String[panels.size()];
@@ -666,6 +714,8 @@ public class MainActivity extends Activity {
             app.addView(slider("Button brightness", 20, 100, store.p.getInt("btn_bright", 100),
                     v -> v == 100 ? "full" : v + "%", v -> store.setInt("btn_bright", v)));
             app.addView(text("Dims every filled button, selected tab and the bottom bar. Lift your finger to see it.", 11, MUTED, false));
+            app.addView(slider("Binder tabs see-through", 0, 100, store.p.getInt("tab_solid", 100),
+                    v -> v == 0 ? "invisible" : v + "% solid", v -> store.setInt("tab_solid", v)));
             app.addView(slider("See-through background", 0, 100, store.appOpacity(),
                     v -> v == 100 ? "solid" : v + "%", v -> { store.setInt("app_opacity", v); applyBg(); }));
         }
@@ -1144,7 +1194,7 @@ public class MainActivity extends Activity {
         tryIt.setOnClickListener(v -> {
             savePanels();
             if (EdgeService.instance == null) {
-                Toast.makeText(this, "Turn on Edge Gestures in Accessibility settings first", Toast.LENGTH_LONG).show();
+                Toast.makeText(this, "Turn on Enigmanifesicate in Accessibility settings first", Toast.LENGTH_LONG).show();
                 return;
             }
             EdgeService.instance.openPanelFrom(p.id, p.side == Panel.FOLLOW ? Zone.RIGHT : p.side);
@@ -1383,7 +1433,7 @@ public class MainActivity extends Activity {
 
     private void pickBinding(Panel p) {
         if (zones.isEmpty()) {
-            Toast.makeText(this, "Add a bar in the Gestures tab first", Toast.LENGTH_LONG).show();
+            Toast.makeText(this, "Add a bar in the Edge Gestures tab first", Toast.LENGTH_LONG).show();
             return;
         }
         String[] bars = new String[zones.size()];
@@ -1765,7 +1815,7 @@ public class MainActivity extends Activity {
         if (!panels.isEmpty()) {
             pane.addView(button("Open a panel to try it", v -> {
                 if (EdgeService.instance == null) {
-                    Toast.makeText(this, "Turn on Edge Gestures in Accessibility settings first", Toast.LENGTH_LONG).show();
+                    Toast.makeText(this, "Turn on Enigmanifesicate in Accessibility settings first", Toast.LENGTH_LONG).show();
                     return;
                 }
                 EdgeService.instance.openPanelFrom(panels.get(0).id, Zone.RIGHT);
@@ -1800,7 +1850,7 @@ public class MainActivity extends Activity {
         }
         Intent i = new Intent(this, MainActivity.class).setAction(Intent.ACTION_MAIN);
         ShortcutInfo si = new ShortcutInfo.Builder(this, "open")
-                .setShortLabel("Edge Gestures")
+                .setShortLabel("Enigmanifesicate")
                 .setIcon(Icon.createWithResource(this, R.drawable.ic_launcher))
                 .setIntent(i)
                 .build();
@@ -1812,7 +1862,7 @@ public class MainActivity extends Activity {
         if (m.isRequestPinAppWidgetSupported()) {
             m.requestPinAppWidget(new ComponentName(this, ToggleWidget.class), null, null);
         } else {
-            Toast.makeText(this, "Long-press your Home Screen → Widgets → Edge Gestures", Toast.LENGTH_LONG).show();
+            Toast.makeText(this, "Long-press your Home Screen → Widgets → Enigmanifesicate", Toast.LENGTH_LONG).show();
         }
     }
 
@@ -1821,7 +1871,7 @@ public class MainActivity extends Activity {
         if (updateText != null) updateText.setText(s);
     }
 
-    private void check(boolean install) {
+    void check(boolean install) {
         if (updating) return;
         if (install) setUpd("Checking…");
         new Thread(() -> {
@@ -1838,7 +1888,7 @@ public class MainActivity extends Activity {
 
     private void installUpdate() {
         if (!Updater.ensurePermission(this)) {
-            setUpd("Allow installs for Edge Gestures, then come back to this tab");
+            setUpd("Allow installs for Enigmanifesicate, then come back to this tab");
             return;
         }
         updating = true;
@@ -1860,8 +1910,7 @@ public class MainActivity extends Activity {
             int slot = i.getIntExtra("add_widget_slot", -1);
             i.removeExtra("add_widget_panel");
             panels = store.panels();
-            panelsMode = true;
-            store.setBool("ui_panels", true);
+            mode = PANELS;
             for (int k = 0; k < panels.size(); k++) {
                 if (!panels.get(k).id.equals(pid)) continue;
                 ptab = k;
@@ -1906,15 +1955,15 @@ public class MainActivity extends Activity {
         return l > 150;
     }
 
-    private int dp(float v) {
+    int dp(float v) {
         return Math.round(v * getResources().getDisplayMetrics().density);
     }
 
-    private static LinearLayout.LayoutParams weight(float w) {
+    static LinearLayout.LayoutParams weight(float w) {
         return new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, w);
     }
 
-    private TextView text(String s, int sp, int color, boolean bold) {
+    TextView text(String s, int sp, int color, boolean bold) {
         TextView t = new TextView(this);
         t.setText(s);
         t.setTextSize(sp);
@@ -1924,7 +1973,7 @@ public class MainActivity extends Activity {
         return t;
     }
 
-    private LinearLayout card() {
+    LinearLayout card() {
         LinearLayout c = new LinearLayout(this);
         c.setOrientation(LinearLayout.VERTICAL);
         c.setPadding(dp(12), dp(10), dp(12), dp(10));
@@ -1939,7 +1988,7 @@ public class MainActivity extends Activity {
         return c;
     }
 
-    private Button button(String label, View.OnClickListener l, boolean filled) {
+    Button button(String label, View.OnClickListener l, boolean filled) {
         Button b = new Button(this);
         b.setText(label);
         b.setAllCaps(false);
@@ -1982,7 +2031,7 @@ public class MainActivity extends Activity {
     }
 
     /** A slider with its name, a small box to type an exact number, and the value in words. */
-    private LinearLayout slider(String name, int min, int max, int value, Fmt fmt, Num on) {
+    LinearLayout slider(String name, int min, int max, int value, Fmt fmt, Num on) {
         LinearLayout box = new LinearLayout(this);
         box.setOrientation(LinearLayout.VERTICAL);
         box.setPadding(0, dp(6), 0, 0);
@@ -2060,7 +2109,7 @@ public class MainActivity extends Activity {
         return box;
     }
 
-    private View colorSlider(int current, ColorSlider.Pick pick) {
+    View colorSlider(int current, ColorSlider.Pick pick) {
         SeekBar s = ColorSlider.make(this, current, pick, () -> build(false));
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, dp(32));
@@ -2069,7 +2118,7 @@ public class MainActivity extends Activity {
         return s;
     }
 
-    private Switch toggle(String label, boolean on, java.util.function.Consumer<Boolean> set) {
+    Switch toggle(String label, boolean on, java.util.function.Consumer<Boolean> set) {
         Switch s = new Switch(this);
         s.setText(label);
         s.setTextColor(INK);
