@@ -45,7 +45,7 @@ import java.util.List;
 import java.util.Set;
 
 /**
- * Binder tabs down the right side: Edge Gestures, Panels, Button Mapping and App. They sit slim;
+ * Binder tabs along the bottom: Edge Gestures, Panels, Button Mapping and App. They sit slim;
  * touch them and they pop out into a wheel you slide your thumb along.
  * Each has its own list down the left, and the chosen item's options fill the page.
  */
@@ -142,17 +142,16 @@ public class MainActivity extends Activity {
         rightCol.addView(sticky, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         rightCol.addView(paneScroll, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1));
         body.addView(rightCol, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1));
-        tabs = new TabWheel(this, dp(13));
+        tabs = new TabWheel(this);
         book = new LinearLayout(this);
         book.setOrientation(LinearLayout.HORIZONTAL);
         book.addView(body, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1));
         spine = new View(this);
-        book.addView(spine, new LinearLayout.LayoutParams(dp(3), ViewGroup.LayoutParams.MATCH_PARENT));
-        book.addView(new View(this), new LinearLayout.LayoutParams(dp(13), ViewGroup.LayoutParams.MATCH_PARENT));
         // the tabs float over the page so they can pop out over it
         bookFrame = new FrameLayout(this);
         bookFrame.addView(book, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
-        bookFrame.addView(tabs, new FrameLayout.LayoutParams(dp(13), ViewGroup.LayoutParams.MATCH_PARENT, Gravity.END));
+        bookFrame.addView(spine, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(2), Gravity.BOTTOM));
+        bookFrame.addView(tabs, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(32), Gravity.BOTTOM));
         root.setOnApplyWindowInsetsListener((v, in) -> {
             root.setPadding(0, in.getSystemWindowInsetTop() + dp(6), 0, in.getSystemWindowInsetBottom());
             return in;
@@ -327,7 +326,22 @@ public class MainActivity extends Activity {
             inks[i] = isLight(c) ? 0xFF1F2933 : 0xFFFFFFFF;
         }
         tabs.setTabs(TAB_NAMES, fills, inks, mode, this::openMode);
+        applyTabFeel();
         spine.setBackgroundColor(tabColor(mode) | 0xFF000000);
+    }
+
+    /** Touch-area height, strip thickness, lift above the bottom edge and slide sensitivity, from the App tab. */
+    private void applyTabFeel() {
+        int touch = dp(store.p.getInt("tab_touch", 34)), strip = dp(store.p.getInt("tab_strip", 13));
+        int lift = dp(store.p.getInt("tab_lift", 12));
+        tabs.setFeel(touch, strip, store.p.getInt("tab_sens", 100));
+        FrameLayout.LayoutParams lp = (FrameLayout.LayoutParams) tabs.getLayoutParams();
+        lp.bottomMargin = lift;
+        tabs.setLayoutParams(lp);
+        FrameLayout.LayoutParams sp = (FrameLayout.LayoutParams) spine.getLayoutParams();
+        sp.bottomMargin = lift + Math.min(strip, touch);
+        spine.setLayoutParams(sp);
+        book.setPadding(0, 0, 0, lift + touch);
     }
 
     /** Each divider gets its own color, stepped around from the accent. */
@@ -738,6 +752,18 @@ public class MainActivity extends Activity {
             app.addView(text("Sets the first tab's color; the others step around the color wheel from it.", 11, MUTED, false));
             app.addView(slider("Binder tabs see-through", 5, 100, store.p.getInt("tab_solid", 100),
                     v -> v + "% solid", v -> { store.setInt("tab_solid", v); buildTabs(); }));
+            app.addView(text("Binder tabs touch area", 14, INK, true));
+            app.addView(slider("Touch area height", 16, 90, store.p.getInt("tab_touch", 34),
+                    v -> v + " dp", v -> { store.setInt("tab_touch", v); buildTabs(); }));
+            app.addView(text("How tall the invisible area is that catches your thumb. Bigger is easier to hit.", 11, MUTED, false));
+            app.addView(slider("Strip thickness", 4, 40, store.p.getInt("tab_strip", 13),
+                    v -> v + " dp", v -> { store.setInt("tab_strip", v); buildTabs(); }));
+            app.addView(slider("Lift above the bottom edge", 0, 80, store.p.getInt("tab_lift", 12),
+                    v -> v + " dp", v -> { store.setInt("tab_lift", v); buildTabs(); }));
+            app.addView(text("Raise the tabs if the phone's swipe-up for Home or app switching grabs your touch first.", 11, MUTED, false));
+            app.addView(slider("Slide sensitivity", 25, 300, store.p.getInt("tab_sens", 100),
+                    v -> v + "%", v -> { store.setInt("tab_sens", v); buildTabs(); }));
+            app.addView(text("Higher moves through the tabs with a shorter slide. 100% = the tab under your thumb.", 11, MUTED, false));
             app.addView(slider("See-through background", 0, 100, store.appOpacity(),
                     v -> v == 100 ? "solid" : v + "%", v -> { store.setInt("app_opacity", v); applyBg(); }));
         }
