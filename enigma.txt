@@ -1,0 +1,10 @@
+--------- beginning of main
+12-27 06:00:51.692  4732  4732 I Enigma  : Hold volume down (screen on) → Flashlight on/off
+12-27 06:00:53.926  4732  4732 I Enigma  : Double-press volume up (screen on) → Home
+12-27 06:00:58.229  4732  4732 I Enigma  : Double-tap the tap spot (screen on) → Flashlight on/off
+12-27 06:01:02.697  4732  4732 I Enigma  : Press power 3 times fast (screen on) → Flashlight on/off
+12-27 06:01:44.220  6274  6274 I Enigma  : Hold volume down (screen off) → Flashlight on/off
+12-27 06:01:47.948  6274  6274 I Enigma  : Hold volume down (screen off) → Flashlight on/off
+12-27 06:01:55.719  6274  6274 I Enigma  : Ignored in pocket: Hold volume down (screen off) → Flashlight on/off
+12-27 06:01:59.811  6274  6274 I Enigma  : Shake (screen off) → Flashlight on/off
+12-27 06:02:04.126  6274  6274 I Enigma  : Press power 3 times fast (screen off) → Flashlight on/off

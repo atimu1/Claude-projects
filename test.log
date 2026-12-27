@@ -1,0 +1,480 @@
++ adb install -r edge-gestures/app/build/outputs/apk/debug/app-debug.apk
+Performing Streamed Install
+Success
++ adb shell settings put secure enabled_accessibility_services com.edgegestures.app/com.edgegestures.app.EdgeService
++ adb shell settings put secure accessibility_enabled 1
++ adb logcat -c
++ sleep 3
++ adb shell am start -W -n com.edgegestures.app/.MainActivity
+Starting: Intent { cmp=com.edgegestures.app/.MainActivity }
+Status: ok
+LaunchState: WARM
+Activity: com.edgegestures.app/.MainActivity
+TotalTime: 5056
+WaitTime: 5270
+Complete
++ sleep 3
++ shot 01_open
++ adb exec-out screencap -p
++ tapt 'Panels tab'
++ adb shell uiautomator dump /sdcard/u.xml
++ adb exec-out cat /sdcard/u.xml
++ read X Y
+++ python3 - 'Panels tab'
++ echo 'tap Panels tab at 1027 1238'
+tap Panels tab at 1027 1238
++ '[' -n 1027 ']'
++ adb shell input tap 1027 1238
++ sleep 1.5
++ shot 02_panels
++ adb exec-out screencap -p
++ tapt 'Button Mapping tab'
++ adb shell uiautomator dump /sdcard/u.xml
++ adb exec-out cat /sdcard/u.xml
++ read X Y
+++ python3 - 'Button Mapping tab'
++ echo 'tap Button Mapping tab at 1027 1892'
+tap Button Mapping tab at 1027 1892
++ '[' -n 1027 ']'
++ adb shell input tap 1027 1892
++ sleep 1.5
++ shot 03_light
++ adb exec-out screencap -p
++ adb shell am force-stop com.edgegestures.app
++ adb shell settings put secure enabled_accessibility_services com.edgegestures.app/com.edgegestures.app.EdgeService
++ adb shell am start -W -n com.edgegestures.app/.MainActivity
+Starting: Intent { cmp=com.edgegestures.app/.MainActivity }
+Status: ok
+LaunchState: COLD
+Activity: com.edgegestures.app/.MainActivity
+TotalTime: 3700
+WaitTime: 3707
+Complete
++ sleep 3
++ shot 14_reopened
++ adb exec-out screencap -p
++ adb shell am force-stop com.edgegestures.app
++ sleep 1
++ echo '=== map things'
+=== map things
++ adb shell 'run-as com.edgegestures.app sh -c '\''cat shared_prefs/edge.xml'\'''
++ python3 -
++ adb push /tmp/edge.xml /data/local/tmp/edge.xml
+/tmp/edge.xml: 1 file pushed, 0 skipped. 55.2 MB/s (6287 bytes in 0.000s)
++ adb shell chmod 644 /data/local/tmp/edge.xml
++ adb shell 'run-as com.edgegestures.app cp /data/local/tmp/edge.xml shared_prefs/edge.xml'
++ adb shell pm grant com.edgegestures.app android.permission.POST_NOTIFICATIONS
++ svcon
++ sleep 3
++ for n in 1 2 3 4
++ adb shell settings put secure enabled_accessibility_services com.edgegestures.app/com.edgegestures.app.EdgeService
++ adb shell settings put secure accessibility_enabled 1
++ sleep 2
++ grep -q 'Bound services:.*Enigma'
++ adb shell dumpsys accessibility
++ sleep 5
++ adb shell settings get secure enabled_accessibility_services
++ grep -q Edge
++ echo service on
+service on
++ return
++ adb shell am start -W -n com.edgegestures.app/.MainActivity
+Starting: Intent { cmp=com.edgegestures.app/.MainActivity }
+Status: ok
+LaunchState: WARM
+Activity: com.edgegestures.app/.MainActivity
+TotalTime: 1764
+WaitTime: 1809
+Complete
++ sleep 3
++ adb shell getevent -p
+++ awk '/add device/{d=$NF} /KEY \(0001\)/{k=1} /^    [A-Z]+ \(000[^1]/{k=0} k && / 0072/{print d; exit}' /tmp/out/devices.txt
++ DV=/dev/input/event1
++ echo 'button device: /dev/input/event1'
+button device: /dev/input/event1
++ adb root
+restarting adbd as root
++ sleep 3
++ adb wait-for-device
++ adb shell setenforce 0
++ adb unroot
+restarting adbd as non root
++ sleep 3
++ adb wait-for-device
++ adb shell id
++ cut -c1-40
+uid=2000(shell) gid=2000(shell) groups=2
++ adb shell settings put secure camera_double_tap_power_gesture_disabled 1
++ svcon
++ sleep 3
++ for n in 1 2 3 4
++ adb shell settings put secure enabled_accessibility_services com.edgegestures.app/com.edgegestures.app.EdgeService
++ adb shell settings put secure accessibility_enabled 1
++ sleep 2
++ grep -q 'Bound services:.*Enigma'
++ adb shell dumpsys accessibility
++ sleep 5
++ adb shell settings get secure enabled_accessibility_services
++ grep -q Edge
++ echo service on
+service on
++ return
++ adb shell am start -n com.edgegestures.app/.MainActivity
+Starting: Intent { cmp=com.edgegestures.app/.MainActivity }
+Warning: Activity not started, intent has been delivered to currently running top-most instance.
++ sleep 3
++ echo '=== screen on: short presses change volume (want 2 lower)'
+=== screen on: short presses change volume (want 2 lower)
++ vol
++ grep -A12 STREAM_MUSIC:
++ adb shell dumpsys audio
++ grep -m1 streamVolume
+   streamVolume:5
+++ key 114 0.1 0.8
+++ echo 'sendevent /dev/input/event1 1 114 1; sendevent /dev/input/event1 0 0 0; sleep 0.1; sendevent /dev/input/event1 1 114 0; sendevent /dev/input/event1 0 0 0; sleep 0.8;'
+++ key 114 0.1 0.8
+++ echo 'sendevent /dev/input/event1 1 114 1; sendevent /dev/input/event1 0 0 0; sleep 0.1; sendevent /dev/input/event1 1 114 0; sendevent /dev/input/event1 0 0 0; sleep 0.8;'
++ ph 'sendevent /dev/input/event1 1 114 1; sendevent /dev/input/event1 0 0 0; sleep 0.1; sendevent /dev/input/event1 1 114 0; sendevent /dev/input/event1 0 0 0; sleep 0.8; sendevent /dev/input/event1 1 114 1; sendevent /dev/input/event1 0 0 0; sleep 0.1; sendevent /dev/input/event1 1 114 0; sendevent /dev/input/event1 0 0 0; sleep 0.8;'
++ adb shell 'sendevent /dev/input/event1 1 114 1; sendevent /dev/input/event1 0 0 0; sleep 0.1; sendevent /dev/input/event1 1 114 0; sendevent /dev/input/event1 0 0 0; sleep 0.8; sendevent /dev/input/event1 1 114 1; sendevent /dev/input/event1 0 0 0; sleep 0.1; sendevent /dev/input/event1 1 114 0; sendevent /dev/input/event1 0 0 0; sleep 0.8;'
++ sleep 1
++ vol
++ adb shell dumpsys audio
++ grep -A12 STREAM_MUSIC:
++ grep -m1 streamVolume
+   streamVolume:4
++ echo '=== screen on: hold volume down -> light, volume same'
+=== screen on: hold volume down -> light, volume same
+++ key 114 1.4
+++ echo 'sendevent /dev/input/event1 1 114 1; sendevent /dev/input/event1 0 0 0; sleep 1.4; sendevent /dev/input/event1 1 114 0; sendevent /dev/input/event1 0 0 0; sleep 0.12;'
++ ph 'sendevent /dev/input/event1 1 114 1; sendevent /dev/input/event1 0 0 0; sleep 1.4; sendevent /dev/input/event1 1 114 0; sendevent /dev/input/event1 0 0 0; sleep 0.12;'
++ adb shell 'sendevent /dev/input/event1 1 114 1; sendevent /dev/input/event1 0 0 0; sleep 1.4; sendevent /dev/input/event1 1 114 0; sendevent /dev/input/event1 0 0 0; sleep 0.12;'
++ sleep 1
++ log 2
++ adb logcat -d -s Enigma
++ tail -2
+--------- beginning of main
+12-27 06:00:51.692  4732  4732 I Enigma  : Hold volume down (screen on) → Flashlight on/off
++ vol
++ adb shell dumpsys audio
++ grep -A12 STREAM_MUSIC:
++ grep -m1 streamVolume
+   streamVolume:4
++ echo '=== screen on: double volume up -> home, volume same'
+=== screen on: double volume up -> home, volume same
+++ key 115 0.06
+++ echo 'sendevent /dev/input/event1 1 115 1; sendevent /dev/input/event1 0 0 0; sleep 0.06; sendevent /dev/input/event1 1 115 0; sendevent /dev/input/event1 0 0 0; sleep 0.12;'
+++ key 115 0.06
+++ echo 'sendevent /dev/input/event1 1 115 1; sendevent /dev/input/event1 0 0 0; sleep 0.06; sendevent /dev/input/event1 1 115 0; sendevent /dev/input/event1 0 0 0; sleep 0.12;'
++ ph 'sendevent /dev/input/event1 1 115 1; sendevent /dev/input/event1 0 0 0; sleep 0.06; sendevent /dev/input/event1 1 115 0; sendevent /dev/input/event1 0 0 0; sleep 0.12; sendevent /dev/input/event1 1 115 1; sendevent /dev/input/event1 0 0 0; sleep 0.06; sendevent /dev/input/event1 1 115 0; sendevent /dev/input/event1 0 0 0; sleep 0.12;'
++ adb shell 'sendevent /dev/input/event1 1 115 1; sendevent /dev/input/event1 0 0 0; sleep 0.06; sendevent /dev/input/event1 1 115 0; sendevent /dev/input/event1 0 0 0; sleep 0.12; sendevent /dev/input/event1 1 115 1; sendevent /dev/input/event1 0 0 0; sleep 0.06; sendevent /dev/input/event1 1 115 0; sendevent /dev/input/event1 0 0 0; sleep 0.12;'
++ sleep 1
++ log 1
++ adb logcat -d -s Enigma
++ tail -1
+12-27 06:00:53.926  4732  4732 I Enigma  : Double-press volume up (screen on) → Home
++ adb shell dumpsys window
++ grep mCurrentFocus
+  mCurrentFocus=Window{91a3834 u0 com.google.android.apps.nexuslauncher/com.google.android.apps.nexuslauncher.NexusLauncherActivity}
++ vol
++ grep -A12 STREAM_MUSIC:
++ adb shell dumpsys audio
++ grep -m1 streamVolume
+   streamVolume:4
++ echo '=== single volume up still works'
+=== single volume up still works
+++ key 115 0.06
+++ echo 'sendevent /dev/input/event1 1 115 1; sendevent /dev/input/event1 0 0 0; sleep 0.06; sendevent /dev/input/event1 1 115 0; sendevent /dev/input/event1 0 0 0; sleep 0.12;'
++ ph 'sendevent /dev/input/event1 1 115 1; sendevent /dev/input/event1 0 0 0; sleep 0.06; sendevent /dev/input/event1 1 115 0; sendevent /dev/input/event1 0 0 0; sleep 0.12;'
++ adb shell 'sendevent /dev/input/event1 1 115 1; sendevent /dev/input/event1 0 0 0; sleep 0.06; sendevent /dev/input/event1 1 115 0; sendevent /dev/input/event1 0 0 0; sleep 0.12;'
++ sleep 1
++ vol
++ adb shell dumpsys audio
++ grep -A12 STREAM_MUSIC:
++ grep -m1 streamVolume
+   streamVolume:4
++ echo '=== tap spot'
+=== tap spot
++ adb shell 'input tap 540 100; input tap 540 100'
++ sleep 1
++ log 1
++ tail -1
++ adb logcat -d -s Enigma
+12-27 06:00:58.229  4732  4732 I Enigma  : Double-tap the tap spot (screen on) → Flashlight on/off
++ echo '=== power x3'
+=== power x3
+++ key 116 0.06 0.45
+++ echo 'sendevent /dev/input/event1 1 116 1; sendevent /dev/input/event1 0 0 0; sleep 0.06; sendevent /dev/input/event1 1 116 0; sendevent /dev/input/event1 0 0 0; sleep 0.45;'
+++ key 116 0.06 0.45
+++ echo 'sendevent /dev/input/event1 1 116 1; sendevent /dev/input/event1 0 0 0; sleep 0.06; sendevent /dev/input/event1 1 116 0; sendevent /dev/input/event1 0 0 0; sleep 0.45;'
+++ key 116 0.06 0.45
+++ echo 'sendevent /dev/input/event1 1 116 1; sendevent /dev/input/event1 0 0 0; sleep 0.06; sendevent /dev/input/event1 1 116 0; sendevent /dev/input/event1 0 0 0; sleep 0.45;'
++ ph 'sendevent /dev/input/event1 1 116 1; sendevent /dev/input/event1 0 0 0; sleep 0.06; sendevent /dev/input/event1 1 116 0; sendevent /dev/input/event1 0 0 0; sleep 0.45; sendevent /dev/input/event1 1 116 1; sendevent /dev/input/event1 0 0 0; sleep 0.06; sendevent /dev/input/event1 1 116 0; sendevent /dev/input/event1 0 0 0; sleep 0.45; sendevent /dev/input/event1 1 116 1; sendevent /dev/input/event1 0 0 0; sleep 0.06; sendevent /dev/input/event1 1 116 0; sendevent /dev/input/event1 0 0 0; sleep 0.45;'
++ adb shell 'sendevent /dev/input/event1 1 116 1; sendevent /dev/input/event1 0 0 0; sleep 0.06; sendevent /dev/input/event1 1 116 0; sendevent /dev/input/event1 0 0 0; sleep 0.45; sendevent /dev/input/event1 1 116 1; sendevent /dev/input/event1 0 0 0; sleep 0.06; sendevent /dev/input/event1 1 116 0; sendevent /dev/input/event1 0 0 0; sleep 0.45; sendevent /dev/input/event1 1 116 1; sendevent /dev/input/event1 0 0 0; sleep 0.06; sendevent /dev/input/event1 1 116 0; sendevent /dev/input/event1 0 0 0; sleep 0.45;'
++ sleep 3
++ log 2
++ adb logcat -d -s Enigma
++ tail -2
+12-27 06:00:58.229  4732  4732 I Enigma  : Double-tap the tap spot (screen on) → Flashlight on/off
+12-27 06:01:02.697  4732  4732 I Enigma  : Press power 3 times fast (screen on) → Flashlight on/off
++ adb logcat -d -s EnigmaFlip
++ adb logcat -d
++ grep -i 'powermanagerservice.*\(Going to sleep\|Waking up\|sleep\)'
++ tail -8
+12-27 06:00:59.819   521   541 I PowerManagerService: Going to sleep due to power_button (uid 1000, screenOffTimeout=2147483647, activityTimeoutWM=-1, maxDimRatio=0.20000005, maxDimDur=7000)...
+12-27 06:01:00.515   521   625 I PowerManagerService: Waking up from Dozing (uid=1000, reason=WAKE_REASON_POWER_BUTTON, details=android.policy:POWER)...
+12-27 06:01:02.092   521   541 I PowerManagerService: Going to sleep due to power_button (uid 1000, screenOffTimeout=2147483647, activityTimeoutWM=-1, maxDimRatio=0.20000005, maxDimDur=7000)...
+12-27 06:01:02.197   521   568 I PowerManagerService: Sleeping (uid 1000)...
++ echo '=== Shizuku'
+=== Shizuku
++ S=moe.shizuku.privileged.api
++ U=https://github.com/RikkaApps/Shizuku/releases/download/v13.6.0/shizuku-v13.6.0.r1086.2650830c-release.apk
++ curl -sL -o /tmp/sz.apk https://github.com/RikkaApps/Shizuku/releases/download/v13.6.0/shizuku-v13.6.0.r1086.2650830c-release.apk
++ adb install -r -g /tmp/sz.apk
+Performing Streamed Install
+Success
++ adb shell input keyevent WAKEUP
++ adb shell wm dismiss-keyguard
++ adb shell pm grant com.edgegestures.app moe.shizuku.manager.permission.API_V23
+++ adb shell pm path moe.shizuku.privileged.api
+++ sed 's/package://;s/base.apk//'
+++ tr -d '\r'
++ L=/data/app/~~QY4ftIWxPQskMlxA3yERbg==/moe.shizuku.privileged.api-N7GktjD2aE97Xu5msMRVZA==/
++ adb shell 'ls /data/app/~~QY4ftIWxPQskMlxA3yERbg==/moe.shizuku.privileged.api-N7GktjD2aE97Xu5msMRVZA==//lib/*; /data/app/~~QY4ftIWxPQskMlxA3yERbg==/moe.shizuku.privileged.api-N7GktjD2aE97Xu5msMRVZA==//lib/x86_64/libshizuku.so'
++ tail -15
+libadb.so
+librish.so
+libshizuku.so
+info: starter begin
+info: killing old process...
+info: apk path is /data/app/~~QY4ftIWxPQskMlxA3yERbg==/moe.shizuku.privileged.api-N7GktjD2aE97Xu5msMRVZA==/base.apk
+info: starting server...
+info: shizuku_server pid is 6221
+info: shizuku_starter exit with 0
++ sleep 3
++ adb shell am force-stop com.edgegestures.app
++ svcon
++ sleep 3
++ for n in 1 2 3 4
++ adb shell settings put secure enabled_accessibility_services com.edgegestures.app/com.edgegestures.app.EdgeService
++ adb shell settings put secure accessibility_enabled 1
++ sleep 2
++ adb shell dumpsys accessibility
++ grep -q 'Bound services:.*Enigma'
++ sleep 5
++ adb shell settings get secure enabled_accessibility_services
++ grep -q Edge
++ echo service on
+service on
++ return
++ adb shell am start -W -n com.edgegestures.app/.MainActivity
+Starting: Intent { cmp=com.edgegestures.app/.MainActivity }
+Status: ok
+LaunchState: WARM
+Activity: com.edgegestures.app/.MainActivity
+TotalTime: 1976
+WaitTime: 2045
+Complete
++ sleep 3
++ tapt 'Button Mapping tab'
++ adb shell uiautomator dump /sdcard/u.xml
++ adb exec-out cat /sdcard/u.xml
++ read X Y
+++ python3 - 'Button Mapping tab'
++ echo 'tap Button Mapping tab at 1027 1892'
+tap Button Mapping tab at 1027 1892
++ '[' -n 1027 ']'
++ adb shell input tap 1027 1892
++ sleep 1.5
++ tapt Feel
++ adb shell uiautomator dump /sdcard/u.xml
++ adb exec-out cat /sdcard/u.xml
++ read X Y
+++ python3 - Feel
++ echo 'tap Feel at 151 1758'
+tap Feel at 151 1758
++ '[' -n 151 ']'
++ adb shell input tap 151 1758
++ sleep 1.5
++ shot 04_setup_ready
++ adb exec-out screencap -p
++ echo '=== SCREEN OFF'
+=== SCREEN OFF
++ adb shell input keyevent SLEEP
++ sleep 5
++ adb shell dumpsys power
++ grep mWakefulness=
+  mWakefulness=Asleep
++ adb shell ps -Af
++ grep -i keyreader
+shell         6517  6221 4 06:01:38 ?     00:00:00 app_process /system/bin com.edgegestures.app.KeyReader
++ echo '--- hold volume down (want: light)'
+--- hold volume down (want: light)
+++ key 114 1.3
+++ echo 'sendevent /dev/input/event1 1 114 1; sendevent /dev/input/event1 0 0 0; sleep 1.3; sendevent /dev/input/event1 1 114 0; sendevent /dev/input/event1 0 0 0; sleep 0.12;'
++ ph 'sendevent /dev/input/event1 1 114 1; sendevent /dev/input/event1 0 0 0; sleep 1.3; sendevent /dev/input/event1 1 114 0; sendevent /dev/input/event1 0 0 0; sleep 0.12;'
++ adb shell 'sendevent /dev/input/event1 1 114 1; sendevent /dev/input/event1 0 0 0; sleep 1.3; sendevent /dev/input/event1 1 114 0; sendevent /dev/input/event1 0 0 0; sleep 0.12;'
++ sleep 2
++ log 2
++ adb logcat -d -s Enigma
++ tail -2
+12-27 06:01:02.697  4732  4732 I Enigma  : Press power 3 times fast (screen on) → Flashlight on/off
+12-27 06:01:44.220  6274  6274 I Enigma  : Hold volume down (screen off) → Flashlight on/off
++ torch
++ adb logcat -d
++ grep -i torch
++ tail -2
+12-27 06:01:44.220   462   514 I CameraService: onTorchStatusChangedLocked: Torch status changed for cameraId=1, newStatus=2
+12-27 06:01:44.220   462   514 I CameraService: turnOnTorchWithStrengthLevel: Torch strength for camera id 1 changed to 10 for client PID 6274
++ echo '--- same again (want: light off)'
+--- same again (want: light off)
+++ key 114 1.3
+++ echo 'sendevent /dev/input/event1 1 114 1; sendevent /dev/input/event1 0 0 0; sleep 1.3; sendevent /dev/input/event1 1 114 0; sendevent /dev/input/event1 0 0 0; sleep 0.12;'
++ ph 'sendevent /dev/input/event1 1 114 1; sendevent /dev/input/event1 0 0 0; sleep 1.3; sendevent /dev/input/event1 1 114 0; sendevent /dev/input/event1 0 0 0; sleep 0.12;'
++ adb shell 'sendevent /dev/input/event1 1 114 1; sendevent /dev/input/event1 0 0 0; sleep 1.3; sendevent /dev/input/event1 1 114 0; sendevent /dev/input/event1 0 0 0; sleep 0.12;'
++ sleep 2
++ log 2
++ adb logcat -d -s Enigma
++ tail -2
+12-27 06:01:44.220  6274  6274 I Enigma  : Hold volume down (screen off) → Flashlight on/off
+12-27 06:01:47.948  6274  6274 I Enigma  : Hold volume down (screen off) → Flashlight on/off
++ torch
++ adb logcat -d
++ grep -i torch
++ tail -2
+12-27 06:01:50.869  5500  5500 I Fido    : [CableAuthenticatorChimeraService] Registering broadcast receiver.
+12-27 06:01:50.883  5500  5500 I Fido    : [AuthenticatorChimeraService] Unregistered the broadcast receiver [CONTEXT service_id=287 ]
++ echo '--- two quick bumps (want: nothing new)'
+--- two quick bumps (want: nothing new)
+++ key 114 0.08
+++ echo 'sendevent /dev/input/event1 1 114 1; sendevent /dev/input/event1 0 0 0; sleep 0.08; sendevent /dev/input/event1 1 114 0; sendevent /dev/input/event1 0 0 0; sleep 0.12;'
+++ key 114 0.08
+++ echo 'sendevent /dev/input/event1 1 114 1; sendevent /dev/input/event1 0 0 0; sleep 0.08; sendevent /dev/input/event1 1 114 0; sendevent /dev/input/event1 0 0 0; sleep 0.12;'
++ ph 'sendevent /dev/input/event1 1 114 1; sendevent /dev/input/event1 0 0 0; sleep 0.08; sendevent /dev/input/event1 1 114 0; sendevent /dev/input/event1 0 0 0; sleep 0.12; sendevent /dev/input/event1 1 114 1; sendevent /dev/input/event1 0 0 0; sleep 0.08; sendevent /dev/input/event1 1 114 0; sendevent /dev/input/event1 0 0 0; sleep 0.12;'
++ adb shell 'sendevent /dev/input/event1 1 114 1; sendevent /dev/input/event1 0 0 0; sleep 0.08; sendevent /dev/input/event1 1 114 0; sendevent /dev/input/event1 0 0 0; sleep 0.12; sendevent /dev/input/event1 1 114 1; sendevent /dev/input/event1 0 0 0; sleep 0.08; sendevent /dev/input/event1 1 114 0; sendevent /dev/input/event1 0 0 0; sleep 0.12;'
++ sleep 2
++ log 1
++ adb logcat -d -s Enigma
++ tail -1
+12-27 06:01:47.948  6274  6274 I Enigma  : Hold volume down (screen off) → Flashlight on/off
++ adb shell dumpsys power
++ grep mWakefulness=
+  mWakefulness=Asleep
++ echo '--- pocket: something over the screen (want: ignored)'
+--- pocket: something over the screen (want: ignored)
++ adb emu sensor set proximity 0
+OK
++ sleep 1
+++ key 114 1.3
+++ echo 'sendevent /dev/input/event1 1 114 1; sendevent /dev/input/event1 0 0 0; sleep 1.3; sendevent /dev/input/event1 1 114 0; sendevent /dev/input/event1 0 0 0; sleep 0.12;'
++ ph 'sendevent /dev/input/event1 1 114 1; sendevent /dev/input/event1 0 0 0; sleep 1.3; sendevent /dev/input/event1 1 114 0; sendevent /dev/input/event1 0 0 0; sleep 0.12;'
++ adb shell 'sendevent /dev/input/event1 1 114 1; sendevent /dev/input/event1 0 0 0; sleep 1.3; sendevent /dev/input/event1 1 114 0; sendevent /dev/input/event1 0 0 0; sleep 0.12;'
++ sleep 2
++ log 1
++ adb logcat -d -s Enigma
++ tail -1
+12-27 06:01:55.719  6274  6274 I Enigma  : Ignored in pocket: Hold volume down (screen off) → Flashlight on/off
++ adb emu sensor set proximity 5
+OK
++ echo '--- shake'
+--- shake
++ for n in 1 2 3 4 5 6
++ adb emu sensor set acceleration 25:0:9.8
+OK
++ sleep 0.1
++ adb emu sensor set acceleration -25:0:9.8
+OK
++ sleep 0.1
++ for n in 1 2 3 4 5 6
++ adb emu sensor set acceleration 25:0:9.8
+OK
++ sleep 0.1
++ adb emu sensor set acceleration -25:0:9.8
+OK
++ sleep 0.1
++ for n in 1 2 3 4 5 6
++ adb emu sensor set acceleration 25:0:9.8
+OK
++ sleep 0.1
++ adb emu sensor set acceleration -25:0:9.8
+OK
++ sleep 0.1
++ for n in 1 2 3 4 5 6
++ adb emu sensor set acceleration 25:0:9.8
+OK
++ sleep 0.1
++ adb emu sensor set acceleration -25:0:9.8
+OK
++ sleep 0.1
++ for n in 1 2 3 4 5 6
++ adb emu sensor set acceleration 25:0:9.8
+OK
++ sleep 0.1
++ adb emu sensor set acceleration -25:0:9.8
+OK
++ sleep 0.1
++ for n in 1 2 3 4 5 6
++ adb emu sensor set acceleration 25:0:9.8
+OK
++ sleep 0.1
++ adb emu sensor set acceleration -25:0:9.8
+OK
++ sleep 0.1
++ adb emu sensor set acceleration 0:0:9.8
+OK
++ sleep 1
++ log 1
++ adb logcat -d -s Enigma
++ tail -1
+12-27 06:01:59.811  6274  6274 I Enigma  : Shake (screen off) → Flashlight on/off
++ echo '--- power x3 from dark'
+--- power x3 from dark
+++ key 116 0.06 0.45
+++ echo 'sendevent /dev/input/event1 1 116 1; sendevent /dev/input/event1 0 0 0; sleep 0.06; sendevent /dev/input/event1 1 116 0; sendevent /dev/input/event1 0 0 0; sleep 0.45;'
+++ key 116 0.06 0.45
+++ echo 'sendevent /dev/input/event1 1 116 1; sendevent /dev/input/event1 0 0 0; sleep 0.06; sendevent /dev/input/event1 1 116 0; sendevent /dev/input/event1 0 0 0; sleep 0.45;'
+++ key 116 0.06 0.45
+++ echo 'sendevent /dev/input/event1 1 116 1; sendevent /dev/input/event1 0 0 0; sleep 0.06; sendevent /dev/input/event1 1 116 0; sendevent /dev/input/event1 0 0 0; sleep 0.45;'
++ ph 'sendevent /dev/input/event1 1 116 1; sendevent /dev/input/event1 0 0 0; sleep 0.06; sendevent /dev/input/event1 1 116 0; sendevent /dev/input/event1 0 0 0; sleep 0.45; sendevent /dev/input/event1 1 116 1; sendevent /dev/input/event1 0 0 0; sleep 0.06; sendevent /dev/input/event1 1 116 0; sendevent /dev/input/event1 0 0 0; sleep 0.45; sendevent /dev/input/event1 1 116 1; sendevent /dev/input/event1 0 0 0; sleep 0.06; sendevent /dev/input/event1 1 116 0; sendevent /dev/input/event1 0 0 0; sleep 0.45;'
++ adb shell 'sendevent /dev/input/event1 1 116 1; sendevent /dev/input/event1 0 0 0; sleep 0.06; sendevent /dev/input/event1 1 116 0; sendevent /dev/input/event1 0 0 0; sleep 0.45; sendevent /dev/input/event1 1 116 1; sendevent /dev/input/event1 0 0 0; sleep 0.06; sendevent /dev/input/event1 1 116 0; sendevent /dev/input/event1 0 0 0; sleep 0.45; sendevent /dev/input/event1 1 116 1; sendevent /dev/input/event1 0 0 0; sleep 0.06; sendevent /dev/input/event1 1 116 0; sendevent /dev/input/event1 0 0 0; sleep 0.45;'
++ sleep 3
++ log 1
++ adb logcat -d -s Enigma
++ tail -1
+12-27 06:02:04.126  6274  6274 I Enigma  : Press power 3 times fast (screen off) → Flashlight on/off
++ adb logcat -d -s EnigmaFlip
++ tail -4
++ echo '--- screen back on: reader stops'
+--- screen back on: reader stops
++ adb shell input keyevent WAKEUP
++ sleep 3
++ adb shell ps -Af
++ grep -i keyreader
++ adb shell wm dismiss-keyguard
++ sleep 1
++ adb shell am start -W -n com.edgegestures.app/.MainActivity
+Starting: Intent { cmp=com.edgegestures.app/.MainActivity }
+Warning: Activity not started, intent has been delivered to currently running top-most instance.
+Status: ok
+LaunchState: UNKNOWN (0)
+Activity: com.edgegestures.app/.MainActivity
+TotalTime: 0
+WaitTime: 6
+Complete
++ sleep 2
++ tapt Refresh
++ adb shell uiautomator dump /sdcard/u.xml
++ adb exec-out cat /sdcard/u.xml
++ read X Y
+++ python3 - Refresh
++ echo 'tap Refresh at  '
+tap Refresh at  
++ '[' -n '' ']'
++ sleep 1.5
++ shot 05_noticed
++ adb exec-out screencap -p
++ adb logcat -d -s Enigma
++ echo '=== crashes'
+=== crashes
++ adb logcat -d
++ grep -A25 'FATAL EXCEPTION'
++ head -80
