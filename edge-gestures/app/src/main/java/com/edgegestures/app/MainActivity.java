@@ -29,6 +29,7 @@ import android.view.View;
 import android.view.ViewGroup;
 import android.widget.Button;
 import android.widget.EditText;
+import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.SeekBar;
@@ -44,7 +45,8 @@ import java.util.List;
 import java.util.Set;
 
 /**
- * Three binder tabs stick out of the right side: Edge Gestures, Panels and Button Mapping.
+ * Binder tabs down the right side: Edge Gestures, Panels, Button Mapping and App. They sit slim;
+ * touch them and they pop out into a wheel you slide your thumb along.
  * Each has its own list down the left, and the chosen item's options fill the page.
  */
 public class MainActivity extends Activity {
@@ -53,7 +55,8 @@ public class MainActivity extends Activity {
     interface Fmt { String f(int v); }
     interface Pick { void pick(String code); }
 
-    static final int GESTURES = 0, PANELS = 1, BUTTONS = 2;
+    static final int GESTURES = 0, PANELS = 1, BUTTONS = 2, APP = 3;
+    static final String[] TAB_NAMES = {"Edge Gestures", "Panels", "Button Mapping", "App"};
     static final int TAB_UPDATE = -2;
     private static final int TAB_FEEL = -1, TAB_FX = -3, PTAB_LOOK = -10, PTAB_FX = -11;
     private static final int REQ_BIND = 71, REQ_CONFIG = 72, REQ_CLOUD_NEW = 73, REQ_CLOUD_OPEN = 74;
@@ -62,7 +65,9 @@ public class MainActivity extends Activity {
     /** Which binder tab is open. The app always starts on Edge Gestures. */
     private int mode = GESTURES;
     private final ButtonsTab buttonsTab = new ButtonsTab(this);
-    private LinearLayout tabs;
+    private TabWheel tabs;
+    private boolean appSeen;
+    private FrameLayout bookFrame;
     private int ptab = 0;
     private List<Panel> panels;
     private android.appwidget.AppWidgetHost whost;
@@ -137,14 +142,17 @@ public class MainActivity extends Activity {
         rightCol.addView(sticky, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         rightCol.addView(paneScroll, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1));
         body.addView(rightCol, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1));
-        tabs = new LinearLayout(this);
-        tabs.setOrientation(LinearLayout.VERTICAL);
+        tabs = new TabWheel(this, dp(13));
         book = new LinearLayout(this);
         book.setOrientation(LinearLayout.HORIZONTAL);
         book.addView(body, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1));
         spine = new View(this);
         book.addView(spine, new LinearLayout.LayoutParams(dp(3), ViewGroup.LayoutParams.MATCH_PARENT));
-        book.addView(tabs, new LinearLayout.LayoutParams(dp(38), ViewGroup.LayoutParams.MATCH_PARENT));
+        book.addView(new View(this), new LinearLayout.LayoutParams(dp(13), ViewGroup.LayoutParams.MATCH_PARENT));
+        // the tabs float over the page so they can pop out over it
+        bookFrame = new FrameLayout(this);
+        bookFrame.addView(book, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        bookFrame.addView(tabs, new FrameLayout.LayoutParams(dp(13), ViewGroup.LayoutParams.MATCH_PARENT, Gravity.END));
         root.setOnApplyWindowInsetsListener((v, in) -> {
             root.setPadding(0, in.getSystemWindowInsetTop() + dp(6), 0, in.getSystemWindowInsetBottom());
             return in;
@@ -223,13 +231,15 @@ public class MainActivity extends Activity {
         root.removeAllViews();
         root.addView(topBar());
         if (!serviceOn()) root.addView(setupBanner());
-        root.addView(book, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1));
+        root.addView(bookFrame, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1));
         buildTabs();
         buildRail();
         pane.removeAllViews();
         sticky.removeAllViews();
         preview = null;
-        if (mode == BUTTONS) {
+        if (mode == APP) {
+            appTab();
+        } else if (mode == BUTTONS) {
             if (buttonsTab.tab == TAB_UPDATE) updateTab();
             else buttonsTab.pane(pane);
         } else if (mode == PANELS) {
@@ -252,7 +262,7 @@ public class MainActivity extends Activity {
         bar.setOrientation(LinearLayout.HORIZONTAL);
         bar.setGravity(Gravity.CENTER_VERTICAL);
         bar.setPadding(dp(14), dp(2), dp(12), dp(6));
-        bar.addView(text("Enigmanifesicate", 18, INK, true), weight(1));
+        bar.addView(text(store.name(), 18, INK, true), weight(1));
         boolean testing = store.p.getBoolean("test_mode", false);
         TextView test = text(testing ? "● Testing" : "Test", 13, testing ? (isLight(BTN) ? 0xFF1F2933 : 0xFFFFFFFF) : INK, true);
         test.setPadding(dp(14), dp(8), dp(14), dp(8));
@@ -294,7 +304,7 @@ public class MainActivity extends Activity {
         LinearLayout card = card();
         ((LinearLayout.LayoutParams) card.getLayoutParams()).setMargins(dp(10), 0, dp(10), dp(6));
         card.addView(text("Not turned on yet", 16, ACCENT, true));
-        card.addView(text("Turn on Enigmanifesicate in Accessibility settings (Honor: Accessibility → Installed services). If it's greyed out, open App info → ⋮ → Allow restricted settings first.", 13, INK, false));
+        card.addView(text("Turn on " + store.name() + " in Accessibility settings (Honor: Accessibility → Installed services). If it's greyed out, open App info → ⋮ → Allow restricted settings first.", 13, INK, false));
         LinearLayout row = new LinearLayout(this);
         row.addView(button("Accessibility settings", v ->
                 startActivity(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)), true), weight(1));
@@ -307,24 +317,16 @@ public class MainActivity extends Activity {
     // ---------------------------------------------------------------- left tabs
 
     private void buildTabs() {
-        String[] labels = {"Edge Gestures", "Panels", "Button Mapping"};
-        tabs.removeAllViews();
+        int n = TAB_NAMES.length;
         int alpha = Math.round(store.p.getInt("tab_solid", 100) * 2.55f);
-        for (int i = 0; i < labels.length; i++) {
+        int[] fills = new int[n], inks = new int[n];
+        for (int i = 0; i < n; i++) {
             boolean sel = i == mode;
             int c = tabColor(i);
-            int fill = sel ? c | 0xFF000000 : (dim(c, 62) & 0xFFFFFF) | (alpha << 24);
-            int ink = sel ? (isLight(c) ? 0xFF1F2933 : 0xFFFFFFFF) : alpha < 128 ? INK : isLight(dim(c, 62)) ? 0xFF1F2933 : 0xFFFFFFFF;
-            BinderTab t = new BinderTab(this, labels[i], sel, fill, ink);
-            final int to = i;
-            t.setOnClickListener(v -> openMode(to));
-            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1);
-            lp.setMargins(0, dp(i == 0 ? 4 : 1), 0, dp(1));
-            lp.height = 0;
-            tabs.addView(t, lp);
+            fills[i] = sel ? c | 0xFF000000 : (dim(c, 62) & 0xFFFFFF) | (alpha << 24);
+            inks[i] = isLight(c) ? 0xFF1F2933 : 0xFFFFFFFF;
         }
-        // a little page left showing below the last tab
-        tabs.addView(new View(this), new LinearLayout.LayoutParams(1, dp(20)));
+        tabs.setTabs(TAB_NAMES, fills, inks, mode, this::openMode);
         spine.setBackgroundColor(tabColor(mode) | 0xFF000000);
     }
 
@@ -347,6 +349,7 @@ public class MainActivity extends Activity {
         rail.removeAllViews();
         if (mode == PANELS) { buildPanelRail(); return; }
         if (mode == BUTTONS) { buttonsTab.rail(rail); return; }
+        if (mode == APP) { rail.addView(text("App", 14, INK, true)); rail.addView(text("Colors and name for the whole app.", 11, MUTED, false)); return; }
 
         Switch all = new Switch(this);
         all.setText("All on");
@@ -705,7 +708,22 @@ public class MainActivity extends Activity {
             }
         }
 
-        LinearLayout app = section("appcolors", "App colors", null);
+        pane.addView(button("Reset to the starting layout (2 left, 2 right)", v -> dialog()
+                .setTitle("Reset all bars and colors?")
+                .setPositiveButton("Reset", (d, w) -> {
+                    zones = Store.defaults();
+                    store.saveZones(zones);
+                    store.p.edit().remove("app_bg").remove("accent").remove("app_opacity").apply();
+                    select(0);
+                }).setNegativeButton("Cancel", null).show(), false));
+    }
+
+    // ---------------------------------------------------------------- App tab
+
+    /** App colors first, then the app's name. */
+    private void appTab() {
+        if (!appSeen) { appSeen = true; open.add("appcolors"); open.add("appname"); }
+        LinearLayout app = section("appcolors", "App colors", "background, accent, see-through");
         if (app != null) {
             app.addView(text("Background", 13, MUTED, false));
             app.addView(colorSlider(store.appBg(), c -> store.setInt("app_bg", c)));
@@ -720,14 +738,47 @@ public class MainActivity extends Activity {
                     v -> v == 100 ? "solid" : v + "%", v -> { store.setInt("app_opacity", v); applyBg(); }));
         }
 
-        pane.addView(button("Reset to the starting layout (2 left, 2 right)", v -> dialog()
-                .setTitle("Reset all bars and colors?")
-                .setPositiveButton("Reset", (d, w) -> {
-                    zones = Store.defaults();
-                    store.saveZones(zones);
-                    store.p.edit().remove("app_bg").remove("accent").remove("app_opacity").apply();
-                    select(0);
-                }).setNegativeButton("Cancel", null).show(), false));
+        LinearLayout nm = section("appname", "App name", store.name());
+        if (nm != null) {
+            EditText in = new EditText(this);
+            in.setSingleLine(true);
+            in.setText(store.name());
+            in.setSelectAllOnFocus(true);
+            in.setTextColor(INK);
+            in.setHintTextColor(MUTED);
+            in.setHint(Store.DEFAULT_NAME);
+            in.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_DONE);
+            nm.addView(in);
+            Runnable submit = () -> {
+                String v = in.getText().toString().trim();
+                store.p.edit().putString("app_name", v).apply();
+                renamePinnedShortcut();
+                ((android.view.inputmethod.InputMethodManager) getSystemService(INPUT_METHOD_SERVICE))
+                        .hideSoftInputFromWindow(in.getWindowToken(), 0);
+                Toast.makeText(this, "Renamed to " + store.name(), Toast.LENGTH_SHORT).show();
+                build(false);
+            };
+            in.setOnEditorActionListener((v, id, ev) -> { submit.run(); return true; });
+            LinearLayout row = new LinearLayout(this);
+            row.addView(button("Submit", v -> submit.run(), true), weight(1));
+            row.addView(button("Back to " + Store.DEFAULT_NAME, v -> { in.setText(""); submit.run(); }, false), weight(1));
+            nm.addView(row);
+            nm.addView(text("Changes the name at the top of the app, in its messages and on the Home Screen shortcut (if you added one). The name under the app icon and in Accessibility settings is fixed when the app is built: once you settle on a name, tell Claude and it goes in the next update.", 11, MUTED, false));
+        }
+    }
+
+    /** A pinned Home Screen shortcut can be relabeled in place. */
+    private void renamePinnedShortcut() {
+        try {
+            ShortcutManager sm = getSystemService(ShortcutManager.class);
+            if (sm == null) return;
+            List<ShortcutInfo> up = new ArrayList<>();
+            for (ShortcutInfo si : sm.getPinnedShortcuts())
+                if ("open".equals(si.getId()))
+                    up.add(new ShortcutInfo.Builder(this, "open").setShortLabel(store.name())
+                            .setIntent(new Intent(this, MainActivity.class).setAction(Intent.ACTION_MAIN)).build());
+            if (!up.isEmpty()) sm.updateShortcuts(up);
+        } catch (Exception ignored) { }
     }
 
     private void pickExcluded() {
@@ -1194,7 +1245,7 @@ public class MainActivity extends Activity {
         tryIt.setOnClickListener(v -> {
             savePanels();
             if (EdgeService.instance == null) {
-                Toast.makeText(this, "Turn on Enigmanifesicate in Accessibility settings first", Toast.LENGTH_LONG).show();
+                Toast.makeText(this, "Turn on " + store.name() + " in Accessibility settings first", Toast.LENGTH_LONG).show();
                 return;
             }
             EdgeService.instance.openPanelFrom(p.id, p.side == Panel.FOLLOW ? Zone.RIGHT : p.side);
@@ -1815,7 +1866,7 @@ public class MainActivity extends Activity {
         if (!panels.isEmpty()) {
             pane.addView(button("Open a panel to try it", v -> {
                 if (EdgeService.instance == null) {
-                    Toast.makeText(this, "Turn on Enigmanifesicate in Accessibility settings first", Toast.LENGTH_LONG).show();
+                    Toast.makeText(this, "Turn on " + store.name() + " in Accessibility settings first", Toast.LENGTH_LONG).show();
                     return;
                 }
                 EdgeService.instance.openPanelFrom(panels.get(0).id, Zone.RIGHT);
@@ -1850,7 +1901,7 @@ public class MainActivity extends Activity {
         }
         Intent i = new Intent(this, MainActivity.class).setAction(Intent.ACTION_MAIN);
         ShortcutInfo si = new ShortcutInfo.Builder(this, "open")
-                .setShortLabel("Enigmanifesicate")
+                .setShortLabel(store.name())
                 .setIcon(Icon.createWithResource(this, R.drawable.ic_launcher))
                 .setIntent(i)
                 .build();
@@ -1862,7 +1913,7 @@ public class MainActivity extends Activity {
         if (m.isRequestPinAppWidgetSupported()) {
             m.requestPinAppWidget(new ComponentName(this, ToggleWidget.class), null, null);
         } else {
-            Toast.makeText(this, "Long-press your Home Screen → Widgets → Enigmanifesicate", Toast.LENGTH_LONG).show();
+            Toast.makeText(this, "Long-press your Home Screen → Widgets → " + store.name(), Toast.LENGTH_LONG).show();
         }
     }
 
@@ -1888,7 +1939,7 @@ public class MainActivity extends Activity {
 
     private void installUpdate() {
         if (!Updater.ensurePermission(this)) {
-            setUpd("Allow installs for Enigmanifesicate, then come back to this tab");
+            setUpd("Allow installs for " + store.name() + ", then come back to this tab");
             return;
         }
         updating = true;

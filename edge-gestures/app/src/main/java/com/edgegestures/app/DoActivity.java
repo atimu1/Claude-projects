@@ -14,7 +14,7 @@ public class DoActivity extends Activity {
         if (Intent.ACTION_ASSIST.equals(getIntent().getAction())) {
             String code = new Store(this).btn("PH", true);
             if ("flash".equals(code)) Torch.toggle(this);
-            else if (EdgeService.instance == null) Toast.makeText(this, "Turn on Enigmanifesicate in Accessibility settings first", Toast.LENGTH_LONG).show();
+            else if (EdgeService.instance == null) Toast.makeText(this, "Turn on " + Store.name(this) + " in Accessibility settings first", Toast.LENGTH_LONG).show();
             else if (code.isEmpty()) Toast.makeText(this, "Nothing set for Hold power yet", Toast.LENGTH_SHORT).show();
             else EdgeService.instance.buttons.fire("PH", true);
         } else {

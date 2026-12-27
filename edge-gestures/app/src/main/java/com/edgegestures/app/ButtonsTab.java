@@ -210,7 +210,7 @@ final class ButtonsTab {
     private void pinWidget() {
         AppWidgetManager m = AppWidgetManager.getInstance(a);
         if (m.isRequestPinAppWidgetSupported()) m.requestPinAppWidget(new ComponentName(a, FlashWidget.class), null, null);
-        else Toast.makeText(a, "Long-press your Home Screen → Widgets → Enigmanifesicate", Toast.LENGTH_LONG).show();
+        else Toast.makeText(a, "Long-press your Home Screen → Widgets → " + Store.name(a), Toast.LENGTH_LONG).show();
     }
 
     private void pinShortcut() {
@@ -265,7 +265,7 @@ final class ButtonsTab {
         c.addView(a.button(on ? "Done" : "Start looking", v -> {
             ButtonEngine.learning = !on;
             if (EdgeService.instance != null && EdgeService.instance.buttons != null) EdgeService.instance.buttons.refresh();
-            else Toast.makeText(a, "Turn on Enigmanifesicate in Accessibility settings first", Toast.LENGTH_LONG).show();
+            else Toast.makeText(a, "Turn on " + Store.name(a) + " in Accessibility settings first", Toast.LENGTH_LONG).show();
             a.build(false);
         }, true));
         pane.addView(c);

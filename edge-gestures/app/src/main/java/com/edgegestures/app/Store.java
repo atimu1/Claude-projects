@@ -20,6 +20,16 @@ final class Store {
     final SharedPreferences p;
     private final Context ctx;
 
+    static final String DEFAULT_NAME = "Enigmanifesicate";
+
+    /** The app's name as you set it in the App tab (the Home Screen label stays as built). */
+    static String name(Context c) {
+        String n = c.getApplicationContext().getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString("app_name", null);
+        return n == null || n.trim().isEmpty() ? DEFAULT_NAME : n.trim();
+    }
+
+    String name() { return name(ctx); }
+
     Store(Context c) {
         ctx = c.getApplicationContext();
         p = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
