@@ -53,6 +53,9 @@ final class Look {
 
     /** Press area compared with the bubble's body, in dp: below 0 is smaller, above 0 bigger (-20 … 40). */
     int touchPad() { return Math.max(-20, Math.min(40, p.getInt("touch_pad", 0))); }
+    /** Press-area width and height on screen, each compared with the bubble (-20 … 40 dp). */
+    int touchW() { return Math.max(-20, Math.min(40, p.getInt("touch_w", touchPad()))); }
+    int touchH() { return Math.max(-20, Math.min(40, p.getInt("touch_h", touchPad()))); }
     /** Draw the press area on the real bubble while testing. */
     boolean showTouch() { return p.getInt("show_touch", 0) == 1; }
 

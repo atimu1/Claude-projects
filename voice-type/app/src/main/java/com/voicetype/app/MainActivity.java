@@ -274,17 +274,26 @@ public class MainActivity extends Activity {
         }));
         // Activation area: how far around the bubble a press still counts
         section("Activation area");
-        TextView padL = text("", 15, INK, false);
-        col.addView(padL);
-        padL.setText(padName(look.touchPad()));
-        col.addView(slider(30, (look.touchPad() + 20) / 2, v -> {
-            look.set("touch_pad", v * 2 - 20);
-            padL.setText(padName(v * 2 - 20));
+        TextView wL = text("", 15, INK, false);
+        sub("Width");
+        col.addView(wL);
+        wL.setText(padName(look.touchW()));
+        col.addView(slider(30, (look.touchW() + 20) / 2, v -> {
+            look.set("touch_w", v * 2 - 20);
+            wL.setText(padName(v * 2 - 20));
+        }, false));
+        TextView hL = text("", 15, INK, false);
+        sub("Height");
+        col.addView(hL);
+        hL.setText(padName(look.touchH()));
+        col.addView(slider(30, (look.touchH() + 20) / 2, v -> {
+            look.set("touch_h", v * 2 - 20);
+            hL.setText(padName(v * 2 - 20));
         }, false));
         col.addView(toggle("Show the activation area on the bubble (for testing)", look.showTouch(),
                 on -> look.set("show_touch", on ? 1 : 0)));
-        col.addView(text("Slide left to shrink the press area to just the middle of the bubble (fewer "
-                + "accidental taps), right to make it easier to hit. Turn on the outline, tap the test box "
+        col.addView(text("Slide left to shrink the press area (fewer accidental taps), right to make it "
+                + "easier to hit. Width and height are separate. Turn on the outline, tap the test box "
                 + "above and try it; it changes right away. Turn the outline off when it feels right; "
                 + "the size you picked stays.", 13, MUTED, false));
 
@@ -962,8 +971,8 @@ public class MainActivity extends Activity {
     private static String padName(int dp) {
         String mm = String.format(java.util.Locale.US, "%.1f", Math.abs(dp) * 0.16f);
         if (dp == 0) return "Same as the bubble";
-        if (dp < 0) return "Smaller than the bubble: " + dp + " dp (" + mm + " mm in from its edges)";
-        return "Bigger than the bubble: +" + dp + " dp (" + mm + " mm around it)";
+        if (dp < 0) return "Smaller: " + dp + " dp (" + mm + " mm)";
+        return "Bigger: +" + dp + " dp (" + mm + " mm)";
     }
 
     private static String speedName(int v) {

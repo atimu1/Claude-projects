@@ -232,19 +232,18 @@ public class DictateService extends AccessibilityService implements Panel.Listen
     /** Sizes and places the press area on the bubble's visible core, grown or shrunk by the slider. */
     private void placeTouch() {
         if (touch == null || touchLp == null) return;
-        int v = dp(look.touchPad());                         // may be negative
         int out = size(BubbleView.W_DP) - dp(7);             // how far the bubble sticks out
         int len = Math.round(size(BubbleView.H_DP) * 0.62f); // its main body along the edge
-        int across = Math.max(dp(14), out + v);
-        int along = Math.max(dp(18), len + 2 * v);
-        if (prefs.bubbleBottom()) {
-            touchLp.width = along;
-            touchLp.height = across;
+        int vw = dp(look.touchW()), vh = dp(look.touchH());  // width / height as you see them
+        if (prefs.bubbleBottom()) {                          // lying flat: width runs along the edge
+            touchLp.width = Math.max(dp(18), len + 2 * vw);
+            touchLp.height = Math.max(dp(14), out + vh);
             touchLp.gravity = Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL;
             touchLp.x = lp.x;
             touchLp.y = 0;
-        } else {
-            touchLp.width = across;
+        } else {                                             // on the side: width is how far it sticks out
+            int along = Math.max(dp(18), len + 2 * vh);
+            touchLp.width = Math.max(dp(14), out + vw);
             touchLp.height = along;
             touchLp.gravity = lp.gravity;
             touchLp.x = lp.x;
