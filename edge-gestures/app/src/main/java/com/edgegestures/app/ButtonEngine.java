@@ -165,7 +165,9 @@ final class ButtonEngine {
         String code = store.btn(id, on);
         if (!live || !master() || code.isEmpty()) return;
         long now = SystemClock.uptimeMillis();
-        if (now - lastFire < 500) return;
+        // one long shake or a few extra twists must not switch it on and straight off again
+        boolean moving = "SH".equals(id) || "TW".equals(id) || "WV".equals(id) || id.startsWith("BT");
+        if (now - lastFire < (moving ? 1500 : 500)) return;
         String what = label(id) + (on ? " (screen on)" : " (screen off)") + " → " + Actions.label(svc, code);
         boolean guard = !on && "flash".equals(code) && !Torch.on && !"WV".equals(id) && !"FD".equals(id)
                 && store.p.getBoolean("pocket_guard", true);

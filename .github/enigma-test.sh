@@ -4,7 +4,7 @@ adb install -r edge-gestures/app/build/outputs/apk/debug/app-debug.apk
 adb shell settings put secure enabled_accessibility_services $P/$P.EdgeService
 adb shell settings put secure accessibility_enabled 1
 adb logcat -c; sleep 3
-svcon(){ sleep 3; for n in 1 2 3 4; do adb shell settings put secure enabled_accessibility_services $P/$P.EdgeService; adb shell settings put secure accessibility_enabled 1; sleep 2; adb shell dumpsys accessibility | grep -q "Bound services:.*Enigma" && echo service on && return; adb shell settings delete secure enabled_accessibility_services; sleep 1; done; echo SERVICE OFF; }
+svcon(){ sleep 3; for n in 1 2 3 4; do adb shell settings put secure enabled_accessibility_services $P/$P.EdgeService; adb shell settings put secure accessibility_enabled 1; sleep 2; adb shell dumpsys accessibility | grep -q "Bound services:.*Enigma" && sleep 5 && adb shell settings get secure enabled_accessibility_services | grep -q Edge && echo service on && return; adb shell settings delete secure enabled_accessibility_services; sleep 1; done; echo SERVICE OFF; }
 shot(){ adb exec-out screencap -p > $O/$1.png; }
 tapt(){ adb shell uiautomator dump /sdcard/u.xml >/dev/null 2>&1; adb exec-out cat /sdcard/u.xml > /tmp/u.xml
   read X Y < <(python3 - "$1" <<'P'
@@ -46,6 +46,7 @@ ph(){ adb shell "$*"; }
 log(){ adb logcat -d -s Enigma | tail -${1:-4}; }
 vol(){ adb shell dumpsys audio | grep -A12 'STREAM_MUSIC:' | grep -m1 streamVolume; }
 adb shell settings put secure camera_double_tap_power_gesture_disabled 1
+svcon; adb shell am start -n $P/.MainActivity; sleep 3
 echo "=== screen on: short presses change volume (want 2 lower)"; vol; ph "$(key 114 0.1 0.8) $(key 114 0.1 0.8)"; sleep 1; vol
 echo "=== screen on: hold volume down -> light, volume same"; ph "$(key 114 1.4)"; sleep 1; log 2; vol
 echo "=== screen on: double volume up -> home, volume same"; ph "$(key 115 0.06) $(key 115 0.06)"; sleep 1; log 1; adb shell dumpsys window | grep mCurrentFocus; vol
