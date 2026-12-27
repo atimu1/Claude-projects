@@ -39,6 +39,7 @@ torch(){ adb logcat -d | grep -i 'torch' | tail -2; }
 adb shell getevent -p > /tmp/out/devices.txt
 DV=$(awk '/add device/{d=$NF} /KEY \(0001\)/{k=1} /^    [A-Z]+ \(000[^1]/{k=0} k && / 0072/{print d; exit}' /tmp/out/devices.txt)
 echo "button device: $DV"
+adb root; sleep 3; adb wait-for-device; adb shell setenforce 0; adb unroot; sleep 3; adb wait-for-device; adb shell id | cut -c1-40
 # press CODE seconds, as real hardware events, timed on the phone itself
 key(){ echo "sendevent $DV 1 $1 1; sendevent $DV 0 0 0; sleep $2; sendevent $DV 1 $1 0; sendevent $DV 0 0 0; sleep ${3:-0.12};"; }
 ph(){ adb shell "$*"; }
