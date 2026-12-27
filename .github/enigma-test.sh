@@ -4,6 +4,7 @@ adb install -r edge-gestures/app/build/outputs/apk/debug/app-debug.apk
 adb shell settings put secure enabled_accessibility_services $P/$P.EdgeService
 adb shell settings put secure accessibility_enabled 1
 adb logcat -c; sleep 3
+svcon(){ sleep 3; for n in 1 2 3 4; do adb shell settings put secure enabled_accessibility_services $P/$P.EdgeService; adb shell settings put secure accessibility_enabled 1; sleep 2; adb shell dumpsys accessibility | grep -q "Bound services:.*Enigma" && echo service on && return; adb shell settings delete secure enabled_accessibility_services; sleep 1; done; echo SERVICE OFF; }
 shot(){ adb exec-out screencap -p > $O/$1.png; }
 tapt(){ adb shell uiautomator dump /sdcard/u.xml >/dev/null 2>&1; adb exec-out cat /sdcard/u.xml > /tmp/u.xml
   read X Y < <(python3 - "$1" <<'P'
@@ -31,8 +32,7 @@ P
 adb push /tmp/edge.xml /data/local/tmp/edge.xml; adb shell chmod 644 /data/local/tmp/edge.xml
 adb shell "run-as $P cp /data/local/tmp/edge.xml shared_prefs/edge.xml"
 adb shell pm grant $P android.permission.POST_NOTIFICATIONS
-adb shell settings put secure enabled_accessibility_services '""'; sleep 1
-adb shell settings put secure enabled_accessibility_services $P/$P.EdgeService; adb shell settings put secure accessibility_enabled 1
+svcon
 adb shell am start -W -n $P/.MainActivity; sleep 3
 
 torch(){ adb logcat -d | grep -i 'torch' | tail -2; }
@@ -60,8 +60,7 @@ adb shell input keyevent WAKEUP; adb shell wm dismiss-keyguard
 adb shell pm grant $P moe.shizuku.manager.permission.API_V23
 L=$(adb shell pm path $S | sed 's/package://;s/base.apk//' | tr -d '\r'); adb shell "ls $L/lib/*; $L/lib/x86_64/libshizuku.so" 2>&1 | tail -15
 sleep 3; adb shell am force-stop $P
-adb shell settings put secure enabled_accessibility_services '""'; sleep 1
-adb shell settings put secure enabled_accessibility_services $P/$P.EdgeService; adb shell settings put secure accessibility_enabled 1
+svcon
 adb shell am start -W -n $P/.MainActivity; sleep 3
 tapt "Button Mapping tab"; tapt "Feel"; shot 04_setup_ready
 echo "=== SCREEN OFF"; adb shell input keyevent SLEEP; sleep 5; adb shell dumpsys power | grep mWakefulness=
