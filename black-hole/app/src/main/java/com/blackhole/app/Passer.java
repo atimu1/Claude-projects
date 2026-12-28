@@ -17,6 +17,7 @@ final class Passer {
     private final Handler h = new Handler(Looper.getMainLooper());
     private final Runnable restore = this::restore;
     private GestureDescription pending;
+    private final java.util.ArrayDeque<Runnable> next = new java.util.ArrayDeque<>();
     private boolean busy, bounced;
     private int tries;
     private float x0, y0;
@@ -29,16 +30,37 @@ final class Passer {
 
     boolean busy() { return busy; }
 
+    /** How long the phone needs to let touches through; it learns upward. */
+    private int delay() { return svc.prefs.getInt("pass_delay", 50); }
+
     /** True for a played-back touch that came back to us (directly, or by way of another app's strip). */
     boolean isOurs(MotionEvent e) {
         boolean played = e.getDeviceId() <= 0 || (e.getFlags() & FROM_ACCESSIBILITY) != 0;
+        // while one is being sent, anything at that same spot is it, whatever the phone labels it as
+        if (pending != null && sentAt > 0 && Math.hypot(e.getRawX() - x0, e.getRawY() - y0) < 24) {
+            bounced = true;
+            return true;
+        }
         if (!played) return false;
-        if (busy) { bounced = true; return true; }
         return SystemClock.uptimeMillis() - sentAt < 1000 && Math.hypot(e.getRawX() - x0, e.getRawY() - y0) < 40;
     }
 
     void pass(List<float[]> pts, long ms, boolean tap) {
-        if (busy) return;
+        if (busy) {   // typing fast: this one goes right after the one on its way
+            if (next.size() < 8) next.add(() -> start(pts, ms, tap));
+            if (pending == null) runNext();
+            return;
+        }
+        start(pts, ms, tap);
+    }
+
+    private boolean runNext() {
+        Runnable r = next.poll();
+        if (r != null) r.run();
+        return r != null;
+    }
+
+    private void start(List<float[]> pts, long ms, boolean tap) {
         float[] a = pts.get(0);
         x0 = Math.max(0, a[0]);
         y0 = Math.max(0, a[1]);
@@ -57,12 +79,14 @@ final class Passer {
         } catch (RuntimeException e) {
             return;
         }
+        boolean wasOpen = busy;
         busy = true;
         tries = 0;
+        sentAt = 0;
         svc.touchable(false);
         h.removeCallbacks(restore);
         h.postDelayed(restore, dur + 2000);   // safety net
-        h.postDelayed(this::send, 25);
+        h.postDelayed(this::send, wasOpen ? 10 : delay());
     }
 
     private void send() {
@@ -83,7 +107,12 @@ final class Passer {
 
     private void sent() {
         sentAt = SystemClock.uptimeMillis();
-        if (bounced && tries < 4) { h.postDelayed(this::send, 30L * tries); return; }
+        if (bounced && tries < 4) {   // it hit our own area: wait longer, now and from here on
+            int d = Math.min(300, delay() + 30);
+            svc.prefs.edit().putInt("pass_delay", d).apply();
+            h.postDelayed(this::send, d);
+            return;
+        }
         done();
     }
 
@@ -91,14 +120,15 @@ final class Passer {
     private void done() {
         pending = null;
         h.removeCallbacks(restore);
-        h.postDelayed(restore, 200);
+        if (!runNext()) h.postDelayed(restore, 200);
     }
 
     private void restore() {
         pending = null;
+        next.clear();
         busy = false;
         svc.touchable(true);
     }
 
-    void stop() { h.removeCallbacksAndMessages(null); busy = false; pending = null; }
+    void stop() { h.removeCallbacksAndMessages(null); busy = false; pending = null; next.clear(); }
 }
