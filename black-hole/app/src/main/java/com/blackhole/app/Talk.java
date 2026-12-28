@@ -25,6 +25,7 @@ final class Talk extends FrameLayout {
     private final String hint;
     private final Runnable closed;
     private LiveRecorder rec;
+    private Thread starter;
     private int loudest;
     private long started;
     private String live = "";
@@ -54,7 +55,6 @@ final class Talk extends FrameLayout {
         words.setEllipsize(android.text.TextUtils.TruncateAt.START);
         words.setText(hint);
         words.setAlpha(0);
-        words.animate().alpha(1).setStartDelay(900).setDuration(400);
         addView(words, new LayoutParams(-1, -2, Gravity.TOP));
         if (handsFree) setOnClickListener(v -> finish(false));
     }
@@ -73,17 +73,24 @@ final class Talk extends FrameLayout {
 
     /** Call once this view is on screen. */
     void begin() {
+        hole.arm();
+        words.animate().alpha(1).setStartDelay(1100).setDuration(400);
         SharedPreferences p = Look.get(getContext());
-        MicService.start(getContext());
         rec = new LiveRecorder(h, getContext().getCacheDir(), Look.key(getContext()), p.getBoolean("english", true),
                 p.getString("vocab", ""), p.getBoolean("live", true), t -> { live = t; if (!over) words.setText(t); });
         started = SystemClock.uptimeMillis();
-        if (!rec.start()) {
-            rec = null;
-            Toast.makeText(getContext(), "The microphone is busy or blocked. Try again.", Toast.LENGTH_LONG).show();
-            finish(true);
-            return;
-        }
+        LiveRecorder r = rec;
+        MicService.start(getContext());
+        starter = new Thread(() -> {
+            if (r.start()) return;
+            h.post(() -> {
+                if (over) return;
+                rec = null;
+                Toast.makeText(getContext(), "The microphone is busy or blocked. Try again.", Toast.LENGTH_LONG).show();
+                finish(true);
+            });
+        }, "mic-start");
+        starter.start();
         hole.setLevel(() -> {
             if (rec == null) return 0;
             int a = rec.takeAmp();
@@ -100,10 +107,14 @@ final class Talk extends FrameLayout {
     void drop() {
         if (over) return;
         over = true;
-        if (rec != null) rec.stop(null);
+        LiveRecorder r = rec;
         rec = null;
-        MicService.stop(getContext());
+        if (r != null) new Thread(() -> { waitForMic(); r.stop(null); h.post(() -> MicService.stop(getContext())); }).start();
         closed.run();
+    }
+
+    private void waitForMic() {
+        try { if (starter != null) starter.join(800); } catch (InterruptedException ignored) { }
     }
 
     void finish(boolean cancel) {
@@ -111,6 +122,7 @@ final class Talk extends FrameLayout {
         over = true;
         boolean kept = false;
         if (rec != null) {
+            waitForMic();
             loudest = Math.max(loudest, rec.takeAmp());
             boolean tooShort = SystemClock.uptimeMillis() - started < 500;
             if (cancel) {

@@ -13,6 +13,10 @@ uniform float force;      // 0..1 how strong the shock wave is
 uniform float fire;       // 0..1 burning gas thrown out by the blast
 uniform float flash;      // 0..1 white-hot core
 uniform float dark;       // 0..1 how much space hides the screen
+uniform float broken;     // 1 while the screen is in pieces
+uniform float4 whole;     // the unbroken screen: shift x, y (px), rotation (radians), zoom
+uniform float4 pieceA[18];   // each piece: shift x, y (px), cos, sin
+uniform float2 pieceB[18];   // each piece: zoom, brightness
 uniform float3 hot;
 uniform float3 cool;
 uniform float3 third;
@@ -55,6 +59,33 @@ float3 space(float2 p) {
     float3 col = float3(0.004, 0.004, 0.012) + c * cloud * (0.10 + 0.55 * noise(q * 9.0)) * 0.55;
     col += stars(p + d * 2.0, 7.0, 1.0) + stars(p + d * 4.0, 3.4, 5.0) * 1.5;
     return col;
+}
+
+// Which spot of the picture shows at xy, with the quake applied: x, y, 1 when there is one, brightness.
+float4 look(float2 xy) {
+    if (broken < 0.5) {
+        float2 d = xy - mid - whole.xy;
+        float c = cos(whole.z);
+        float s = sin(whole.z);
+        float2 q = float2(c * d.x + s * d.y, -s * d.x + c * d.y) / whole.w + mid;
+        float2 in2 = step(float2(0.0), q) * step(q, res);
+        return float4(q, in2.x * in2.y, 1.0);
+    }
+    float2 cell = res / float2(3.0, 6.0);
+    float4 best = float4(0.0);
+    for (int i = 0; i < 18; i++) {
+        float n = float(i);
+        float row = floor(n / 3.0);
+        float2 c = (float2(n - row * 3.0, row) + 0.5) * cell;
+        float2 d = xy - c - pieceA[i].xy;
+        float2 q = float2(pieceA[i].z * d.x + pieceA[i].w * d.y, -pieceA[i].w * d.x + pieceA[i].z * d.y) / pieceB[i].x;
+        float2 e = cell * 0.5 - abs(q);
+        float m = min(e.x, e.y);
+        if (m > 0.0) {
+            best = float4(c + q, 1.0, pieceB[i].y + 0.9 * exp(-m / (0.008 * res.x)) * step(0.02, abs(pieceB[i].y - 1.0)));
+        }
+    }
+    return best;
 }
 
 half4 main(float2 xy) {
@@ -197,25 +228,32 @@ half4 main(float2 xy) {
     col += mix(hot, float3(1.0), 0.75) * flash * (exp(-r * 4.5) * 2.2 + 0.05 / (r + 0.05)
             + 0.7 * exp(-abs(fl.y) * 34.0) * exp(-abs(fl.x) * 1.1));
 
-    // ---- what's behind: space inside the wave, your screen outside, bent and split where it passes
+    // ---- what's behind: space, with your screen still showing through it, shaken by the quake
     float3 bg = float3(0.0);
     if (inside > 0.001) bg = space(sky) * inside;
-    float edgeAmt = hasScr * smoothstep(0.02, 0.2, front) * (1.0 - inside);
     float3 seen = float3(0.0);
-    if (edgeAmt > 0.001) {
-        float2 push = -dir * front * 0.30;
-        seen = float3(scr.eval(mid + (p + push * 0.8) * R).r, scr.eval(mid + (p + push) * R).g, scr.eval(mid + (p + push * 1.2) * R).b);
+    float has = 0.0;
+    if (hasScr > 0.001) {
+        float bump = front * 0.30 * smoothstep(0.02, 0.2, front) * R;
+        float2 from = mix(xy, mid + sky * R, inside);
+        float4 l = look(from - dir * bump);
+        has = l.z;
+        if (has > 0.5) {
+            float2 split = dir * (bump * 0.2 + broken * 0.006 * res.x);
+            seen = float3(scr.eval(l.xy + split).r, scr.eval(l.xy).g, scr.eval(l.xy - split).b) * l.w;
+        }
     }
     float gas = clamp(1.0 - trans, 0.0, 1.0);
-    float hush = 0.62 * dark * max(force, smoothstep(0.0, 0.3, wave)) * (1.0 - inside);
-    seen *= (1.0 - hush) * (1.0 - 0.55 * min(1.0, front));
-    float cover = max(max(max(inside * dark, edgeAmt), gas), hush);
+    float hush = 0.55 * dark * max(force, smoothstep(0.0, 0.3, wave)) * (1.0 - inside);
+    float shade = max(inside * dark, hush);
+    seen *= (1.0 - shade) * (1.0 - 0.55 * min(1.0, front));
+    float cover = max(max(shade, hasScr), gas);
     float vig = 1.0 - 0.35 * smoothstep(1.0, 3.2, r) * inside;
 
-    float3 lightOut = col + trans * bg * dark * vig;
+    float3 lightOut = col + trans * bg * (0.35 + 0.65 * dark) * vig;
     // filmic curve: deep blacks, rich mids, highlights that roll to white
     lightOut = lightOut * (2.51 * lightOut + 0.03) / (lightOut * (2.43 * lightOut + 0.59) + 0.14);
-    lightOut = clamp(lightOut, 0.0, 1.0) + trans * seen * edgeAmt;
+    lightOut = clamp(lightOut, 0.0, 1.0) + trans * seen * hasScr;
     lightOut += (hash(float3(xy, t)) - 0.5) * 0.012 * inside;
     lightOut = clamp(lightOut, 0.0, 1.0);
     float a = clamp(max(cover, max(lightOut.r, max(lightOut.g, lightOut.b))), 0.0, 1.0);

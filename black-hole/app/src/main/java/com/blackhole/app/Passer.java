@@ -28,10 +28,27 @@ final class Passer {
 
     Passer(BtnService s) { svc = s; }
 
-    boolean busy() { return busy; }
+    boolean busy() { return busy || openedAt > 0; }
+
+    private long openedAt;
+
+    /** As a finger lands: the area keeps this touch but already lets the next one through, so a tap goes on without a wait. */
+    void open() {
+        if (busy) return;
+        openedAt = SystemClock.uptimeMillis();
+        h.removeCallbacks(restore);
+        svc.touchable(false);
+    }
+
+    /** That touch wasn't for anyone else. */
+    void close() {
+        if (openedAt == 0) return;
+        openedAt = 0;
+        if (!busy) svc.touchable(true);
+    }
 
     /** How long the phone needs to let touches through; it learns upward. */
-    private int delay() { return svc.prefs.getInt("pass_delay", 50); }
+    private int delay() { return svc.prefs.getInt("pass_wait", 40); }
 
     /** True for a played-back touch that came back to us (directly, or by way of another app's strip). */
     boolean isOurs(MotionEvent e) {
@@ -66,7 +83,7 @@ final class Passer {
         y0 = Math.max(0, a[1]);
         Path p = new Path();
         p.moveTo(x0, y0);
-        long dur = Math.max(1, Math.min(ms, 50));
+        long dur = Math.max(1, Math.min(ms, 20));
         if (!tap) {
             int step = Math.max(1, pts.size() / 60);
             for (int i = step; i < pts.size() - 1; i += step) p.lineTo(Math.max(0, pts.get(i)[0]), Math.max(0, pts.get(i)[1]));
@@ -80,13 +97,15 @@ final class Passer {
             return;
         }
         boolean wasOpen = busy;
+        long waited = openedAt > 0 ? SystemClock.uptimeMillis() - openedAt : 0;
+        openedAt = 0;
         busy = true;
         tries = 0;
         sentAt = 0;
         svc.touchable(false);
         h.removeCallbacks(restore);
         h.postDelayed(restore, dur + 2000);   // safety net
-        h.postDelayed(this::send, wasOpen ? 10 : delay());
+        h.postDelayed(this::send, wasOpen ? 10 : Math.max(0, delay() - waited));
     }
 
     private void send() {
@@ -108,8 +127,8 @@ final class Passer {
     private void sent() {
         sentAt = SystemClock.uptimeMillis();
         if (bounced && tries < 4) {   // it hit our own area: wait longer, now and from here on
-            int d = Math.min(300, delay() + 30);
-            svc.prefs.edit().putInt("pass_delay", d).apply();
+            int d = Math.min(300, delay() + 15);
+            svc.prefs.edit().putInt("pass_wait", d).apply();
             h.postDelayed(this::send, d);
             return;
         }
@@ -127,8 +146,8 @@ final class Passer {
         pending = null;
         next.clear();
         busy = false;
-        svc.touchable(true);
+        if (openedAt == 0) svc.touchable(true);
     }
 
-    void stop() { h.removeCallbacksAndMessages(null); busy = false; pending = null; next.clear(); }
+    void stop() { h.removeCallbacksAndMessages(null); busy = false; openedAt = 0; pending = null; next.clear(); }
 }
