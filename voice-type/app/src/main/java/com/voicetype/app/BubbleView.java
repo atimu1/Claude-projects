@@ -124,6 +124,18 @@ final class BubbleView extends View {
 
     // ---- shapes
 
+    /** The drawn shape's outline box for a bubble of w × h px, lying on a right edge (edge at x = w). */
+    android.graphics.RectF shapeBounds(float w, float h) {
+        build(w, h);
+        android.graphics.RectF r = new android.graphics.RectF();
+        body.computeBounds(r, true);
+        r.left = Math.max(0, r.left);
+        r.right = Math.min(w, r.right);
+        r.top = Math.max(0, r.top);
+        r.bottom = Math.min(h, r.bottom);
+        return r;
+    }
+
     private void build(float w, float h) {
         body.reset();
         edge.reset();

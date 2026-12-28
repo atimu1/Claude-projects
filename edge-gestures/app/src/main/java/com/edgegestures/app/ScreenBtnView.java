@@ -80,6 +80,18 @@ final class ScreenBtnView extends View {
 
     private boolean onBottom() { return b.edge == ScreenBtn.BOTTOM || b.edge == ScreenBtn.TOP; }
 
+    /** The drawn shape's size in dp: {along the edge, out from the edge}. */
+    float[] visibleDp() {
+        float w = b.depth * d, h = b.len * d;
+        build(w, h);
+        RectF box = new RectF();
+        body.computeBounds(box, true);
+        float along = Math.min(h, box.bottom) - Math.max(0, box.top);
+        float out = w - Math.max(0, box.left);
+        lastW = -1;   // rebuild for the real view size on the next draw
+        return new float[]{Math.max(6, along / d), Math.max(4, out / d)};
+    }
+
     // ---- shapes (right-edge frame: the edge is at x = w)
 
     private void build(float w, float h) {

@@ -128,7 +128,13 @@ final class ScreenBtnTab {
             size.addView(a.slider("Height", 8, 400, th, v -> v + " dp", v -> { if (horiz2) b.touchDepth = v; else b.touchLen = v; save(); }));
             size.addView(a.text("The invisible area that catches your finger, centered on the button. It can be bigger or smaller than the button itself.", 11, a.MUTED, false));
             size.addView(a.toggle("Show activation area", b.showArea, c -> { b.showArea = c; save(); }));
-            size.addView(a.button("Match the button's size", v -> { b.touchLen = b.len; b.touchDepth = b.depth; save(); a.build(false); }, false));
+            size.addView(a.button("Match the button's size", v -> {
+                float[] vis = new ScreenBtnView(a, b).visibleDp();   // the shape as drawn, not its box
+                b.touchLen = Math.round(vis[0]);
+                b.touchDepth = Math.round(vis[1]);
+                save();
+                a.build(false);
+            }, false));
         }
 
         // style and symbol

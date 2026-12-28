@@ -234,8 +234,10 @@ public class DictateService extends AccessibilityService implements Panel.Listen
     /** Sizes and places the press area on the bubble's visible core, grown or shrunk by the slider. */
     private void placeTouch() {
         if (touch == null || touchLp == null) return;
-        int out = size(BubbleView.W_DP) - dp(7);             // how far the bubble sticks out
-        int len = Math.round(size(BubbleView.H_DP) * 0.62f); // its main body along the edge
+        // the shape as it's actually drawn (a slim bar gets a slim press area, an orb a round one's box)
+        android.graphics.RectF sb = bubble.shapeBounds(size(BubbleView.W_DP), size(BubbleView.H_DP));
+        int out = Math.max(dp(6), Math.round(size(BubbleView.W_DP) - sb.left));   // how far it sticks out
+        int len = Math.max(dp(10), Math.round(sb.height()));                     // its length along the edge
         int vw = dp(look.touchW()), vh = dp(look.touchH());  // width / height as you see them
         if (prefs.bubbleBottom()) {                          // lying flat: width runs along the edge
             touchLp.width = Math.max(dp(18), len + 2 * vw);
