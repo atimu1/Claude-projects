@@ -137,6 +137,7 @@ public class MainActivity extends Activity implements SharedPreferences.OnShared
             TextView l = text(TABS[i] + (i == 4 && updateReady ? " ●" : ""), 13, i == tab ? INK : i == 4 && updateReady ? ACCENT : MUTED, true);
             l.setPadding(0, dp(12), 0, dp(8));
             l.setMaxLines(1);
+            l.setGravity(Gravity.CENTER);
             t.addView(l);
             View line = new View(this);
             line.setBackground(round(i == tab ? ACCENT : 0, 2));
@@ -166,7 +167,16 @@ public class MainActivity extends Activity implements SharedPreferences.OnShared
         else list();
         setContentView(root);
         if (getWindow().getInsetsController() != null) getWindow().getInsetsController().setSystemBarsAppearance(bars, android.view.WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS);
-        if (y > 0) scroll.post(() -> scroll.scrollTo(0, y));
+        if (y > 0) {   // back to the same spot before anything is drawn, so the page never jumps
+            ScrollView sv = scroll;
+            sv.getViewTreeObserver().addOnPreDrawListener(new android.view.ViewTreeObserver.OnPreDrawListener() {
+                @Override public boolean onPreDraw() {
+                    sv.getViewTreeObserver().removeOnPreDrawListener(this);
+                    sv.scrollTo(0, y);
+                    return sv.getScrollY() == 0;   // redo this frame at the right place
+                }
+            });
+        }
     }
 
     // ---- List
@@ -333,14 +343,13 @@ public class MainActivity extends Activity implements SharedPreferences.OnShared
         int g = b.edge == ScreenBtn.BOTTOM ? Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL : b.edge == ScreenBtn.TOP ? Gravity.TOP | Gravity.CENTER_HORIZONTAL
                 : b.edge == ScreenBtn.LEFT ? Gravity.START | Gravity.CENTER_VERTICAL : Gravity.END | Gravity.CENTER_VERTICAL;
         stage.addView(preview, new FrameLayout.LayoutParams(dp(flat ? b.len : b.depth), dp(flat ? b.depth : b.len), g));
-        col.addView(stage, new LinearLayout.LayoutParams(-1, Math.max(dp(110), dp(flat ? b.depth : b.len) + dp(20))));
+        col.addView(stage, new LinearLayout.LayoutParams(-1, dp(150)));
 
-        LinearLayout s = section("b_act", "Press", "Hold to talk · tap: " + new String[]{"open my list", "talk hands-free", "nothing"}[p.getInt("tap", 0)]);
+        LinearLayout s = section("b_act", "Press", "Hold to talk · tap: " + new String[]{"goes through", "open my list", "talk hands-free", "nothing"}[p.getInt("tap2", 0)]);
         if (s != null) {
             s.addView(note("Hold it, talk, let go. To throw a recording out, slide your finger well away from the button before letting go."));
-            s.addView(num("Hold this long before it opens", "hold_ms", 250, 100, 700, v -> v + " ms"));
-            s.addView(label("A quick tap"));
-            s.addView(choices(new String[]{"Open my list", "Talk hands-free", "Nothing"}, p.getInt("tap", 0), 3, v -> { p.edit().putInt("tap", v).apply(); build(true); }));
+            s.addView(label("A quick tap on the button itself"));
+            s.addView(choices(new String[]{"Goes through", "Open my list", "Talk hands-free", "Nothing"}, p.getInt("tap2", 0), 2, v -> { p.edit().putInt("tap2", v).apply(); build(true); }));
             s.addView(flag("Vibrate", "buzz", true));
             s.addView(flag("Show what was added at the top of the screen", "card", true));
         }
@@ -355,10 +364,15 @@ public class MainActivity extends Activity implements SharedPreferences.OnShared
         }
         s = section("b_size", "Size & activation area", (flat ? b.len : b.depth) + "×" + (flat ? b.depth : b.len) + " dp");
         if (s != null) {
-            s.addView(slider("Button width", 12, 360, flat ? b.len : b.depth, v -> v + " dp", v -> { if (flat) b.len = v; else b.depth = v; b.store(p); }));
-            s.addView(slider("Button height", 12, 360, flat ? b.depth : b.len, v -> v + " dp", v -> { if (flat) b.depth = v; else b.len = v; b.store(p); }));
-            s.addView(slider("Activation width", 8, 400, flat ? b.touchLen : b.touchDepth, v -> v + " dp", v -> { if (flat) b.touchLen = v; else b.touchDepth = v; b.store(p); }));
-            s.addView(slider("Activation height", 8, 400, flat ? b.touchDepth : b.touchLen, v -> v + " dp", v -> { if (flat) b.touchDepth = v; else b.touchLen = v; b.store(p); }));
+            s.addView(slider("Button width", 12, 360, flat ? b.len : b.depth, v -> v + " dp", v -> { if (flat) b.len = v; else b.depth = v; b.store(p); fitPreview(b); }));
+            s.addView(slider("Button height", 12, 360, flat ? b.depth : b.len, v -> v + " dp", v -> { if (flat) b.depth = v; else b.len = v; b.store(p); fitPreview(b); }));
+            s.addView(num("Hold this long to open the black hole", "hold_ms", 250, 50, 2000, v -> v + " ms"));
+            s.addView(note("Anything shorter goes straight through to the keyboard or app underneath. A normal tap can last around 100 ms, so if it opens while you type, raise this."));
+            int[] scr = {Math.round(getResources().getDisplayMetrics().widthPixels / getResources().getDisplayMetrics().density),
+                    Math.round(getResources().getDisplayMetrics().heightPixels / getResources().getDisplayMetrics().density)};
+            s.addView(slider("Activation width", 8, scr[0], flat ? b.touchLen : b.touchDepth, v -> v + " dp", v -> { if (flat) b.touchLen = v; else b.touchDepth = v; b.store(p); }));
+            s.addView(slider("Activation height", 8, scr[1], flat ? b.touchDepth : b.touchLen, v -> v + " dp", v -> { if (flat) b.touchDepth = v; else b.touchLen = v; b.store(p); }));
+            if (Passer.failed) s.addView(note("Taps aren't getting through. Turn Black Hole off and on again in Accessibility settings."));
             s.addView(toggle("Show activation area", b.showArea, c -> { b.showArea = c; b.store(p); }));
             s.addView(btn("Match the button's size", false, v -> {
                 float[] vis = new ScreenBtnView(this, b).visibleDp();
@@ -396,6 +410,17 @@ public class MainActivity extends Activity implements SharedPreferences.OnShared
             s.addView(label("When you press it"));
             s.addView(choices(ScreenBtn.PRESS, b.press, 4, v -> { b.press = v; keep(b); preview.post(preview::pressed); }));
         }
+    }
+
+    /** Resizes the preview in place while a size slider moves. */
+    private void fitPreview(ScreenBtn b) {
+        if (preview == null) return;
+        boolean flat = b.edge == ScreenBtn.BOTTOM || b.edge == ScreenBtn.TOP;
+        FrameLayout.LayoutParams lp = (FrameLayout.LayoutParams) preview.getLayoutParams();
+        lp.width = dp(flat ? b.len : b.depth);
+        lp.height = dp(flat ? b.depth : b.len);
+        preview.setLayoutParams(lp);
+        preview.set(b);
     }
 
     private void keep(ScreenBtn b) { b.store(p); build(true); }
@@ -720,29 +745,70 @@ public class MainActivity extends Activity implements SharedPreferences.OnShared
     }
 
     private LinearLayout num(String name, String key, int def, int min, int max, IntFunction<String> fmt) {
-        LinearLayout l = slider(name, min, max, p.getInt(key, def), fmt, v -> p.edit().putInt(key, v).apply());
-        return l;
+        return slider(name, min, max, p.getInt(key, def), fmt, v -> {
+            p.edit().putInt(key, v).apply();
+            if (key.equals("app_op")) getWindow().setBackgroundDrawable(new ColorDrawable(Look.alpha(p.getInt("app_bg", Look.BG), v)));
+        });
     }
 
-    private LinearLayout slider(String name, int min, int max, int val, IntFunction<String> fmt, IntConsumer on) {
+    /** Nothing is rebuilt while or after sliding, so the page stays put. Tap the number to type an exact one. */
+    private LinearLayout slider(String name, int min, int top, int val, IntFunction<String> fmt, IntConsumer on) {
+        int max = Math.max(top, val);
         LinearLayout box = col();
         box.setPadding(0, dp(8), 0, 0);
         LinearLayout head = row();
         head.addView(text(name, 13, INK, false), w(1));
-        TextView v = text(fmt.apply(val), 12, MUTED, false);
+        TextView v = text(fmt.apply(val), 13, ACCENT, true);
+        v.setPadding(dp(14), dp(6), 0, dp(6));
         head.addView(v);
         box.addView(head);
         SeekBar s = new SeekBar(this);
         s.setMax(max - min);
         s.setProgress(val - min);
         s.setContentDescription(name);
+        s.setPadding(s.getPaddingLeft(), dp(12), s.getPaddingRight(), dp(12));
         s.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
-            public void onProgressChanged(SeekBar b, int x, boolean user) { if (user) { v.setText(fmt.apply(x + min)); on.accept(x + min); } }
+            public void onProgressChanged(SeekBar b, int x, boolean user) { v.setText(fmt.apply(x + min)); on.accept(x + min); }
             public void onStartTrackingTouch(SeekBar b) { }
-            public void onStopTrackingTouch(SeekBar b) { ListWidget.refresh(MainActivity.this); h.post(rebuild); }
+            public void onStopTrackingTouch(SeekBar b) { ListWidget.refresh(MainActivity.this); }
+        });
+        holdStill(s);
+        v.setOnClickListener(k -> {
+            EditText e = new EditText(this);
+            e.setInputType(InputType.TYPE_CLASS_NUMBER);
+            e.setText(String.valueOf(s.getProgress() + min));
+            e.setSelectAllOnFocus(true);
+            FrameLayout f = new FrameLayout(this);
+            f.setPadding(dp(20), dp(8), dp(20), 0);
+            f.addView(e);
+            new AlertDialog.Builder(this).setTitle(name + " (" + min + " to " + max + ")").setView(f)
+                    .setPositiveButton("Set", (d, i) -> {
+                        try {
+                            s.setProgress(Math.max(min, Math.min(max, Integer.parseInt(e.getText().toString().trim()))) - min);
+                            ListWidget.refresh(this);
+                        } catch (NumberFormatException ignored) { }
+                    }).setNegativeButton("Cancel", null).show();
         });
         box.addView(s);
         return box;
+    }
+
+    /** Keeps the page from scrolling away with a slider unless the finger is clearly going up or down. */
+    @android.annotation.SuppressLint("ClickableViewAccessibility")
+    private void holdStill(SeekBar s) {
+        float[] at = {0, 0};
+        s.setOnTouchListener((q, e) -> {
+            int a = e.getActionMasked();
+            if (a == android.view.MotionEvent.ACTION_DOWN) {
+                at[0] = e.getRawX();
+                at[1] = e.getRawY();
+                q.getParent().requestDisallowInterceptTouchEvent(true);
+            } else if (a == android.view.MotionEvent.ACTION_MOVE) {
+                float dx = Math.abs(e.getRawX() - at[0]), dy = Math.abs(e.getRawY() - at[1]);
+                if (dx < dp(8) && dy > dp(24)) q.getParent().requestDisallowInterceptTouchEvent(false);
+            }
+            return false;
+        });
     }
 
     private void color(LinearLayout to, String name, String key, int def) {

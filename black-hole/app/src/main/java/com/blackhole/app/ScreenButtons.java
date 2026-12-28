@@ -106,10 +106,9 @@ final class ScreenButtons {
         setSampling(any && Build.VERSION.SDK_INT >= 30);
     }
 
-    /** Lays a window of the given length (along the edge) and depth against the button's edge. */
     /** How far to lift a button so it sits right on top of the keyboard. */
     private int kbShift(ScreenBtn b, Rect s, Rect kb) {
-        int len = dp(Math.max(b.len, b.touchLen)), depth = dp(Math.max(b.depth, b.touchDepth));
+        int len = dp(b.len), depth = dp(b.depth);   // the button itself; the activation area may well cover keys
         boolean horizontal = b.edge == ScreenBtn.BOTTOM || b.edge == ScreenBtn.TOP;
         int picLen = dp(b.len);
         int edgeLen = horizontal ? s.width() : s.height();
@@ -127,7 +126,10 @@ final class ScreenButtons {
         // the center sits at pos% along the edge, using the picture's length so the touch area stays centered on it
         int picLen = dp(b.len);
         int center = Math.round((edgeLen - picLen) * b.pos / 100f) + picLen / 2;
+        if (touchable) len = Math.min(len, edgeLen);
         int start = center - len / 2;
+        // near a corner, a big activation area grows inward instead of off the screen
+        if (touchable) start = Math.max(0, Math.min(edgeLen - len, start));
         int lift = dp(b.lift);
         int x, y, w, hgt;
         switch (b.edge) {
@@ -139,7 +141,7 @@ final class ScreenButtons {
         y -= up;
         WindowManager.LayoutParams lp = svc.params(x, y, Math.max(1, w), Math.max(1, hgt));
         lp.flags &= ~WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE;
-        if (!touchable) lp.flags |= WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE;
+        if (!touchable || svc.passer.busy()) lp.flags |= WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE;
         try {
             if (v.getParent() != null) wm.updateViewLayout(v, lp);
             else wm.addView(v, lp);
@@ -163,14 +165,16 @@ final class ScreenButtons {
 
     private int dp(float v) { return Math.round(v * svc.getResources().getDisplayMetrics().density); }
 
-    // ---- touches: hold to talk, tap, drag to move
+    // ---- touches: only a hold belongs to the black hole; everything else goes to whatever is underneath
 
     @SuppressLint("ClickableViewAccessibility")
     private View touchView(String id) {
         View t = new View(svc);
-        final boolean[] held = {false}, moved = {false}, away = {false};
+        final boolean[] held = {false}, moved = {false}, drag = {false}, away = {false}, ours = {false}, onBtn = {false};
         final float[] down = {0, 0};
+        final List<float[]> pts = new ArrayList<>();
         final int slop = android.view.ViewConfiguration.get(svc).getScaledTouchSlop();
+        Runnable shot = svc::grab;   // a picture of the screen for the vortex to pull in
         Runnable hold = () -> {
             held[0] = true;
             press(id);
@@ -179,42 +183,61 @@ final class ScreenButtons {
         t.setOnTouchListener((v, e) -> {
             ScreenBtn b = byId(id);
             if (b == null) return false;
+            float x = e.getRawX(), y = e.getRawY();
             switch (e.getActionMasked()) {
-                case MotionEvent.ACTION_DOWN:
-                    held[0] = moved[0] = away[0] = false;
-                    down[0] = e.getRawX();
-                    down[1] = e.getRawY();
-                    if (svc.talking()) return true;
-                    svc.grab();   // a picture of the screen for the vortex to pull in
-                    h.postDelayed(hold, svc.prefs.getInt("hold_ms", 250));
+                case MotionEvent.ACTION_DOWN: {
+                    held[0] = moved[0] = drag[0] = away[0] = false;
+                    ours[0] = svc.passer.isOurs(e);   // our own passed-on tap came back: never pass it on again
+                    if (ours[0] || svc.talking()) return true;
+                    down[0] = x;
+                    down[1] = y;
+                    pts.clear();
+                    pts.add(new float[]{x, y});
+                    onBtn[0] = visible(b).contains(Math.round(x), Math.round(y));
+                    int ms = svc.prefs.getInt("hold_ms", 250);
+                    h.postDelayed(shot, Math.max(30, ms - 140));
+                    h.postDelayed(hold, ms);
                     return true;
+                }
                 case MotionEvent.ACTION_MOVE: {
-                    double far = Math.hypot(e.getRawX() - down[0], e.getRawY() - down[1]);
-                    if (held[0]) {   // slide well away from the button to throw the recording out
+                    if (ours[0]) return true;
+                    double far = Math.hypot(x - down[0], y - down[1]);
+                    if (held[0]) {   // slide well away to throw the recording out
                         boolean a = far > dp(170);
                         if (a != away[0]) { away[0] = a; svc.cancelArmed(a); }
                         return true;
                     }
-                    if (b.lockPos || svc.talking()) return true;
+                    if (svc.talking()) return true;
+                    pts.add(new float[]{x, y});
                     if (!moved[0] && far > slop) {
                         moved[0] = true;
+                        h.removeCallbacks(shot);
                         h.removeCallbacks(hold);
+                        boolean flat = b.edge == ScreenBtn.BOTTOM || b.edge == ScreenBtn.TOP;
+                        float along = Math.abs(flat ? x - down[0] : y - down[1]), out = Math.abs(flat ? y - down[1] : x - down[0]);
+                        drag[0] = onBtn[0] && !b.lockPos && along > out;
                     }
-                    if (moved[0]) dragTo(b, e.getRawX(), e.getRawY(), false);
+                    if (drag[0]) dragTo(b, x, y, false);
                     return true;
                 }
                 case MotionEvent.ACTION_UP:
                 case MotionEvent.ACTION_CANCEL: {
+                    if (ours[0]) return true;
                     boolean up = e.getActionMasked() == MotionEvent.ACTION_UP;
+                    h.removeCallbacks(shot);
                     h.removeCallbacks(hold);
                     if (held[0]) { svc.endTalk(up && away[0]); return true; }
-                    if (moved[0]) { dragTo(b, e.getRawX(), e.getRawY(), true); return true; }
-                    if (!up) return true;
-                    if (svc.talking()) { svc.endTalk(false); return true; }
-                    press(id);
-                    int tap = svc.prefs.getInt("tap", 0);
-                    if (tap == 0) svc.openApp(null);
-                    else if (tap == 1) svc.startTalk(true);
+                    if (drag[0]) { dragTo(b, x, y, true); return true; }
+                    if (!up || svc.talking() || pts.isEmpty()) return true;
+                    int tap = svc.prefs.getInt("tap2", 0);
+                    if (!moved[0] && onBtn[0] && tap != 0) {
+                        press(id);
+                        if (tap == 1) svc.openApp(null);
+                        else if (tap == 2) svc.startTalk(true);
+                        return true;
+                    }
+                    pts.add(new float[]{x, y});
+                    svc.passer.pass(new ArrayList<>(pts), e.getEventTime() - e.getDownTime(), !moved[0]);
                     return true;
                 }
                 default:
@@ -222,6 +245,33 @@ final class ScreenButtons {
             }
         });
         return t;
+    }
+
+    /** While a tap is being passed on, the activation area lets everything through. */
+    void setTouchable(boolean on) {
+        for (View v : touches.values()) {
+            if (v.getParent() == null) continue;
+            WindowManager.LayoutParams lp = (WindowManager.LayoutParams) v.getLayoutParams();
+            if (on) lp.flags &= ~WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE;
+            else lp.flags |= WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE;
+            try { wm.updateViewLayout(v, lp); } catch (RuntimeException ignored) { }
+        }
+    }
+
+    /** Where the button is actually drawn on the screen. */
+    private Rect visible(ScreenBtn b) {
+        View pic = pics.get(b.id);
+        if (pic == null || pic.getParent() == null) return new Rect();
+        WindowManager.LayoutParams lp = (WindowManager.LayoutParams) pic.getLayoutParams();
+        float[] vis = new ScreenBtnView(svc, b).visibleDp();
+        int along = dp(vis[0]), out = dp(vis[1]);
+        int cx = lp.x + lp.width / 2, cy = lp.y + lp.height / 2;
+        switch (b.edge) {
+            case ScreenBtn.TOP: return new Rect(cx - along / 2, lp.y, cx + along / 2, lp.y + out);
+            case ScreenBtn.LEFT: return new Rect(lp.x, cy - along / 2, lp.x + out, cy + along / 2);
+            case ScreenBtn.RIGHT: return new Rect(lp.x + lp.width - out, cy - along / 2, lp.x + lp.width, cy + along / 2);
+            default: return new Rect(cx - along / 2, lp.y + lp.height - out, cx + along / 2, lp.y + lp.height);
+        }
     }
 
     private void press(String id) {

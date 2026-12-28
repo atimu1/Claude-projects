@@ -36,6 +36,8 @@ public class BtnService extends AccessibilityService implements SharedPreference
     SharedPreferences prefs;
     private WindowManager wm;
     private ScreenButtons btn;
+    final Passer passer = new Passer(this);
+    private boolean redoSoon;
     private Rect keyboard;
     private Talk talk;
     private Bitmap pic;
@@ -43,7 +45,7 @@ public class BtnService extends AccessibilityService implements SharedPreference
     private View card;
     private final Runnable hideCard = this::dropCard;
     private final Runnable kbCheck = this::checkKeyboard;
-    private final Runnable redo = () -> { if (btn != null) btn.refresh(); };
+    private final Runnable redo = () -> { redoSoon = false; if (btn != null) btn.refresh(); };
 
     @Override
     protected void onServiceConnected() {
@@ -59,7 +61,8 @@ public class BtnService extends AccessibilityService implements SharedPreference
 
     @Override public void onSharedPreferenceChanged(SharedPreferences p, String key) {
         if (key == null || key.equals(ScreenBtn.KEY)) {
-            h.removeCallbacks(redo);
+            if (redoSoon) return;   // keeps up with a slider while it's still moving
+            redoSoon = true;
             h.postDelayed(redo, 30);
         }
     }
@@ -85,6 +88,8 @@ public class BtnService extends AccessibilityService implements SharedPreference
         if (talk != null) { talk.finish(false); dropTalk(); }
         dropCard();
         h.removeCallbacksAndMessages(null);
+        redoSoon = false;
+        passer.stop();
         if (btn != null) btn.shutdown();
         btn = null;
     }
@@ -107,6 +112,8 @@ public class BtnService extends AccessibilityService implements SharedPreference
     }
 
     // ---- used by ScreenButtons
+
+    void touchable(boolean on) { if (btn != null) btn.setTouchable(on); }
 
     Rect keyboardRect() { return keyboard; }
 
