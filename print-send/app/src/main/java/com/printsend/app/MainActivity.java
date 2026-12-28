@@ -169,9 +169,18 @@ public class MainActivity extends Activity {
         serialEdit = field("Serial number (filled in by Find)", pr.serial(), InputType.TYPE_CLASS_TEXT);
         col.addView(serialEdit);
         col.addView(button("Save and test connection", v -> saveAndTest()));
+        col.addView(text("If the router gives the printer a new address, Print Send finds it again by itself "
+                + "using the serial number.", 13, muted, false));
         setupNote = text(pr.name().isEmpty() ? "" : "Saved printer: " + pr.name(), 14, muted, false);
         setupNote.setTextIsSelectable(true);
         col.addView(setupNote);
+
+        // ---- away from home
+        section("Printing when you're out");
+        col.addView(text("The printer only answers inside your home network. To print from anywhere, "
+                + "connect your phone to your home network with a VPN (Tailscale, or your router's own "
+                + "VPN). Once it's on, this app works exactly like at home, using the saved address "
+                + pr.ip() + ".", 14, muted, false));
 
         // ---- colors
         section("Colors");
@@ -322,7 +331,19 @@ public class MainActivity extends Activity {
         sendNote.setText("Sending to the printer…");
         sendButton.setEnabled(false);
         new Thread(() -> {
-            Printer.Reply r;
+            Printer.Reply r = pr.reach();
+            if (!r.ok()) {
+                Printer.Reply fail = r;
+                ui.post(() -> {
+                    busy = false;
+                    sendButton.setEnabled(true);
+                    bar.setVisibility(View.GONE);
+                    sendNote.setTextColor(RED);
+                    sendNote.setText("Didn't send: " + fail.why());
+                });
+                return;
+            }
+            ui.post(() -> ipEdit.setText(pr.ip()));
             try (InputStream in = getContentResolver().openInputStream(fileUri)) {
                 r = pr.upload(in, fileSize, fileName, printNow,
                         pct -> ui.post(() -> { bar.setProgress(pct); sendNote.setText("Sending… " + pct + "%"); }));

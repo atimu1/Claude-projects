@@ -80,8 +80,39 @@ final class Printer {
     // ---------------------------------------------------------------- saved settings
 
     private final SharedPreferences p;
+    private final Context ctx;
 
-    Printer(Context c) { p = c.getSharedPreferences("printer", Context.MODE_PRIVATE); }
+    Printer(Context c) {
+        ctx = c.getApplicationContext();
+        p = c.getSharedPreferences("printer", Context.MODE_PRIVATE);
+    }
+
+    /** True when a failure means "nothing answered at that address". */
+    static boolean unreachable(Reply r) { return r.code == -99 && r.message != null && r.message.startsWith(CANT_REACH); }
+
+    /**
+     * The printer may have been given a new IP address by the router. Searches the Wi-Fi for the
+     * printer with our saved serial number and, if it moved, saves its new address.
+     * Returns true when the address changed. Blocking, about 3 s.
+     */
+    boolean relocate() {
+        if (serial().isEmpty()) return false;
+        for (Found f : discover(ctx)) {
+            if (f.serial.equalsIgnoreCase(serial())) {
+                if (f.ip.equals(ip())) return false;
+                save("ip", f.ip);
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** Makes sure the printer answers, finding its new address first if it moved. */
+    Reply reach() {
+        Reply r = post("/detail", null);
+        if (unreachable(r) && relocate()) r = post("/detail", null);
+        return r;
+    }
 
     String ip() { return p.getString("ip", ""); }
     String serial() { return p.getString("serial", ""); }
@@ -184,8 +215,12 @@ final class Printer {
         return new JSONObject().put("serialNumber", serial()).put("checkCode", code());
     }
 
-    Reply detail() { return post("/detail", null); }
-    Reply files() { return post("/gcodeList", null); }
+    Reply detail() { return reach(); }
+    Reply files() {
+        Reply r = post("/gcodeList", null);
+        if (unreachable(r) && relocate()) r = post("/gcodeList", null);
+        return r;
+    }
 
     Reply control(String cmd, JSONObject args) {
         try {
@@ -333,11 +368,14 @@ final class Printer {
         }
     }
 
+    static final String CANT_REACH = "Can't reach the printer";
+
     private static String friendly(Exception e) {
         String m = e.getClass().getSimpleName() + (e.getMessage() == null ? "" : ": " + e.getMessage());
         if (e instanceof SocketTimeoutException || m.contains("ECONNREFUSED") || m.contains("EHOSTUNREACH")
-                || m.contains("ConnectException")) {
-            return "Can't reach the printer. Is it on, on the same Wi-Fi, and in LAN mode?";
+                || m.contains("ENETUNREACH") || m.contains("ConnectException") || m.contains("NoRouteToHost")) {
+            return CANT_REACH + ". Is it on and in LAN mode, and is your phone on the home Wi-Fi "
+                    + "(or your home VPN when you're out)?";
         }
         return m;
     }
