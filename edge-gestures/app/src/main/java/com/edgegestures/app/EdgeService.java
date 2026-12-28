@@ -337,6 +337,7 @@ public class EdgeService extends AccessibilityService
 
     private void detach(ZoneView v) {
         if (!v.attached) return;
+        if (v == opened) opened = null;
         try {
             wm.removeViewImmediate(v);
         } catch (RuntimeException ignored) { }
