@@ -579,6 +579,8 @@ public class MainActivity extends Activity {
     }
 
     /** A collapsible card. Returns its body when open, or null when closed. */
+    void openSection(String key) { open.add(key); }
+
     LinearLayout section(String key, String title, String summary) {
         LinearLayout card = card();
         boolean isOpen = open.contains(key);

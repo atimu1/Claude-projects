@@ -73,17 +73,32 @@ final class ScreenButtons {
         for (ScreenBtn b : list) {
             ScreenBtnView pic = pics.get(b.id);
             View touch = touches.get(b.id);
-            boolean show = b.on && !paused && !(b.kbHide && kbOpen);
+            boolean show = b.on && !paused && !(b.kb == 2 && kbOpen);
             if (!show) { remove(pic); remove(touch); continue; }
             if (b.colorSrc != 0) any = true;
-            place(pic, b, s, dp(b.len), dp(b.depth), false);
-            place(touch, b, s, dp(b.touchLen), dp(b.touchDepth), true);
+            int up = b.kb == 1 && kbOpen ? kbShift(b, s, kb) : 0;
+            place(pic, b, s, dp(b.len), dp(b.depth), false, up);
+            place(touch, b, s, dp(b.touchLen), dp(b.touchDepth), true, up);
         }
         setSampling(any && Build.VERSION.SDK_INT >= 30);
     }
 
     /** Lays a window of the given length (along the edge) and depth against the button's edge. */
-    private void place(View v, ScreenBtn b, Rect s, int len, int depth, boolean touchable) {
+    /** How far to lift a button so it sits right on top of the keyboard. */
+    private int kbShift(ScreenBtn b, Rect s, Rect kb) {
+        int len = dp(Math.max(b.len, b.touchLen)), depth = dp(Math.max(b.depth, b.touchDepth));
+        boolean horizontal = b.edge == ScreenBtn.BOTTOM || b.edge == ScreenBtn.TOP;
+        int picLen = dp(b.len);
+        int edgeLen = horizontal ? s.width() : s.height();
+        int center = Math.round((edgeLen - picLen) * b.pos / 100f) + picLen / 2;
+        int bottom;
+        if (b.edge == ScreenBtn.BOTTOM) bottom = s.height() - dp(b.lift);
+        else if (b.edge == ScreenBtn.TOP) bottom = dp(b.lift) + depth;
+        else bottom = center + len / 2;
+        return Math.max(0, bottom - kb.top);
+    }
+
+    private void place(View v, ScreenBtn b, Rect s, int len, int depth, boolean touchable, int up) {
         boolean horizontal = b.edge == ScreenBtn.BOTTOM || b.edge == ScreenBtn.TOP;
         int edgeLen = horizontal ? s.width() : s.height();
         // the center sits at pos% along the edge, using the picture's length so the touch area stays centered on it
@@ -98,6 +113,7 @@ final class ScreenButtons {
             case ScreenBtn.RIGHT: x = s.width() - depth - lift; y = start; w = depth; hgt = len; break;
             default: x = start; y = s.height() - depth - lift; w = len; hgt = depth; break;
         }
+        y -= up;
         WindowManager.LayoutParams lp = svc.params(x, y, Math.max(1, w), Math.max(1, hgt));
         lp.flags &= ~WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE;
         if (!touchable) lp.flags |= WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE;

@@ -19,6 +19,7 @@ final class ScreenBtnTab {
     int sel = 0;
     private List<ScreenBtn> list;
     private ScreenBtnView preview;
+    private boolean sizeOpened;
 
     ScreenBtnTab(MainActivity a) { this.a = a; }
 
@@ -106,18 +107,24 @@ final class ScreenBtnTab {
             where.addView(a.choices(ScreenBtn.EDGES, b.edge, 4, v -> { b.edge = v; save(); a.build(false); }));
             where.addView(a.slider("Position along the edge", 0, 100, b.pos, v -> v + "%", v -> { b.pos = v; save(); }));
             where.addView(a.slider("Distance from the edge", 0, 200, b.lift, v -> v + " dp", v -> { b.lift = v; save(); }));
-            where.addView(a.toggle("Hide while the keyboard is open", b.kbHide, c -> { b.kbHide = c; save(); }));
+            where.addView(a.text("While you type", 13, a.MUTED, false));
+            where.addView(a.choices(ScreenBtn.KB, b.kb, 1, v -> { b.kb = v; save(); a.build(false); }));
         }
 
         // size and touch area
-        LinearLayout size = a.section("sb_size", "Size & activation area", b.len + "×" + b.depth + " dp · touch " + b.touchLen + "×" + b.touchDepth);
+        boolean horiz2 = b.edge == ScreenBtn.BOTTOM || b.edge == ScreenBtn.TOP;
+        int bw = horiz2 ? b.len : b.depth, bh = horiz2 ? b.depth : b.len;
+        int tw = horiz2 ? b.touchLen : b.touchDepth, th = horiz2 ? b.touchDepth : b.touchLen;
+        if (!sizeOpened) { sizeOpened = true; a.openSection("sb_size"); }
+        LinearLayout size = a.section("sb_size", "Size & activation area", bw + "×" + bh + " dp · touch " + tw + "×" + th);
         if (size != null) {
-            size.addView(a.slider("Length along the edge", 24, 300, b.len, v -> v + " dp", v -> { b.len = v; save(); }));
-            size.addView(a.slider("How far it sticks out", 12, 160, b.depth, v -> v + " dp", v -> { b.depth = v; save(); }));
+            size.addView(a.text("Button", 14, a.INK, true));
+            size.addView(a.slider("Width", 12, 360, bw, v -> v + " dp", v -> { if (horiz2) b.len = v; else b.depth = v; save(); }));
+            size.addView(a.slider("Height", 12, 360, bh, v -> v + " dp", v -> { if (horiz2) b.depth = v; else b.len = v; save(); }));
             size.addView(a.text("Activation area", 14, a.INK, true));
-            size.addView(a.slider("Width", 12, 360, b.touchLen, v -> v + " dp", v -> { b.touchLen = v; save(); }));
-            size.addView(a.slider("Height", 8, 240, b.touchDepth, v -> v + " dp", v -> { b.touchDepth = v; save(); }));
-            size.addView(a.text("The invisible area that catches your finger, centered on the button. It can be bigger or smaller than the button itself. Width runs along the edge, height sticks out from it.", 11, a.MUTED, false));
+            size.addView(a.slider("Width", 8, 400, tw, v -> v + " dp", v -> { if (horiz2) b.touchLen = v; else b.touchDepth = v; save(); }));
+            size.addView(a.slider("Height", 8, 400, th, v -> v + " dp", v -> { if (horiz2) b.touchDepth = v; else b.touchLen = v; save(); }));
+            size.addView(a.text("The invisible area that catches your finger, centered on the button. It can be bigger or smaller than the button itself.", 11, a.MUTED, false));
             size.addView(a.button("Match the button's size", v -> { b.touchLen = b.len; b.touchDepth = b.depth; save(); a.build(false); }, false));
         }
 
