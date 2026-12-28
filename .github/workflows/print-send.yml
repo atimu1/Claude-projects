@@ -1,0 +1,37 @@
+name: Print Send APK
+
+on:
+  push:
+    branches: [main]
+    paths: ['print-send/**', '.github/workflows/print-send.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: print-send
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Build
+        run: |
+          chmod +x gradlew
+          VC=$((GITHUB_RUN_NUMBER + 100))
+          ./gradlew assembleDebug --no-daemon -Pvc=$VC
+          cp app/build/outputs/apk/debug/app-debug.apk PrintSend.apk
+          echo $VC > version.txt
+      - name: Publish to the "latest" release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release delete print-send --yes --cleanup-tag || true
+          gh release create print-send PrintSend.apk version.txt --title "Print Send" \
+            --notes "Open this page on your phone, tap PrintSend.apk, then install."

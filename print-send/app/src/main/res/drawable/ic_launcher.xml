@@ -1,0 +1,12 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp"
+    android:viewportWidth="108" android:viewportHeight="108">
+    <path android:fillColor="#FF15191E" android:pathData="M0,0h108v108h-108z" />
+    <!-- printer frame -->
+    <path android:fillColor="#FFF2F4F5" android:pathData="M30,30h48v6h-48z M30,30h6v48h-6z M72,30h6v48h-6z M30,72h48v6h-48z" />
+    <!-- nozzle -->
+    <path android:fillColor="#FFF08A3C" android:pathData="M47,36h14v10h-4l-3,5l-3,-5h-4z" />
+    <!-- printed part, rising -->
+    <path android:fillColor="#FFF08A3C" android:pathData="M44,58h20v14h-20z" />
+    <path android:fillColor="#FFF2F4F5" android:pathData="M51,53l3,-4l3,4z" />
+</vector>

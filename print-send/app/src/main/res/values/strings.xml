@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Print Send</string>
+    <string name="widget_name">Printer status</string>
+    <string name="shortcut_send">Send a file</string>
+</resources>
