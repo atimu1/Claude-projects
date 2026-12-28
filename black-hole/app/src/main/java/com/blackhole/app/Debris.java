@@ -69,26 +69,29 @@ final class Debris {
             // carried by the quake
             float x = cx - mx, y = cy - my;
             float px = mx + whole[0] + x * wc - y * wsn, py = my + whole[1] + x * wsn + y * wc;
-            // thrown: gusts that neighbours share, plus each one's own path
-            float own = 0.25f + 0.95f * z * z;
-            float gx = sin(cy * fy + q * 0.62f) + 0.6f * sin(cx * fx * 2.3f - q * 0.93f + 0.3f);
-            float gy = sin(cx * fx + q * 0.55f + 0.4f) + 0.6f * sin(cy * fy * 2.1f + q * 0.81f + 0.7f);
+            // gusts that neighbours share, big ones and small eddies, so it streams instead of turning to static
+            float gx = sin(cy * fy + q * 0.42f) + 0.55f * sin(cx * fx * 2.3f - cy * fy * 1.1f - q * 0.63f + 0.3f)
+                    + 0.22f * sin(cy * fy * 6.1f + cx * fx * 3.7f + q * 0.9f);
+            float gy = sin(cx * fx + q * 0.37f + 0.4f) + 0.55f * sin(cy * fy * 2.1f + cx * fx * 0.9f + q * 0.57f + 0.7f)
+                    + 0.22f * sin(cx * fx * 5.7f - cy * fy * 4.3f - q * 0.8f + 0.2f);
+            // and each one's own path: most drift a little off the stream, a few fly wild
+            float own = s * (0.10f + 0.22f * z) + (c > 0.82f ? 0.75f * s1 : 0);
             float amp = reach * s;
-            px += amp * (0.34f * gx + own * sin(a + q * (0.35f + 0.5f * b)));
-            py += amp * (0.34f * gy + own * sin(b + q * (0.35f + 0.5f * a) + 0.25f));
-            // swept around the hole, faster the closer they are
+            px += amp * (0.40f * gx + own * sin(a + q * (0.25f + 0.4f * b)));
+            py += amp * (0.40f * gy + own * sin(b + q * (0.25f + 0.4f * a) + 0.25f));
+            // blown out and sucked back in, and swept around the hole, faster the closer they are
             float dx = px - hx, dy = py - hy;
             float rr = (float) Math.sqrt(dx * dx + dy * dy) + 1;
-            float turn = s * (0.10f + 0.30f * c) * (1 + 0.5f * sin(q * 0.4f + d)) / (0.35f + rr / (2.2f * R));
-            float in = 1 - s * 0.30f * c;
+            float turn = s * (0.16f + 0.05f * c) * (1 + 0.6f * sin(q * 0.4f + 0.12f * d)) / (0.35f + rr / (2.2f * R));
+            float in = 1 + s * 0.55f * sin(q * 0.62f - rr / (3.5f * R) + 0.08f * z);
             float tc = cos(turn) * in, ts = sin(turn) * in;
             float bend = 1 + pull * 0.10f * R * R / (rr * rr);
             px = hx + (dx * tc - dy * ts) * bend;
             py = hy + (dx * ts + dy * tc) * bend;
             // tumbling in 3D: turned, tipped and nearer or farther
-            float ang = whole[2] * 0.15915f + s1 * (c - 0.5f) * (0.6f + q * 1.6f);
-            float tip = s1 * d * (0.4f + q * 1.9f);
-            float zoom = whole[3] * (1 + s1 * (1.1f * z * sin(d + q * 0.7f) + 0.25f * z));
+            float ang = whole[2] * 0.15915f + turn + s * (c - 0.5f) * (0.6f + q * 1.6f);
+            float tip = s * d * (0.4f + q * 1.9f);
+            float zoom = whole[3] * in * (1 + s * (1.2f * z * sin(d + q * 0.7f) + 0.35f * z));
             float flat = cos(tip);
             float ca = cos(ang), sa = sin(ang);
             float hw = cw * 0.5f * zoom * flat, hh = ch * 0.5f * zoom;

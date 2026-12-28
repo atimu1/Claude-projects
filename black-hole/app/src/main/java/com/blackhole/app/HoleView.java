@@ -168,6 +168,9 @@ final class HoleView extends FrameLayout {
     protected void onLayout(boolean ch, int l, int t, int r, int b) {
         face.layout(0, 0, face.getMeasuredWidth(), face.getMeasuredHeight());
         pieces.layout(0, 0, r - l, b - t);
+        if (nova && shards > 0 && r - l > 100 && (ch || debris == null)) {   // cut up ahead of time, not at launch
+            debris = new Debris(r - l, b - t, pieceMm / 25.4f * dpi(getContext()));
+        }
         sky.layout(0, 0, r - l, b - t);
     }
 
@@ -256,13 +259,10 @@ final class HoleView extends FrameLayout {
                 made = new BitmapShader(picture, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP);
                 ink.setShader(made);
             }
-            if (light > 1) {
-                android.graphics.ColorMatrix m = new android.graphics.ColorMatrix();
-                m.setScale(light, light, light, 1);
-                ink.setColorFilter(new android.graphics.ColorMatrixColorFilter(m));
-            } else {
-                ink.setColorFilter(null);
-            }
+            // the explosion lights them up, so pieces of a dark screen show too
+            float up = Math.max(1, light), lit = 34 * Math.min(1, broken * 4);
+            ink.setColorFilter(new android.graphics.ColorMatrixColorFilter(new float[]{
+                    up, 0, 0, 0, lit * 0.85f, 0, up, 0, 0, lit * 0.8f, 0, 0, up, 0, lit * 1.25f, 0, 0, 0, 1, 0}));
             for (int b = 0; b < debris.at.length; b++) {
                 c.drawVertices(Canvas.VertexMode.TRIANGLES, debris.at[b].length, debris.at[b], 0, debris.from[b], 0,
                         debris.tint[b], 0, debris.order[b], 0, debris.order[b].length, ink);
