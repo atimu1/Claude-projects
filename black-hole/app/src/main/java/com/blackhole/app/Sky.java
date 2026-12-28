@@ -88,14 +88,16 @@ final class Sky extends View {
     }
 
     private final Paint g = new Paint(Paint.ANTI_ALIAS_FLAG);
-    private boolean caught;
+    private boolean caught, eaten;
 
     /** The tiny black hole at the edge that swallows everything you flung at it. */
     private void tiny(Canvas c, float t) {
         float x = hole.gone(), r = hole.portal;
-        float open = ease(x / 0.12f) * (1 - ease((x - 0.86f) / 0.13f));
-        if (x >= HoleView.CAUGHT && !caught) { caught = true; hole.haptics.gulp(); }
-        float since = (x - HoleView.CAUGHT) / 0.2f;   // it gulps and swells as the big one goes in
+        float open = ease((x / hole.caught - 0.35f) / 0.65f) * (1 - ease((x - 0.86f) / 0.13f));
+        if (x >= hole.caught && !caught) { caught = true; hole.haptics.slam(); }
+        if (x >= hole.eaten && !eaten) { eaten = true; hole.haptics.gulp(); }
+        slam(c, x);
+        float since = (x - hole.eaten) / 0.2f;   // it gulps and swells as the big one goes in
         float gulp = since > 0 && since < 1 ? (float) Math.sin(since * Math.PI) : 0;
         r *= open * (1 + 0.45f * gulp + 0.06f * (float) Math.sin(t * 31));
         if (r < 0.5f) return;
@@ -140,6 +142,19 @@ final class Sky extends View {
             p.setColor(a(0xFFFFFFFF, 0.9f * (1 - k)));
             c.drawCircle(cx, cy, r * (1 + 7 * k), p);
         }
+    }
+
+    /** The jolt of the big hole hitting the edge. */
+    private void slam(Canvas c, float x) {
+        float k = (x - hole.caught) / 0.16f;
+        if (k <= 0 || k >= 1) return;
+        float d = HoleView.dpi(getContext()), r = d * (0.35f + 2.2f * (1 - (1 - k) * (1 - k)));
+        p.setStrokeWidth(d * 0.22f * (1 - k));
+        p.setColor(a(hot, 0.30f * (1 - k)));
+        c.drawCircle(hole.exit()[0], hole.exit()[1], r, p);
+        p.setStrokeWidth(d * 0.035f * (1 - k) + 1);
+        p.setColor(a(0xFFFFFFFF, 0.8f * (1 - k)));
+        c.drawCircle(hole.exit()[0], hole.exit()[1], r, p);
     }
 
     private static float ease(float x) {

@@ -579,14 +579,15 @@ public class MainActivity extends Activity implements SharedPreferences.OnShared
             if (nova) s.addView(num("How far big ones throw your screen", "shock_in", 20, 0, 60, v -> v == 0 ? "off" : v / 10f + " inches"));
             if (nova) s.addView(note("Big random quakes also crumble the screen, as much as “Crumble the screen into pieces” is set to."));
         }
-        s = section("fx_m", "Drag & fling", p.getBoolean("magnet", true) ? "follows " + p.getInt("trail_in", 5) / 10f + " inches behind your finger" : "off");
+        s = section("fx_m", "Drag & fling", p.getBoolean("magnet", true) ? "follows " + p.getInt("trail2_in", 15) / 10f + " inches behind your finger" : "off");
         if (s != null) {
             s.addView(flag("The hole follows my finger while I hold", "magnet", true));
-            s.addView(num("How far it trails behind", "trail_in", 5, 0, 20, v -> v / 10f + " inches"));
+            s.addView(num("How far it trails behind", "trail2_in", 15, 0, 40, v -> v / 10f + " inches"));
             s.addView(num("Magnet strength", "magnet_pull", 100, 20, 400, v -> v + "%"));
             s.addView(num("Its size while you drag it", "drag_size", 70, 20, 100, v -> v + "%"));
             s.addView(num("How hard a fling has to be", "fling_hard", 3, 1, 15, v -> v + " inches a second"));
-            s.addView(num("How long the fling takes", "fling_ms", 1000, 400, 2500, v -> v + " ms"));
+            s.addView(num("Reaches and grabs the edge in", "grab_ms", 300, 100, 1000, v -> v + " ms"));
+            s.addView(num("Then swallows the screen in", "fling_ms", 900, 300, 2500, v -> v + " ms"));
             s.addView(num("Size of the tiny black hole", "portal_in", 5, 2, 15, v -> v / 10f + " inches"));
             s.addView(label("Flinging it"));
             s.addView(choices(new String[]{"Saves what I said", "Throws it away"}, p.getInt("fling_act", 0), 2, v -> { p.edit().putInt("fling_act", v).apply(); build(true); }));

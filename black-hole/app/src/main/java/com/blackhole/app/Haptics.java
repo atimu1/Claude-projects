@@ -88,6 +88,9 @@ final class Haptics {
 
     void lightning(boolean huge) { if (running) kick(huge ? 34 : 9, huge ? bolt : bolt * 0.45f); }
 
+    /** The big hole hits the edge. */
+    void slam() { if (running) kick(45, Math.min(1, drag * 1.4f)); }
+
     /** The big hole vanishes into the tiny one. */
     void gulp() { if (running) kick(70, Math.min(1, drag * 1.25f)); }
 

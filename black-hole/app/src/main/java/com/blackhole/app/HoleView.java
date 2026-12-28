@@ -57,10 +57,10 @@ final class HoleView extends FrameLayout {
     private float closeTime;
 
     // ---- dragged by your finger, then flung (all in full-size screen pixels)
-    /** Share of the fling after which the big hole has been swallowed by the tiny one. */
-    static final float CAUGHT = 0.5f;
+    /** Shares of the fling: when the big hole slams onto the edge, and when the tiny one has swallowed it. */
+    float caught = 0.3f, eaten = 0.45f;
     private final Magnet magnet;
-    private final float dragSize, flingTime;
+    private final float dragSize, flingTime, grabTime;
     private final boolean grips;
     /** Radius of the tiny hole. */
     final float portal;
@@ -76,9 +76,10 @@ final class HoleView extends FrameLayout {
         nova = p.getInt("style", 0) == 0;
         form = (nova ? 1.9f : 1.5f) * 100f / Math.max(40, p.getInt("form_speed", 100));
         closeTime = nova ? 0.85f : 0.6f;
-        magnet = new Magnet(p.getInt("trail_in", 5) / 10f * dpi(c), p.getInt("magnet_pull", 100) / 100f);
+        magnet = new Magnet(p.getInt("trail2_in", 15) / 10f * dpi(c), p.getInt("magnet_pull", 100) / 100f);
         dragSize = p.getInt("drag_size", 70) / 100f;
-        flingTime = p.getInt("fling_ms", 1000) / 1000f;
+        flingTime = p.getInt("fling_ms", 900) / 1000f;
+        grabTime = p.getInt("grab_ms", 300) / 1000f;
         portal = p.getInt("portal_in", 5) / 10f * dpi(c) / 2f;
         grips = p.getBoolean("magnet", true);
         speed = p.getInt("spin_speed", 35) / 50f;
@@ -247,10 +248,12 @@ final class HoleView extends FrameLayout {
         fromScale = zoom;
         exit = Magnet.exit(fromX, fromY, vx, vy, w, h, Math.max(portal * 1.1f, 0.2f * dpi(getContext())));
         float far = Math.max(1, (float) Math.hypot(exit[0] - fromX, exit[1] - fromY));
-        keep = (float) Math.hypot(vx, vy) * flingTime * CAUGHT / far;
+        closeTime = grabTime + flingTime;
+        caught = grabTime / closeTime;
+        eaten = Math.min(0.8f, caught + Math.min(0.2f, flingTime * 0.25f) / closeTime);
+        keep = Math.max(0.6f, (float) Math.hypot(vx, vy) * grabTime / far);   // it shoots off at once
         turnSign = Math.random() < 0.5 ? 1 : -1;
         flung = true;
-        closeTime = flingTime;
         inPieces = nova && broken > 0;
         if (debris != null) debris.capture(inPieces);
         collapse(then);
@@ -278,11 +281,19 @@ final class HoleView extends FrameLayout {
     /** Where the hole is and how big, before any shaking. */
     private void place(float x, float dt) {
         if (flung) {
-            float u = Math.min(1, x / CAUGHT), s = Magnet.flight(u, keep);
+            float u = Math.min(1, x / caught), s = Magnet.flight(u, keep);
             offX = fromX + (exit[0] - fromX) * s - getWidth() / 2f;
             offY = fromY + (exit[1] - fromY) * s - getHeight() / 2f;
+            float in = Math.max(0, Math.min(1, (x - caught) / (eaten - caught)));
+            if (in > 0 && in < 1) {   // it hits, springs back a touch, and holds on
+                float far = Math.max(1, (float) Math.hypot(exit[0] - fromX, exit[1] - fromY));
+                float back = 0.16f * dpi(getContext()) * (float) (Math.sin(in * Math.PI * 2.5) * (1 - in) * (1 - in));
+                offX -= (exit[0] - fromX) / far * back;
+                offY -= (exit[1] - fromY) / far * back;
+            }
             float end = portal / Math.max(1, radiusPx(getContext(), getWidth(), getHeight())) * 0.8f;
-            zoom = fromScale + (end - fromScale) * (float) Math.pow(u, 1.4);
+            float hit = Math.max(end, fromScale * 0.62f);   // still big when it lands, then squeezed into the tiny one
+            zoom = in > 0 ? hit + (end - hit) * smooth(in) : fromScale + (hit - fromScale) * u;
             return;
         }
         if (closeAt != 0) return;   // letting go: it collapses where it is
@@ -406,7 +417,7 @@ final class HoleView extends FrameLayout {
                 paint.setAlpha(Math.round(255 * fade));
                 c.drawCircle(w / 2f, h / 2f, radius * 0.45f * size, paint);
             }
-            shown = smooth((size - 0.25f) / 0.6f) * (1 - Math.min(1, flung ? x / CAUGHT : x));
+            shown = smooth((size - 0.25f) / 0.6f) * (1 - Math.min(1, flung ? x / eaten : x));
             sky.invalidate();
             pieces.invalidate();
             if (x >= 1) { HoleView.this.post(HoleView.this::end); return; }
@@ -465,7 +476,7 @@ final class HoleView extends FrameLayout {
     }
 
     /** 1 until the tiny hole has caught it, then quickly 0. */
-    private static float swallowed(float x) { return 1 - smooth((x - CAUGHT * 0.92f) / 0.07f); }
+    private float swallowed(float x) { return 1 - smooth((x - eaten * 0.94f) / 0.06f); }
 
     /** far = how wide the blast must get to clear the screen's corners. */
     private float supernova(boolean ok, float t, float x, float dt, float far) {
