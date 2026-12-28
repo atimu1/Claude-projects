@@ -40,6 +40,11 @@ final class Magnet {
                 ax = pull * pull * (fx + dx / far * behind - x);
                 ay = pull * pull * (fy + dy / far * behind - y);
             }
+            else if (far > 1) {   // too close while you're moving: it falls back to its place behind you
+                float go = Math.min(1, (float) Math.hypot(fvx, fvy) / Math.max(1, behind * 3)) * pull * pull * 0.6f;
+                ax = go * (fx + dx / far * behind - x);
+                ay = go * (fy + dy / far * behind - y);
+            }
             ax += 2 * pull * (fvx * 0.85f - vx);
             ay += 2 * pull * (fvy * 0.85f - vy);
             vx += ax * d;

@@ -64,7 +64,7 @@ final class HoleView extends FrameLayout {
     private final boolean grips;
     /** Radius of the tiny hole. */
     final float portal;
-    private boolean flung;
+    private boolean flung, inPieces;
     private float fromX, fromY, fromScale, keep, turnSign = 1, offX, offY, zoom = 1;
     private float[] exit = {0, 0};
     private final float[] jolt = {0, 0, 0, 1};
@@ -251,7 +251,8 @@ final class HoleView extends FrameLayout {
         turnSign = Math.random() < 0.5 ? 1 : -1;
         flung = true;
         closeTime = flingTime;
-        if (debris != null) debris.capture(broken > 0);
+        inPieces = nova && broken > 0;
+        if (debris != null) debris.capture(inPieces);
         collapse(then);
     }
 
@@ -458,7 +459,7 @@ final class HoleView extends FrameLayout {
             shake(t, x, vort, dt);
             sh.setFloatUniform("vort", vort);
             sh.setFloatUniform("dim", dim * smooth(t / 0.3f) * (flung ? 1 - smooth(x / 0.3f) : 1));
-            if (flung) sh.setFloatUniform("hasScr", 0);
+            if (flung) sh.setFloatUniform("hasScr", scr * (1 - smooth(x / 0.14f)));
         }
         return fade;
     }
@@ -509,7 +510,8 @@ final class HoleView extends FrameLayout {
             if (!flung) broken = hasPic && far2 > 0 ? cut * Math.min(1, sum) : 0;
             // the more it crumbles, the less it moves as one
             quake.at(t, far2 > 0 ? Math.min(1, sum) * (1 - 0.8f * cut) : 0, far2, rumble * in * (1 + 1.6f * amp), quakeSpeed, face.getWidth());
-            float apart = flung ? 1 : scr * smooth(broken / 0.05f);
+            // flung from a whole screen, the bent picture melts into the pieces instead of snapping straight
+            float apart = flung ? (inPieces ? 1 : smooth(x / 0.14f)) : scr * smooth(broken / 0.05f);
             sh.setFloatUniform("apart", apart);
             sh.setFloatUniform("hasScr", scr * (1 - apart));
             sh.setFloatUniform("whole", quake.whole);
