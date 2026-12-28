@@ -228,7 +228,8 @@ final class ScreenBtnView extends View {
         double ph = t / 1000.0 * (b.idleSpeed / 5.0);
 
         int top, bottom;
-        boolean useAuto = auto && b.colorSrc != 0;
+        boolean glass = b.colorSrc == 3;
+        boolean useAuto = auto && (b.colorSrc == 1 || b.colorSrc == 2);
         if (useAuto) {
             int nt = mix(curTop, autoTop, 0.12f), nb = mix(curBottom, autoBottom, 0.12f);
             fading = nt != curTop || nb != curBottom;
@@ -308,7 +309,14 @@ final class ScreenBtnView extends View {
             glow.setColor(withAlpha(top, Math.round(Math.min(255, alpha * 1.1f) * glowAmt)));
             c.drawPath(body, glow);
         }
-        LinearGradient grad = new LinearGradient(w, 0, 0, h,
+        LinearGradient grad = glass
+                // frosted glass: pale and see-through, lighter at the outer side, with a faint tint of color 1
+                ? new LinearGradient(0, 0, w, 0,
+                        new int[]{withAlpha(mix(0xFFFFFFFF, b.c1, 0.15f), Math.round(alpha * 0.42f)),
+                                withAlpha(mix(0xFFB0B8C0, b.c1, 0.1f), Math.round(alpha * 0.26f)),
+                                withAlpha(0xFF6E7781, Math.round(alpha * 0.34f))},
+                        new float[]{0f, 0.55f, 1f}, Shader.TileMode.CLAMP)
+                : new LinearGradient(w, 0, 0, h,
                 new int[]{withAlpha(top, alpha), withAlpha(mix(top, bottom, 0.5f), alpha), withAlpha(bottom, alpha)},
                 new float[]{0f, 0.5f, 1f}, Shader.TileMode.CLAMP);
         if (rot != 0) {
@@ -333,8 +341,8 @@ final class ScreenBtnView extends View {
             c.drawRect(0, 0, w, h, shine);
             c.restore();
         }
-        if (b.rim) {
-            rim.setStrokeWidth(1.2f * d);
+        if (b.rim || glass) {
+            rim.setStrokeWidth((glass ? 1.4f : 1.2f) * d);
             rim.setShader(new LinearGradient(0, 0, 0, h,
                     new int[]{0x00FFFFFF, withAlpha(0xFFFFFFFF, Math.round(alpha * 0.55f)), 0x00FFFFFF},
                     null, Shader.TileMode.CLAMP));

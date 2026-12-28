@@ -333,14 +333,26 @@ final class ScreenButtons {
                 sr[key] += red; sg[key] += gr; sb[key] += bl;
             }
         }
+        // Score each color by how much of the screen it covers AND how colorful it is, so a big
+        // dark background doesn't win over the colors you actually notice.
+        float[] score = new float[4096];
+        float[] hsv = new float[3];
+        int total = steps * steps;
+        for (int k = 0; k < 4096; k++) {
+            if (count[k] == 0) continue;
+            android.graphics.Color.colorToHSV(avg(k, count, sr, sg, sb), hsv);
+            float share = count[k] / (float) total;
+            if (share < 0.004f) continue;                       // stray pixels
+            score[k] = (float) Math.sqrt(share) * (0.15f + hsv[1] * Math.min(1f, hsv[2] * 1.6f));
+        }
         int first = -1, second = -1;
-        for (int k = 0; k < 4096; k++) if (count[k] > 0 && (first < 0 || count[k] > count[first])) first = k;
+        for (int k = 0; k < 4096; k++) if (score[k] > 0 && (first < 0 || score[k] > score[first])) first = k;
         if (first < 0) return null;
         int c1 = avg(first, count, sr, sg, sb);
         for (int k = 0; k < 4096; k++) {
-            if (count[k] == 0 || k == first) continue;
-            if (dist(avg(k, count, sr, sg, sb), c1) < 60) continue;
-            if (second < 0 || count[k] > count[second]) second = k;
+            if (score[k] <= 0 || k == first) continue;
+            if (dist(avg(k, count, sr, sg, sb), c1) < 70) continue;
+            if (second < 0 || score[k] > score[second]) second = k;
         }
         int c2 = second >= 0 ? avg(second, count, sr, sg, sb) : shade(c1);
         return new int[]{lively(c1), lively(c2)};
@@ -367,8 +379,8 @@ final class ScreenButtons {
     private static int lively(int c) {
         float[] hsv = new float[3];
         android.graphics.Color.colorToHSV(c, hsv);
-        hsv[1] = Math.min(1f, hsv[1] * 1.25f + 0.05f);
-        hsv[2] = Math.max(0.25f, hsv[2]);
+        hsv[1] = Math.min(1f, hsv[1] * 1.35f + 0.08f);
+        hsv[2] = Math.max(0.45f, hsv[2]);
         return android.graphics.Color.HSVToColor(hsv);
     }
 }

@@ -15,7 +15,7 @@ final class ScreenBtn {
     static final int BOTTOM = 0, LEFT = 1, RIGHT = 2, TOP = 3;
     static final String[] EDGES = {"Bottom", "Left", "Right", "Top"};
     static final String[] SHAPES = {"C curve", "Bell curve", "Pill", "Orb", "Drop", "Slim bar", "Rounded square", "Diamond"};
-    static final String[] COLOR_SRC = {"My colors", "Match screen", "Match keyboard"};
+    static final String[] COLOR_SRC = {"My colors", "Match screen", "Match keyboard", "Glass"};
     static final String[] IDLE = {"None", "Breathe", "Glow", "Color shift", "Shimmer", "Float", "Rainbow", "Heartbeat"};
     static final String[] PRESS = {"None", "Pop", "Ripple", "Flash", "Spin", "Squish", "Burst"};
 

@@ -149,10 +149,11 @@ final class ScreenBtnTab {
         // FX: colors
         LinearLayout fx = a.section("sb_fx", "FX · colors & see-through", ScreenBtn.COLOR_SRC[b.colorSrc] + " · " + b.opacity + "% solid");
         if (fx != null) {
-            fx.addView(a.choices(ScreenBtn.COLOR_SRC, b.colorSrc, 3, v -> { b.colorSrc = v; save(); a.build(false); }));
+            fx.addView(a.choices(ScreenBtn.COLOR_SRC, b.colorSrc, 2, v -> { b.colorSrc = v; save(); a.build(false); }));
             fx.addView(a.text(b.colorSrc == 0 ? "Your own gradient, from the two colors below."
                     : b.colorSrc == 1 ? "Picks up the main colors on the screen every couple of seconds and fades to them. The two colors below are used in the preview."
-                    : "Picks up the keyboard's colors while it's open. The two colors below are used until then.", 11, a.MUTED, false));
+                    : b.colorSrc == 2 ? "Picks up the keyboard's colors while it's open. The two colors below are used until then."
+                    : "Frosted, see-through glass with a bright rim. Gradient color 1 adds a faint tint.", 11, a.MUTED, false));
             fx.addView(a.text("Gradient color 1", 13, a.MUTED, false));
             fx.addView(a.colorSlider(b.c1, c -> { b.c1 = c; save(); }));
             fx.addView(a.text("Gradient color 2", 13, a.MUTED, false));

@@ -2152,10 +2152,16 @@ public class MainActivity extends Activity {
             if (k % perRow == 0) {
                 row = new LinearLayout(this);
                 row.setOrientation(LinearLayout.HORIZONTAL);
+                row.setBaselineAligned(false);   // otherwise one- and two-line buttons sit at different heights
                 box.addView(row);
             }
             final int idx = k;
-            row.addView(button(labels[k], v -> on.set(idx), k == selected), weight(1));
+            Button btn = button(labels[k], v -> on.set(idx), k == selected);
+            btn.setMinHeight(dp(48));
+            btn.setPadding(dp(4), dp(6), dp(4), dp(6));
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1);
+            lp.setMargins(dp(3), dp(3), dp(3), dp(3));
+            row.addView(btn, lp);
         }
         return box;
     }
