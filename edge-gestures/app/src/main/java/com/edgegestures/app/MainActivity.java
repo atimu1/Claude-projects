@@ -55,8 +55,8 @@ public class MainActivity extends Activity {
     interface Fmt { String f(int v); }
     interface Pick { void pick(String code); }
 
-    static final int GESTURES = 0, PANELS = 1, BUTTONS = 2, APP = 3, UPDATE = 4;
-    static final String[] TAB_NAMES = {"Edge Gestures", "Panels", "Button Mapping", "App", "Update"};
+    static final int GESTURES = 0, PANELS = 1, BUTTONS = 2, SCREEN = 3, APP = 4, UPDATE = 5;
+    static final String[] TAB_NAMES = {"Edge Gestures", "Panels", "Button Mapping", "Screen Buttons", "App", "Update"};
     static final int TAB_UPDATE = -2;
     private static final int TAB_FEEL = -1, TAB_FX = -3, PTAB_LOOK = -10, PTAB_FX = -11;
     private static final int REQ_BIND = 71, REQ_CONFIG = 72, REQ_CLOUD_NEW = 73, REQ_CLOUD_OPEN = 74;
@@ -65,6 +65,7 @@ public class MainActivity extends Activity {
     /** Which binder tab is open. The app always starts on Edge Gestures. */
     private int mode = GESTURES;
     private final ButtonsTab buttonsTab = new ButtonsTab(this);
+    private final ScreenBtnTab screenTab = new ScreenBtnTab(this);
     private TabWheel tabs;
     private boolean appSeen;
     private FrameLayout bookFrame;
@@ -112,6 +113,7 @@ public class MainActivity extends Activity {
             tab = b.getInt("tab");
             ptab = b.getInt("ptab");
             buttonsTab.tab = b.getInt("btab");
+            screenTab.sel = b.getInt("stab", 0);
         }
         panels = store.panels();
         whost = new android.appwidget.AppWidgetHost(this, Store.WIDGET_HOST_ID);
@@ -168,6 +170,7 @@ public class MainActivity extends Activity {
         b.putInt("tab", tab);
         b.putInt("ptab", ptab);
         b.putInt("btab", buttonsTab.tab);
+        b.putInt("stab", screenTab.sel);
     }
 
     @Override
@@ -241,6 +244,8 @@ public class MainActivity extends Activity {
         if (buttonsTab.tab == TAB_UPDATE) buttonsTab.tab = 0;
         if (mode == UPDATE) {
             updateTab();
+        } else if (mode == SCREEN) {
+            screenTab.pane(pane);
         } else if (mode == APP) {
             appTab();
         } else if (mode == BUTTONS) {
@@ -361,6 +366,7 @@ public class MainActivity extends Activity {
         rail.removeAllViews();
         if (mode == PANELS) { buildPanelRail(); return; }
         if (mode == BUTTONS) { buttonsTab.rail(rail); return; }
+        if (mode == SCREEN) { screenTab.rail(rail); return; }
         if (mode == UPDATE) { rail.addView(text("Update", 14, INK, true)); rail.addView(text("Checks for a new build when you open it.", 11, MUTED, false)); return; }
         if (mode == APP) { rail.addView(text("App", 14, INK, true)); rail.addView(text("Colors and name for the whole app.", 11, MUTED, false)); return; }
 
@@ -573,7 +579,7 @@ public class MainActivity extends Activity {
     }
 
     /** A collapsible card. Returns its body when open, or null when closed. */
-    private LinearLayout section(String key, String title, String summary) {
+    LinearLayout section(String key, String title, String summary) {
         LinearLayout card = card();
         boolean isOpen = open.contains(key);
         LinearLayout head = new LinearLayout(this);
@@ -2057,7 +2063,7 @@ public class MainActivity extends Activity {
 
     // ---------------------------------------------------------------- view helpers
 
-    private AlertDialog.Builder dialog() {
+    AlertDialog.Builder dialog() {
         return new AlertDialog.Builder(this, light
                 ? android.R.style.Theme_DeviceDefault_Light_Dialog_Alert
                 : android.R.style.Theme_DeviceDefault_Dialog_Alert);
@@ -2135,7 +2141,7 @@ public class MainActivity extends Activity {
     }
 
     /** Buttons in rows; the chosen one is filled in. */
-    private LinearLayout choices(String[] labels, int selected, int perRow, Num on) {
+    LinearLayout choices(String[] labels, int selected, int perRow, Num on) {
         LinearLayout box = new LinearLayout(this);
         box.setOrientation(LinearLayout.VERTICAL);
         LinearLayout row = null;

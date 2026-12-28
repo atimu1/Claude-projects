@@ -1,9 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">Enigma</string>
+    <string name="app_name">PyroPhone</string>
     <string name="tile_label">Edge gestures</string>
-    <string name="flash_tile_label">Enigma light</string>
+    <string name="flash_tile_label">PyroPhone light</string>
     <string name="widget_desc">Turn edge gestures on or off</string>
     <string name="flash_widget_desc">Turn the flashlight on or off</string>
-    <string name="service_desc">Enigma watches the thin strips you set up along the screen edges, and the buttons you map. A swipe in a strip runs the action you picked (Back, open an app and so on). A tap in a strip is passed straight through to whatever is underneath. It also notices when the keyboard is open so strips can move above it. It does not read or store anything you type.</string>
+    <string name="service_desc">PyroPhone watches the thin strips you set up along the screen edges, and the buttons you map. A swipe in a strip runs the action you picked (Back, open an app and so on). A tap in a strip is passed straight through to whatever is underneath. It also notices when the keyboard is open so strips can move above it. It does not read or store anything you type.</string>
 </resources>

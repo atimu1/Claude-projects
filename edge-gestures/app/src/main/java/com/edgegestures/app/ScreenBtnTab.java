@@ -1,0 +1,255 @@
+package com.edgegestures.app;
+
+import android.text.Editable;
+import android.text.TextWatcher;
+import android.view.Gravity;
+import android.view.View;
+import android.view.ViewGroup;
+import android.widget.EditText;
+import android.widget.FrameLayout;
+import android.widget.LinearLayout;
+import android.widget.ScrollView;
+import android.widget.TextView;
+
+import java.util.List;
+
+/** The Screen Buttons side of the app: floating buttons like the voice bubble, each with its own look and actions. */
+final class ScreenBtnTab {
+    private final MainActivity a;
+    int sel = 0;
+    private List<ScreenBtn> list;
+    private ScreenBtnView preview;
+
+    ScreenBtnTab(MainActivity a) { this.a = a; }
+
+    private void save() { ScreenBtn.save(a.store.p, list); }
+
+    void rail(LinearLayout rail) {
+        list = ScreenBtn.load(a.store.p);
+        for (int i = 0; i < list.size(); i++) {
+            final int t = i;
+            ScreenBtn b = list.get(i);
+            rail.addView(a.plainTab((b.on ? "● " : "○ ") + b.name, sel == i, v -> { sel = t; a.build(true); }));
+        }
+        rail.addView(a.plainTab("+ Add button", false, v -> {
+            list = ScreenBtn.load(a.store.p);
+            list.add(ScreenBtn.fresh(list.size() + 1));
+            sel = list.size() - 1;
+            save();
+            a.build(true);
+        }));
+    }
+
+    void pane(LinearLayout pane) {
+        list = ScreenBtn.load(a.store.p);
+        if (list.isEmpty()) {
+            pane.addView(a.text("Screen Buttons", 20, a.INK, true));
+            pane.addView(a.text("Floating buttons that sit on any edge, like the voice bubble. Each one can open an app, a panel or anything else on a tap, a double tap or a hold.", 13, a.MUTED, false));
+            pane.addView(a.button("+ Add a button", v -> {
+                list.add(ScreenBtn.fresh(1));
+                sel = 0;
+                save();
+                a.build(true);
+            }, true));
+            return;
+        }
+        if (sel >= list.size()) sel = list.size() - 1;
+        ScreenBtn b = list.get(sel);
+
+        // name and on/off
+        LinearLayout head = new LinearLayout(a);
+        head.setGravity(Gravity.CENTER_VERTICAL);
+        head.addView(a.text(b.name, 20, a.INK, true), MainActivity.weight(1));
+        head.addView(a.toggle(b.on ? "On" : "Off", b.on, c -> { b.on = c; save(); a.build(false); }));
+        pane.addView(head);
+
+        // live preview
+        FrameLayout stage = new FrameLayout(a);
+        stage.setBackgroundColor(a.CARD);
+        preview = new ScreenBtnView(a, b);
+        boolean horiz = b.edge == ScreenBtn.BOTTOM || b.edge == ScreenBtn.TOP;
+        int pw = a.dp(horiz ? b.len : b.depth), ph = a.dp(horiz ? b.depth : b.len);
+        int g = b.edge == ScreenBtn.BOTTOM ? Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL
+                : b.edge == ScreenBtn.TOP ? Gravity.TOP | Gravity.CENTER_HORIZONTAL
+                : b.edge == ScreenBtn.LEFT ? Gravity.START | Gravity.CENTER_VERTICAL : Gravity.END | Gravity.CENTER_VERTICAL;
+        stage.addView(preview, new FrameLayout.LayoutParams(pw, ph, g));
+        int stageH = Math.max(a.dp(110), ph + a.dp(20));
+        LinearLayout.LayoutParams slp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, stageH);
+        slp.setMargins(0, a.dp(6), 0, a.dp(6));
+        pane.addView(stage, slp);
+        pane.addView(a.text("Preview. Colors that match the screen show your own colors here.", 11, a.MUTED, false));
+
+        // what it does
+        LinearLayout act = a.section("sb_act", "What it does", label(b.tap) + " · " + label(b.dbl) + " · " + label(b.hold));
+        if (act != null) {
+            act.addView(actionRow("Tap", b.tap, code -> { b.tap = code; save(); a.build(false); }));
+            act.addView(actionRow("Double tap", b.dbl, code -> { b.dbl = code; save(); a.build(false); }));
+            act.addView(actionRow("Hold", b.hold, code -> { b.hold = code; save(); a.build(false); }));
+            act.addView(a.text("Tap a row to choose; hold a row to clear it. With a double tap set, a single tap waits a moment to make sure.", 11, a.MUTED, false));
+            EditText name = new EditText(a);
+            name.setSingleLine(true);
+            name.setText(b.name);
+            name.setTextColor(a.INK);
+            name.setHint("Button name");
+            name.addTextChangedListener(new TextWatcher() {
+                @Override public void beforeTextChanged(CharSequence s, int st, int c, int af) { }
+                @Override public void onTextChanged(CharSequence s, int st, int bf, int c) { }
+                @Override public void afterTextChanged(Editable s) { b.name = s.toString().trim().isEmpty() ? "Button" : s.toString().trim(); save(); }
+            });
+            act.addView(a.text("Name", 13, a.MUTED, false));
+            act.addView(name);
+        }
+
+        // where
+        LinearLayout where = a.section("sb_where", "Edge & position", ScreenBtn.EDGES[b.edge] + " edge · " + b.pos + "%");
+        if (where != null) {
+            where.addView(a.choices(ScreenBtn.EDGES, b.edge, 4, v -> { b.edge = v; save(); a.build(false); }));
+            where.addView(a.slider("Position along the edge", 0, 100, b.pos, v -> v + "%", v -> { b.pos = v; save(); }));
+            where.addView(a.slider("Distance from the edge", 0, 200, b.lift, v -> v + " dp", v -> { b.lift = v; save(); }));
+            where.addView(a.toggle("Hide while the keyboard is open", b.kbHide, c -> { b.kbHide = c; save(); }));
+        }
+
+        // size and touch area
+        LinearLayout size = a.section("sb_size", "Size & activation area", b.len + "×" + b.depth + " dp · touch " + b.touchLen + "×" + b.touchDepth);
+        if (size != null) {
+            size.addView(a.slider("Length along the edge", 24, 300, b.len, v -> v + " dp", v -> { b.len = v; save(); }));
+            size.addView(a.slider("How far it sticks out", 12, 160, b.depth, v -> v + " dp", v -> { b.depth = v; save(); }));
+            size.addView(a.text("Activation area", 14, a.INK, true));
+            size.addView(a.slider("Width", 12, 360, b.touchLen, v -> v + " dp", v -> { b.touchLen = v; save(); }));
+            size.addView(a.slider("Height", 8, 240, b.touchDepth, v -> v + " dp", v -> { b.touchDepth = v; save(); }));
+            size.addView(a.text("The invisible area that catches your finger, centered on the button. It can be bigger or smaller than the button itself. Width runs along the edge, height sticks out from it.", 11, a.MUTED, false));
+            size.addView(a.button("Match the button's size", v -> { b.touchLen = b.len; b.touchDepth = b.depth; save(); a.build(false); }, false));
+        }
+
+        // style and symbol
+        LinearLayout style = a.section("sb_style", "Style & symbol", ScreenBtn.SHAPES[b.shape] + " · " + (b.symbol.isEmpty() ? "no symbol" : b.symbol));
+        if (style != null) {
+            style.addView(a.choices(ScreenBtn.SHAPES, b.shape, 2, v -> { b.shape = v; save(); a.build(false); }));
+            style.addView(a.button("Symbol:  " + (b.symbol.isEmpty() ? "none" : b.symbol) + "   ▼", v -> pickSymbol(b), true));
+            style.addView(a.slider("Symbol size", 30, 200, b.symSize, v -> v + "%", v -> { b.symSize = v; save(); if (preview != null) preview.set(b); }));
+            style.addView(a.toggle("Glassy rim", b.rim, c -> { b.rim = c; save(); if (preview != null) preview.set(b); }));
+        }
+
+        // FX: colors
+        LinearLayout fx = a.section("sb_fx", "FX · colors & see-through", ScreenBtn.COLOR_SRC[b.colorSrc] + " · " + b.opacity + "% solid");
+        if (fx != null) {
+            fx.addView(a.choices(ScreenBtn.COLOR_SRC, b.colorSrc, 3, v -> { b.colorSrc = v; save(); a.build(false); }));
+            fx.addView(a.text(b.colorSrc == 0 ? "Your own gradient, from the two colors below."
+                    : b.colorSrc == 1 ? "Picks up the main colors on the screen every couple of seconds and fades to them. The two colors below are used in the preview."
+                    : "Picks up the keyboard's colors while it's open. The two colors below are used until then.", 11, a.MUTED, false));
+            fx.addView(a.text("Gradient color 1", 13, a.MUTED, false));
+            fx.addView(a.colorSlider(b.c1, c -> { b.c1 = c; save(); }));
+            fx.addView(a.text("Gradient color 2", 13, a.MUTED, false));
+            fx.addView(a.colorSlider(b.c2, c -> { b.c2 = c; save(); }));
+            fx.addView(a.slider("Button see-through", 5, 100, b.opacity, v -> v + "% solid", v -> { b.opacity = v; save(); if (preview != null) preview.set(b); }));
+            fx.addView(a.text("Symbol color", 13, a.MUTED, false));
+            fx.addView(a.colorSlider(b.symColor, c -> { b.symColor = c; save(); }));
+            fx.addView(a.slider("Symbol see-through", 0, 100, b.symOpacity, v -> v == 0 ? "hidden" : v + "% solid", v -> { b.symOpacity = v; save(); if (preview != null) preview.set(b); }));
+            fx.addView(a.text("Colored emoji keep their own colors; plain symbols take the symbol color.", 11, a.MUTED, false));
+        }
+
+        // animations
+        LinearLayout anim = a.section("sb_anim", "Animations", ScreenBtn.IDLE[b.idle] + " · on press: " + ScreenBtn.PRESS[b.press]);
+        if (anim != null) {
+            anim.addView(a.text("While it waits", 13, a.MUTED, false));
+            anim.addView(a.choices(ScreenBtn.IDLE, b.idle, 4, v -> { b.idle = v; save(); a.build(false); }));
+            anim.addView(a.slider("Speed", 1, 10, b.idleSpeed, v -> v * 20 + "%", v -> { b.idleSpeed = v; save(); if (preview != null) preview.set(b); }));
+            anim.addView(a.text("When you press it", 13, a.MUTED, false));
+            anim.addView(a.choices(ScreenBtn.PRESS, b.press, 4, v -> { b.press = v; save(); a.build(false); if (preview != null) preview.post(() -> preview.pressed()); }));
+            anim.addView(a.button("Try the press animation", v -> { if (preview != null) preview.pressed(); }, false));
+        }
+
+        LinearLayout row = new LinearLayout(a);
+        row.addView(a.button("Duplicate", v -> {
+            try {
+                ScreenBtn c = ScreenBtn.from(b.json());
+                c.id = "b" + System.currentTimeMillis();
+                c.name = b.name + " copy";
+                c.pos = Math.min(100, b.pos + 15);
+                list.add(c);
+                sel = list.size() - 1;
+                save();
+                a.build(true);
+            } catch (Exception ignored) { }
+        }, false), MainActivity.weight(1));
+        row.addView(a.button("Delete", v -> a.dialog().setTitle("Delete \"" + b.name + "\"?")
+                .setPositiveButton("Delete", (d, w) -> { list.remove(b); sel = Math.max(0, sel - 1); save(); a.build(true); })
+                .setNegativeButton("Cancel", null).show(), false), MainActivity.weight(1));
+        pane.addView(row);
+    }
+
+    private String label(String code) {
+        return code == null || code.isEmpty() ? "—" : Actions.label(a, code);
+    }
+
+    private View actionRow(String what, String code, MainActivity.Pick set) {
+        LinearLayout r = new LinearLayout(a);
+        r.setGravity(Gravity.CENTER_VERTICAL);
+        r.setPadding(0, a.dp(9), 0, a.dp(9));
+        r.addView(a.text(what, 14, a.INK, false), MainActivity.weight(2));
+        boolean none = code == null || code.isEmpty();
+        TextView val = a.text((none ? "Not set" : Actions.label(a, code)) + "  ›", 13, none ? a.MUTED : a.ACCENT, !none);
+        val.setGravity(Gravity.END);
+        r.addView(val, MainActivity.weight(3));
+        r.setOnClickListener(v -> a.pickAction(set));
+        r.setOnLongClickListener(v -> { set.pick(""); return true; });
+        return r;
+    }
+
+    /** A list of symbols by kind, plus a box to type any symbol or emoji. */
+    private void pickSymbol(ScreenBtn b) {
+        LinearLayout box = new LinearLayout(a);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setPadding(a.dp(14), a.dp(6), a.dp(14), a.dp(6));
+        EditText own = new EditText(a);
+        own.setSingleLine(true);
+        own.setHint("Or type any symbol or emoji");
+        box.addView(own);
+        final android.app.AlertDialog[] dlg = {null};
+        View.OnClickListener pick = v -> {
+            b.symbol = (String) v.getTag();
+            save();
+            if (dlg[0] != null) dlg[0].dismiss();
+            a.build(false);
+        };
+        TextView noneBtn = cell("", "None", pick);
+        box.addView(noneBtn);
+        for (String[] group : ScreenBtn.SYMBOLS) {
+            TextView h = a.text(group[0], 13, a.ACCENT, true);
+            h.setPadding(0, a.dp(10), 0, a.dp(4));
+            box.addView(h);
+            LinearLayout line = null;
+            for (int i = 1; i < group.length; i++) {
+                if ((i - 1) % 7 == 0) {
+                    line = new LinearLayout(a);
+                    box.addView(line);
+                }
+                line.addView(cell(group[i], group[i], pick), new LinearLayout.LayoutParams(0, a.dp(44), 1));
+            }
+            int rest = (group.length - 1) % 7;
+            if (rest != 0 && line != null) for (int k = rest; k < 7; k++) line.addView(new View(a), new LinearLayout.LayoutParams(0, a.dp(44), 1));
+        }
+        ScrollView sv = new ScrollView(a);
+        sv.addView(box);
+        dlg[0] = a.dialog().setTitle("Choose a symbol").setView(sv)
+                .setPositiveButton("Use typed", (d, w) -> {
+                    String s = own.getText().toString().trim();
+                    if (!s.isEmpty()) {
+                        int end = s.offsetByCodePoints(0, Math.min(2, s.codePointCount(0, s.length())));
+                        b.symbol = s.substring(0, end);
+                        save();
+                        a.build(false);
+                    }
+                })
+                .setNegativeButton("Cancel", null).show();
+    }
+
+    private TextView cell(String sym, String label, View.OnClickListener pick) {
+        TextView t = a.text(label, sym.isEmpty() ? 14 : 22, a.INK, false);
+        t.setGravity(Gravity.CENTER);
+        t.setTag(sym);
+        t.setPadding(0, a.dp(4), 0, a.dp(4));
+        t.setOnClickListener(pick);
+        return t;
+    }
+}

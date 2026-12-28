@@ -23,7 +23,7 @@ public class FlashTile extends TileService {
         Tile t = getQsTile();
         if (t == null) return;
         t.setState(on ? Tile.STATE_ACTIVE : Tile.STATE_INACTIVE);
-        t.setLabel("Enigma light");
+        t.setLabel("PyroPhone light");
         t.updateTile();
     }
 }

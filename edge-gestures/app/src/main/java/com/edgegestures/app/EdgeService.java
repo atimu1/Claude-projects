@@ -36,7 +36,7 @@ public class EdgeService extends AccessibilityService
     private final Handler h = new Handler(Looper.getMainLooper());
     private final List<ZoneView> views = new ArrayList<>();
     private WindowManager wm;
-    private Store store;
+    Store store;
     private Vibrator vib;
 
     private Rect keyboard;          // null when the keyboard is closed
@@ -75,7 +75,12 @@ public class EdgeService extends AccessibilityService
         readSettings();
         rebuild();
         buttons = new ButtonEngine(this, store);
+        screenBtns = new ScreenButtons(this, wm);
     }
+
+    ScreenButtons screenBtns;
+
+    Rect keyboardRect() { return keyboard; }
 
     @Override
     protected boolean onKeyEvent(android.view.KeyEvent e) {
@@ -99,6 +104,8 @@ public class EdgeService extends AccessibilityService
         h.removeCallbacksAndMessages(null);
         if (buttons != null) buttons.shutdown();
         buttons = null;
+        if (screenBtns != null) screenBtns.shutdown();
+        screenBtns = null;
         removeAll();
         views.clear();
         removeFx();
@@ -122,6 +129,10 @@ public class EdgeService extends AccessibilityService
 
     @Override
     public void onSharedPreferenceChanged(SharedPreferences sp, String key) {
+        if (ScreenBtn.KEY.equals(key)) {
+            if (screenBtns != null) screenBtns.refresh();
+            return;
+        }
         if (key != null && Store.isButtonKey(key)) {   // nothing to do with the edge bars
             if (buttons != null) buttons.refresh();
             return;
@@ -238,6 +249,7 @@ public class EdgeService extends AccessibilityService
 
     void layoutAll() {
         if (wm == null) return;
+        if (screenBtns != null) screenBtns.layout();
         Rect s = screen();
         boolean landscape = s.width() > s.height();
         Set<String> excluded = store.excluded();

@@ -224,7 +224,7 @@ final class ButtonsTab {
     private void addTile() {
         if (Build.VERSION.SDK_INT < 33) return;
         a.getSystemService(StatusBarManager.class).requestAddTileService(new ComponentName(a, FlashTile.class),
-                "Enigma light", Icon.createWithResource(a, R.drawable.ic_flash), a.getMainExecutor(), r -> { });
+                "PyroPhone light", Icon.createWithResource(a, R.drawable.ic_flash), a.getMainExecutor(), r -> { });
     }
 
     // ---------------------------------------------------------------- screen

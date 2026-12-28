@@ -1,0 +1,315 @@
+package com.edgegestures.app;
+
+import android.annotation.SuppressLint;
+import android.graphics.Bitmap;
+import android.graphics.Rect;
+import android.os.Build;
+import android.os.Handler;
+import android.os.Looper;
+import android.view.MotionEvent;
+import android.view.View;
+import android.view.WindowManager;
+
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+
+/**
+ * Puts the Screen Buttons on screen. Each one is two windows: the picture (never touchable) and an
+ * invisible touch area, so the touch area can be bigger or smaller than the picture.
+ */
+final class ScreenButtons {
+    private final EdgeService svc;
+    private final WindowManager wm;
+    private final Handler h = new Handler(Looper.getMainLooper());
+    private final Map<String, ScreenBtnView> pics = new HashMap<>();
+    private final Map<String, View> touches = new HashMap<>();
+    private List<ScreenBtn> list = new ArrayList<>();
+    private final ExecutorService work = Executors.newSingleThreadExecutor();
+    private boolean sampling, sampleBusy;
+
+    ScreenButtons(EdgeService svc, WindowManager wm) {
+        this.svc = svc;
+        this.wm = wm;
+        refresh();
+    }
+
+    void refresh() {
+        list = ScreenBtn.load(svc.store.p);
+        List<String> keep = new ArrayList<>();
+        for (ScreenBtn b : list) {
+            keep.add(b.id);
+            ScreenBtnView v = pics.get(b.id);
+            if (v == null) {
+                v = new ScreenBtnView(svc, b);
+                pics.put(b.id, v);
+                touches.put(b.id, touchView(b.id));
+            } else {
+                v.set(b);
+            }
+        }
+        for (String id : new ArrayList<>(pics.keySet())) {
+            if (keep.contains(id)) continue;
+            remove(pics.remove(id));
+            remove(touches.remove(id));
+        }
+        layout();
+    }
+
+    private ScreenBtn byId(String id) {
+        for (ScreenBtn b : list) if (b.id.equals(id)) return b;
+        return null;
+    }
+
+    void layout() {
+        Rect s = svc.screen();
+        Rect kb = svc.keyboardRect();
+        boolean kbOpen = kb != null && kb.top > 0 && kb.top < s.height();
+        boolean paused = svc.store.paused();
+        boolean any = false;
+        for (ScreenBtn b : list) {
+            ScreenBtnView pic = pics.get(b.id);
+            View touch = touches.get(b.id);
+            boolean show = b.on && !paused && !(b.kbHide && kbOpen);
+            if (!show) { remove(pic); remove(touch); continue; }
+            if (b.colorSrc != 0) any = true;
+            place(pic, b, s, dp(b.len), dp(b.depth), false);
+            place(touch, b, s, dp(b.touchLen), dp(b.touchDepth), true);
+        }
+        setSampling(any && Build.VERSION.SDK_INT >= 30);
+    }
+
+    /** Lays a window of the given length (along the edge) and depth against the button's edge. */
+    private void place(View v, ScreenBtn b, Rect s, int len, int depth, boolean touchable) {
+        boolean horizontal = b.edge == ScreenBtn.BOTTOM || b.edge == ScreenBtn.TOP;
+        int edgeLen = horizontal ? s.width() : s.height();
+        // the center sits at pos% along the edge, using the picture's length so the touch area stays centered on it
+        int picLen = dp(b.len);
+        int center = Math.round((edgeLen - picLen) * b.pos / 100f) + picLen / 2;
+        int start = center - len / 2;
+        int lift = dp(b.lift);
+        int x, y, w, hgt;
+        switch (b.edge) {
+            case ScreenBtn.TOP: x = start; y = lift; w = len; hgt = depth; break;
+            case ScreenBtn.LEFT: x = lift; y = start; w = depth; hgt = len; break;
+            case ScreenBtn.RIGHT: x = s.width() - depth - lift; y = start; w = depth; hgt = len; break;
+            default: x = start; y = s.height() - depth - lift; w = len; hgt = depth; break;
+        }
+        WindowManager.LayoutParams lp = svc.params(x, y, Math.max(1, w), Math.max(1, hgt));
+        lp.flags &= ~WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE;
+        if (!touchable) lp.flags |= WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE;
+        try {
+            if (v.getParent() != null) wm.updateViewLayout(v, lp);
+            else wm.addView(v, lp);
+        } catch (RuntimeException ignored) { }
+    }
+
+    private void remove(View v) {
+        if (v == null || v.getParent() == null) return;
+        try { wm.removeViewImmediate(v); } catch (RuntimeException ignored) { }
+    }
+
+    void shutdown() {
+        sampling = false;
+        h.removeCallbacksAndMessages(null);
+        for (View v : pics.values()) remove(v);
+        for (View v : touches.values()) remove(v);
+        pics.clear();
+        touches.clear();
+        work.shutdownNow();
+    }
+
+    private int dp(float v) { return Math.round(v * svc.getResources().getDisplayMetrics().density); }
+
+    // ---- touches: tap, double tap, hold
+
+    @SuppressLint("ClickableViewAccessibility")
+    private View touchView(String id) {
+        View t = new View(svc);
+        final long[] downAt = {0}, lastTap = {0};
+        final boolean[] held = {false};
+        final Runnable[] single = {null};
+        Runnable hold = () -> {
+            ScreenBtn b = byId(id);
+            if (b == null || b.hold.isEmpty()) return;
+            held[0] = true;
+            run(b, b.hold);
+        };
+        t.setOnTouchListener((v, e) -> {
+            ScreenBtn b = byId(id);
+            if (b == null) return false;
+            switch (e.getActionMasked()) {
+                case MotionEvent.ACTION_DOWN:
+                    downAt[0] = e.getEventTime();
+                    held[0] = false;
+                    h.postDelayed(hold, 450);
+                    return true;
+                case MotionEvent.ACTION_UP: {
+                    h.removeCallbacks(hold);
+                    if (held[0]) return true;
+                    long now = e.getEventTime();
+                    if (!b.dbl.isEmpty()) {
+                        if (single[0] != null && now - lastTap[0] < 300) {   // second tap
+                            h.removeCallbacks(single[0]);
+                            single[0] = null;
+                            run(b, b.dbl);
+                            return true;
+                        }
+                        lastTap[0] = now;
+                        single[0] = () -> { single[0] = null; ScreenBtn bb = byId(id); if (bb != null) run(bb, bb.tap); };
+                        h.postDelayed(single[0], 300);
+                    } else {
+                        run(b, b.tap);
+                    }
+                    return true;
+                }
+                case MotionEvent.ACTION_CANCEL:
+                    h.removeCallbacks(hold);
+                    return true;
+                default:
+                    return true;
+            }
+        });
+        return t;
+    }
+
+    private void run(ScreenBtn b, String code) {
+        ScreenBtnView v = pics.get(b.id);
+        if (v != null) v.pressed();
+        svc.buzz();
+        if (code == null || code.isEmpty()) {
+            android.widget.Toast.makeText(svc, b.name + ": nothing set yet. Pick an action in Screen Buttons.", android.widget.Toast.LENGTH_SHORT).show();
+            return;
+        }
+        if ("screenshot".equals(code)) h.postDelayed(() -> Actions.perform(svc, code), 250);
+        else Actions.perform(svc, code);
+    }
+
+    // ---- matching the screen's colors (same way as the voice bubble)
+
+    private final Runnable sampler = new Runnable() {
+        @Override public void run() {
+            if (!sampling) return;
+            sample(1);
+            sample(2);
+            h.postDelayed(this, 1500);
+        }
+    };
+
+    private void setSampling(boolean want) {
+        if (want == sampling) return;
+        sampling = want;
+        h.removeCallbacks(sampler);
+        if (want) h.post(sampler);
+    }
+
+    private boolean wants(int src) {
+        for (ScreenBtn b : list) if (b.on && b.colorSrc == src) return true;
+        return false;
+    }
+
+    /** The screenshot never leaves the phone: it's shrunk to a couple of colors and thrown away. */
+    private void sample(int src) {
+        if (Build.VERSION.SDK_INT < 30 || sampleBusy || !wants(src)) return;
+        Rect s = svc.screen();
+        Rect region = src == 2 ? svc.keyboardRect() : new Rect(0, dp(40), s.width(), s.height());
+        if (region == null) return;
+        sampleBusy = true;
+        try {
+            svc.takeScreenshot(android.view.Display.DEFAULT_DISPLAY, svc.getMainExecutor(),
+                    new android.accessibilityservice.AccessibilityService.TakeScreenshotCallback() {
+                        @Override
+                        public void onSuccess(android.accessibilityservice.AccessibilityService.ScreenshotResult result) {
+                            work.execute(() -> {
+                                int[] colors = null;
+                                android.hardware.HardwareBuffer hb = result.getHardwareBuffer();
+                                try {
+                                    Bitmap hw = Bitmap.wrapHardwareBuffer(hb, result.getColorSpace());
+                                    if (hw != null) {
+                                        Bitmap sw = hw.copy(Bitmap.Config.ARGB_8888, false);
+                                        hw.recycle();
+                                        if (sw != null) { colors = dominant(sw, region); sw.recycle(); }
+                                    }
+                                } catch (RuntimeException ignored) {
+                                } finally {
+                                    hb.close();
+                                }
+                                int[] c = colors;
+                                h.post(() -> {
+                                    sampleBusy = false;
+                                    if (c == null) return;
+                                    for (ScreenBtn b : list) {
+                                        if (b.colorSrc != src) continue;
+                                        ScreenBtnView v = pics.get(b.id);
+                                        if (v != null) v.setAutoColors(c[0], c[1]);
+                                    }
+                                });
+                            });
+                        }
+
+                        @Override public void onFailure(int errorCode) { sampleBusy = false; }
+                    });
+        } catch (RuntimeException e) {
+            sampleBusy = false;
+        }
+    }
+
+    private static int[] dominant(Bitmap b, Rect region) {
+        Rect r = new Rect(region);
+        if (!r.intersect(0, 0, b.getWidth(), b.getHeight()) || r.isEmpty()) return null;
+        int[] count = new int[4096];
+        long[] sr = new long[4096], sg = new long[4096], sb = new long[4096];
+        int steps = 48;
+        for (int i = 0; i < steps; i++) {
+            for (int j = 0; j < steps; j++) {
+                int x = r.left + (int) ((i + 0.5f) * r.width() / steps);
+                int y = r.top + (int) ((j + 0.5f) * r.height() / steps);
+                int px = b.getPixel(x, y);
+                int red = (px >> 16) & 0xFF, gr = (px >> 8) & 0xFF, bl = px & 0xFF;
+                int key = (red >> 4) << 8 | (gr >> 4) << 4 | (bl >> 4);
+                count[key]++;
+                sr[key] += red; sg[key] += gr; sb[key] += bl;
+            }
+        }
+        int first = -1, second = -1;
+        for (int k = 0; k < 4096; k++) if (count[k] > 0 && (first < 0 || count[k] > count[first])) first = k;
+        if (first < 0) return null;
+        int c1 = avg(first, count, sr, sg, sb);
+        for (int k = 0; k < 4096; k++) {
+            if (count[k] == 0 || k == first) continue;
+            if (dist(avg(k, count, sr, sg, sb), c1) < 60) continue;
+            if (second < 0 || count[k] > count[second]) second = k;
+        }
+        int c2 = second >= 0 ? avg(second, count, sr, sg, sb) : shade(c1);
+        return new int[]{lively(c1), lively(c2)};
+    }
+
+    private static int avg(int k, int[] n, long[] r, long[] g, long[] b) {
+        return 0xFF000000 | (int) (r[k] / n[k]) << 16 | (int) (g[k] / n[k]) << 8 | (int) (b[k] / n[k]);
+    }
+
+    private static int dist(int a, int b) {
+        int dr = ((a >> 16) & 0xFF) - ((b >> 16) & 0xFF);
+        int dg = ((a >> 8) & 0xFF) - ((b >> 8) & 0xFF);
+        int db = (a & 0xFF) - (b & 0xFF);
+        return (int) Math.sqrt(dr * dr + dg * dg + db * db);
+    }
+
+    private static int shade(int c) {
+        float[] hsv = new float[3];
+        android.graphics.Color.colorToHSV(c, hsv);
+        hsv[2] = hsv[2] > 0.5f ? hsv[2] * 0.6f : Math.min(1f, hsv[2] + 0.35f);
+        return android.graphics.Color.HSVToColor(hsv);
+    }
+
+    private static int lively(int c) {
+        float[] hsv = new float[3];
+        android.graphics.Color.colorToHSV(c, hsv);
+        hsv[1] = Math.min(1f, hsv[1] * 1.25f + 0.05f);
+        hsv[2] = Math.max(0.25f, hsv[2]);
+        return android.graphics.Color.HSVToColor(hsv);
+    }
+}
