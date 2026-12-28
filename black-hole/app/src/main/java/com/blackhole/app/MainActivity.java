@@ -563,7 +563,8 @@ public class MainActivity extends Activity implements SharedPreferences.OnShared
             s = section("fx_q", "Earthquake", p.getInt("quake_in", 40) / 10f + " inches · rumble " + p.getInt("rumble", 35) + "%");
             if (s != null) {
                 s.addView(num("How far things fly during the explosion", "quake_in", 40, 0, 80, v -> v == 0 ? "off" : v / 10f + " inches"));
-                s.addView(num("Break the screen into pieces", "shards", 70, 0, 100, v -> v == 0 ? "stays whole" : v + "%"));
+                s.addView(num("Crumble the screen into pieces", "shards", 70, 0, 100, v -> v == 0 ? "stays whole" : v + "%"));
+                s.addView(num("Piece size", "piece_mm", 10, 5, 250, v -> v / 10f + " mm"));
                 s.addView(num("Quake speed", "quake_speed", 100, 30, 250, v -> v + "%"));
                 s.addView(num("Rumble while the hole is there", "rumble", 35, 0, 100, v -> v == 0 ? "off" : v + "%"));
                 s.addView(note("These move your screen, so “Blast away what's on my screen” has to be on above. Rumbling grows with your voice."));
@@ -576,7 +577,7 @@ public class MainActivity extends Activity implements SharedPreferences.OnShared
             s.addView(num("One about every", "shock_ms", 1000, 250, 5000, v -> v + " ms"));
             s.addView(num("Big ones", "shock_big", 35, 0, 100, v -> v + "% of them"));
             if (nova) s.addView(num("How far big ones throw your screen", "shock_in", 20, 0, 60, v -> v == 0 ? "off" : v / 10f + " inches"));
-            if (nova) s.addView(note("Big random quakes also crack the screen apart, as much as “Break the screen into pieces” is set to."));
+            if (nova) s.addView(note("Big random quakes also crumble the screen, as much as “Crumble the screen into pieces” is set to."));
         }
         s = section("fx_v", "Vibration", Haptics.enabled(this) ? p.getInt("hp_all", 100) + "% strength" : "off");
         if (s != null) {

@@ -17,10 +17,8 @@ uniform float gain;       // how strongly the screen shines through, 1 = as it i
 uniform float dust;       // 0..1 stars and clouds of space
 uniform float window;     // 0..1 how see-through the hole itself is
 uniform float4 galaxy;    // the whole galaxy, shaken: shift x, y (px), rotation, zoom
-uniform float broken;     // 1 while the screen is in pieces
+uniform float apart;      // 1 while the screen is flying around as debris, drawn underneath this
 uniform float4 whole;     // the unbroken screen: shift x, y (px), rotation (radians), zoom
-uniform float4 pieceA[18];   // each piece: shift x, y (px), cos, sin
-uniform float2 pieceB[18];   // each piece: zoom, brightness
 uniform float3 hot;
 uniform float3 cool;
 uniform float3 third;
@@ -65,31 +63,14 @@ float3 space(float2 p) {
     return col;
 }
 
-// Which spot of the picture shows at xy, with the quake applied: x, y, 1 when there is one, brightness.
-float4 look(float2 xy) {
-    if (broken < 0.5) {
-        float2 d = xy - mid - whole.xy;
-        float c = cos(whole.z);
-        float s = sin(whole.z);
-        float2 q = float2(c * d.x + s * d.y, -s * d.x + c * d.y) / whole.w + mid;
-        float2 in2 = step(float2(0.0), q) * step(q, res);
-        return float4(q, in2.x * in2.y, 1.0);
-    }
-    float2 cell = res / float2(3.0, 6.0);
-    float4 best = float4(0.0);
-    for (int i = 0; i < 18; i++) {
-        float n = float(i);
-        float row = floor(n / 3.0);
-        float2 c = (float2(n - row * 3.0, row) + 0.5) * cell;
-        float2 d = xy - c - pieceA[i].xy;
-        float2 q = float2(pieceA[i].z * d.x + pieceA[i].w * d.y, -pieceA[i].w * d.x + pieceA[i].z * d.y) / pieceB[i].x;
-        float2 e = cell * 0.5 - abs(q);
-        float m = min(e.x, e.y);
-        if (m > 0.0) {
-            best = float4(c + q, 1.0, pieceB[i].y + 0.9 * exp(-m / (0.008 * res.x)) * step(0.02, abs(pieceB[i].y - 1.0)));
-        }
-    }
-    return best;
+// Which spot of the picture shows at xy, with the quake applied: x, y, 1 when there is one.
+float3 look(float2 xy) {
+    float2 d = xy - mid - whole.xy;
+    float c = cos(whole.z);
+    float s = sin(whole.z);
+    float2 q = float2(c * d.x + s * d.y, -s * d.x + c * d.y) / whole.w + mid;
+    float2 ok = step(float2(0.0), q) * step(q, res);
+    return float3(q, ok.x * ok.y);
 }
 
 half4 main(float2 xy) {
@@ -245,18 +226,18 @@ half4 main(float2 xy) {
         // where the hole bends the view, turned back from the galaxy's frame to the screen's
         float2 lens = (sky - p) * inside - dir * bump / R;
         float2 back = float2(gc * lens.x - gs * lens.y, gs * lens.x + gc * lens.y) * R * galaxy.w;
-        float4 l = look(xy + back);
+        float3 l = look(xy + back);
         has = l.z;
         if (has > 0.5) {
-            float2 split = dir * (bump * 0.2 + broken * 0.006 * res.x);
-            seen = float3(scr.eval(l.xy + split).r, scr.eval(l.xy).g, scr.eval(l.xy - split).b) * l.w;
+            float2 split = dir * bump * 0.2;
+            seen = float3(scr.eval(l.xy + split).r, scr.eval(l.xy).g, scr.eval(l.xy - split).b);
         }
     }
     float gas = clamp(1.0 - trans, 0.0, 1.0);
     float hush = 0.55 * dark * max(force, smoothstep(0.0, 0.3, wave)) * (1.0 - inside);
     float shade = max(inside * dark, hush);
     seen *= gain * (1.0 - shade) * (1.0 - 0.55 * min(1.0, front));
-    float cover = max(max(shade, hasScr), gas);
+    float cover = max(max(shade * (1.0 - apart), hasScr), gas);
     float vig = 1.0 - 0.35 * smoothstep(1.0, 3.2, r) * inside;
 
     float3 lightOut = col + trans * bg * dust * vig;

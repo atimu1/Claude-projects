@@ -33,7 +33,12 @@ final class HoleView extends FrameLayout {
     private final float form, speed, dim, closeTime, q;   // q = share of full sharpness it's drawn at
     private final Face face;
     private final Sky sky;
-    private final Quake quake = new Quake(new java.util.Random());
+    private final Quake quake = new Quake();
+    private final Pieces pieces;
+    private final float pieceMm;
+    private Debris debris;
+    private Bitmap picture;
+    private float broken, debrisReach;
     private final float boom, reach, afterReach, shards, quakeSpeed, rumble, drift, throwPx, gain, dust, window;
     private final Shaker shaker;
     final Haptics haptics;
@@ -68,6 +73,9 @@ final class HoleView extends FrameLayout {
             face.setScaleX(1 / q);
             face.setScaleY(1 / q);
         }
+        pieceMm = p.getInt("piece_mm", 10) / 10f;
+        pieces = new Pieces(c);
+        addView(pieces);
         addView(face);
         sky = new Sky(c, this);
         addView(sky);
@@ -150,6 +158,7 @@ final class HoleView extends FrameLayout {
     protected void onMeasure(int ws, int hs) {
         int w = MeasureSpec.getSize(ws), h = MeasureSpec.getSize(hs);
         setMeasuredDimension(w, h);
+        pieces.measure(MeasureSpec.makeMeasureSpec(w, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(h, MeasureSpec.EXACTLY));
         sky.measure(MeasureSpec.makeMeasureSpec(w, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(h, MeasureSpec.EXACTLY));
         face.measure(MeasureSpec.makeMeasureSpec((int) Math.ceil(w * q), MeasureSpec.EXACTLY),
                 MeasureSpec.makeMeasureSpec((int) Math.ceil(h * q), MeasureSpec.EXACTLY));
@@ -158,6 +167,7 @@ final class HoleView extends FrameLayout {
     @Override
     protected void onLayout(boolean ch, int l, int t, int r, int b) {
         face.layout(0, 0, face.getMeasuredWidth(), face.getMeasuredHeight());
+        pieces.layout(0, 0, r - l, b - t);
         sky.layout(0, 0, r - l, b - t);
     }
 
@@ -195,6 +205,7 @@ final class HoleView extends FrameLayout {
             pic.setFilterMode(BitmapShader.FILTER_MODE_LINEAR);
         }
         screen = pic;
+        picture = b;
         hasPic = true;
         if (born == 0 || SystemClock.uptimeMillis() - born < 90) scr = 1f;
     }
@@ -219,6 +230,44 @@ final class HoleView extends FrameLayout {
     private static float smooth(float x) {
         x = Math.max(0, Math.min(1, x));
         return x * x * (3 - 2 * x);
+    }
+
+    private float glow = 1;
+
+    /** The screen in tiny squares, drawn sharp underneath the galaxy. */
+    private final class Pieces extends View {
+        private final Paint ink = new Paint();
+        private Shader made;
+
+        Pieces(Context c) { super(c); }
+
+        @Override
+        protected void onDraw(Canvas c) {
+            if (born == 0 || !nova || broken <= 0 || picture == null || !c.isHardwareAccelerated()) return;
+            int w = getWidth(), h = getHeight();
+            if (debris == null) debris = new Debris(w, h, pieceMm / 25.4f * dpi(getContext()));
+            float x = 1 / q;
+            float[] whole = {quake.whole[0] * x, quake.whole[1] * x, quake.whole[2], quake.whole[3]};
+            float R = radiusPx(getContext(), w, h), light = (1 - dim * Math.min(1, time() * 4)) * glow;
+            debris.fly(time(), broken, debrisReach * x, whole, w, h, w / 2f + shaker.galaxy[0] * x, h / 2f + shaker.galaxy[1] * x, R,
+                    Math.min(1, size), Math.min(1, light), quakeSpeed);
+            c.drawColor(0xFF000000);
+            if (made == null) {
+                made = new BitmapShader(picture, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP);
+                ink.setShader(made);
+            }
+            if (light > 1) {
+                android.graphics.ColorMatrix m = new android.graphics.ColorMatrix();
+                m.setScale(light, light, light, 1);
+                ink.setColorFilter(new android.graphics.ColorMatrixColorFilter(m));
+            } else {
+                ink.setColorFilter(null);
+            }
+            for (int b = 0; b < debris.at.length; b++) {
+                c.drawVertices(Canvas.VertexMode.TRIANGLES, debris.at[b].length, debris.at[b], 0, debris.from[b], 0,
+                        debris.tint[b], 0, debris.order[b], 0, debris.order[b].length, ink);
+            }
+        }
     }
 
     private final class Face extends View {
@@ -276,6 +325,7 @@ final class HoleView extends FrameLayout {
             }
             shown = smooth((size - 0.25f) / 0.6f) * (1 - x);
             sky.invalidate();
+            pieces.invalidate();
             if (x >= 1) { HoleView.this.post(HoleView.this::end); return; }
             if (closeAt != 0 || t < form) postInvalidateOnAnimation();
             else postInvalidateDelayed(12);   // about 60 a second is plenty for the slow spin
@@ -355,14 +405,18 @@ final class HoleView extends FrameLayout {
             float far2 = sum <= 0 ? 0 : (big * reach + after * afterReach) / sum;
             float cut = big > 0.02f ? shards : shaker.strength > 0.55f ? shards * 0.8f : 0;
             float in = smooth(t / 0.2f) * (closeAt == 0 ? 1 : 1 - smooth(x / 0.85f));
-            quake.at(t, far2 > 0 ? Math.min(1, sum) : 0, cut, far2, rumble * in * (1 + 1.6f * amp), quakeSpeed, face.getWidth());
-            sh.setFloatUniform("broken", quake.broken ? 1f : 0f);
+            debrisReach = far2;
+            broken = hasPic && far2 > 0 ? cut * Math.min(1, sum) : 0;
+            // the more it crumbles, the less it moves as one
+            quake.at(t, far2 > 0 ? Math.min(1, sum) * (1 - 0.8f * cut) : 0, far2, rumble * in * (1 + 1.6f * amp), quakeSpeed, face.getWidth());
+            float apart = scr * smooth(broken / 0.05f);
+            sh.setFloatUniform("apart", apart);
+            sh.setFloatUniform("hasScr", scr * (1 - apart));
             sh.setFloatUniform("whole", quake.whole);
-            sh.setFloatUniform("pieceA", quake.a);
-            sh.setFloatUniform("pieceB", quake.b);
             float back = closeAt == 0 ? smooth(t / 0.25f) : 1 - smooth(x / 0.85f);
             sh.setFloatUniform("dark", dim);
-            sh.setFloatUniform("gain", 1 + (gain - 1) * back);
+            glow = 1 + (gain - 1) * back;
+            sh.setFloatUniform("gain", glow);
             sh.setFloatUniform("dust", dust);
             sh.setFloatUniform("window", window);
         }
