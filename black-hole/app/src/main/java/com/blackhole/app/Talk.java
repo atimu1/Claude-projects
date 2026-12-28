@@ -109,7 +109,10 @@ final class Talk extends FrameLayout {
         over = true;
         LiveRecorder r = rec;
         rec = null;
-        if (r != null) new Thread(() -> { waitForMic(); r.stop(null); h.post(() -> MicService.stop(getContext())); }).start();
+        if (r != null) new Thread(() -> { waitForMic(); r.stop(null); h.post(() -> {
+            // unless you're already holding again, which needs it
+            if (BtnService.instance == null || !BtnService.instance.talking()) MicService.stop(getContext());
+        }); }).start();
         closed.run();
     }
 
