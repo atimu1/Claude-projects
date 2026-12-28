@@ -72,35 +72,59 @@ final class Debris {
         }
     }
 
+    private static float frac(float x) { return x - (float) Math.floor(x); }
+
     /**
-     * Everything is dragged into the tiny hole at (ex, ey): slowly at first, then faster and faster, spiralling
-     * and stretching. x = 0..1, (hx, hy) = where the big hole was flung from: what's near it goes first.
+     * Everything is dragged into the tiny hole at (ex, ey), slowly at first, then faster, spiralling and
+     * stretching; what's near goes first. Pieces already swallowed keep coming back as a stream from the
+     * opposite edge until the end. t = seconds since the fling, all = how many seconds it lasts,
+     * (hx, hy) = where the big hole set off, span = share of the far edge the stream comes from,
+     * thick = 0..1 how dense the stream is.
      */
-    void suck(float x, float ex, float ey, float hx, float hy, float w, float h, float light, float sign) {
+    void suck(float t, float all, float ex, float ey, float hx, float hy, float w, float h, float light, float sign, float span, float thick) {
         if (start == null) capture(false);
-        float most = (float) Math.hypot(w, h);
+        float most = (float) Math.hypot(w, h) * 0.75f;
+        float trip = Math.max(0.12f, Math.min(1.0f, all * 0.36f));
+        float room = Math.max(0, Math.min(all * 0.55f, all - trip * 1.3f));   // the last piece sets off by then
+        float l = ex, r = w - ex, u = ey, d0 = h - ey, side = Math.min(Math.min(l, r), Math.min(u, d0));
         for (int i = 0; i < count; i++) {
             int e = i * 5;
-            float a = seed[e], b = seed[e + 1], c = seed[e + 2];
+            float a = seed[e], b = seed[e + 1], c = seed[e + 2], d = seed[e + 3];
             float sx = start[i * 2], sy = start[i * 2 + 1];
+            float near = Math.min(1, Math.min((float) Math.hypot(sx - ex, sy - ey), (float) Math.hypot(sx - hx, sy - hy)) / most);
+            float mine = trip * (0.75f + 0.5f * b), wait = room * (0.85f * near + 0.15f * a);
+            float tt = (t - wait) / mine, in;
+            if (tt < 1) {
+                tt = Math.max(0, tt);
+                in = tt * tt * (0.35f + 0.65f * tt);
+            } else {
+                float again = t - wait - mine, cycle = mine * 1.12f;
+                int n = (int) (again / cycle);
+                float left = wait + mine + n * cycle;
+                tt = (again - n * cycle) / mine;
+                if (d > thick || tt >= 1 || left + mine > all) { put(i, ex, ey, 0, 0, 0, 0, 0); continue; }
+                // a fresh start somewhere along the middle of the opposite edge, just out of sight
+                float at = 0.5f + (frac(a * 13.7f + n * 0.618f) - 0.5f) * span, off = 2 * Math.max(cw, ch) + 0.10f * Math.min(w, h) * frac(c * 7.3f + n * 0.37f);
+                if (side == r) { sx = -off; sy = at * h; }
+                else if (side == l) { sx = w + off; sy = at * h; }
+                else if (side == u) { sx = at * w; sy = h + off; }
+                else { sx = at * w; sy = -off; }
+                in = (float) Math.pow(tt, 1.7);
+            }
             float dx = sx - ex, dy = sy - ey;
-            float near = Math.min((float) Math.hypot(dx, dy), (float) Math.hypot(sx - hx, sy - hy));
-            float wait = Math.min(0.42f, 0.42f * near / (most * 0.7f)) + 0.08f * a;
-            float tt = Math.max(0, Math.min(1, (x - wait) / (0.88f - wait)));
-            float in = tt * tt * (0.35f + 0.65f * tt);
             float turn = sign * (0.16f + 0.34f * b) * in;
             float tc = cos(turn) * (1 - in), ts = sin(turn) * (1 - in);
             float rx = dx * tc - dy * ts, ry = dx * ts + dy * tc;
             float px = ex + rx, py = ey + ry;
             // long and thin toward the hole, turning by the shortest way so it never jumps
             float quarter = (float) (Math.atan2(ry, rx) / (Math.PI / 2));
-            int side = Math.round(quarter);
-            float lean = (quarter - side) * 0.25f, hold = Math.min(1, in * 7);
+            int q = Math.round(quarter);
+            float lean = (quarter - q) * 0.25f, hold = Math.min(1, in * 7);
             float ang = lean * hold + (1 - hold) * hold * (c - 0.5f);
             float small = 1 - 0.88f * in, stretch = 1 + 2.4f * hold * (1 - in);
-            boolean wide = (side & 1) == 0;
-            float hw = tt >= 1 ? 0 : cw * 0.5f * small * (wide ? stretch : 1 / (1 + 0.5f * hold));
-            float hh = tt >= 1 ? 0 : ch * 0.5f * small * (wide ? 1 / (1 + 0.5f * hold) : stretch);
+            boolean wide = (q & 1) == 0;
+            float hw = cw * 0.5f * small * (wide ? stretch : 1 / (1 + 0.5f * hold));
+            float hh = ch * 0.5f * small * (wide ? 1 / (1 + 0.5f * hold) : stretch);
             float ca = cos(ang), sa = sin(ang);
             put(i, px, py, ca * hw, sa * hw, -sa * hh, ca * hh, light);
         }

@@ -92,14 +92,14 @@ final class Sky extends View {
 
     /** The tiny black hole at the edge that swallows everything you flung at it. */
     private void tiny(Canvas c, float t) {
-        float x = hole.gone(), r = hole.portal;
-        float open = ease((x / hole.caught - 0.35f) / 0.65f) * (1 - ease((x - 0.86f) / 0.13f));
+        float x = hole.secs(), r = hole.portal, left = hole.closeSeconds() - x;
+        float open = ease((x - hole.straight) / Math.max(0.01f, hole.caught - hole.straight)) * ease(left / 0.28f);
         if (x >= hole.caught && !caught) { caught = true; hole.haptics.slam(); }
         if (x >= hole.eaten && !eaten) { eaten = true; hole.haptics.gulp(); }
         slam(c, x);
-        float since = (x - hole.eaten) / 0.2f;   // it gulps and swells as the big one goes in
+        float since = (x - hole.eaten) / 0.24f;   // it gulps and swells as the big one goes in
         float gulp = since > 0 && since < 1 ? (float) Math.sin(since * Math.PI) : 0;
-        r *= open * (1 + 0.45f * gulp + 0.06f * (float) Math.sin(t * 31));
+        r *= open * (1 + 0.45f * gulp + 0.06f * (float) Math.sin(t * 31) + 0.10f * (float) Math.sin(t * 7.3f));
         if (r < 0.5f) return;
         float cx = hole.exit()[0], cy = hole.exit()[1];
         int cool = hole.cool;
@@ -146,7 +146,7 @@ final class Sky extends View {
 
     /** The jolt of the big hole hitting the edge. */
     private void slam(Canvas c, float x) {
-        float k = (x - hole.caught) / 0.16f;
+        float k = (x - hole.caught) / 0.2f;
         if (k <= 0 || k >= 1) return;
         float d = HoleView.dpi(getContext()), r = d * (0.35f + 2.2f * (1 - (1 - k) * (1 - k)));
         p.setStrokeWidth(d * 0.22f * (1 - k));

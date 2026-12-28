@@ -29,6 +29,7 @@ final class Talk extends FrameLayout {
     private int loudest;
     private long started;
     private final Grip grip;
+    private final EdgeSwipe edge = new EdgeSwipe();
     private String live = "";
     private boolean over;
 
@@ -58,7 +59,12 @@ final class Talk extends FrameLayout {
         words.setText(hint);
         words.setAlpha(0);
         addView(words, new LayoutParams(-1, -2, Gravity.TOP));
-        if (handsFree) setOnTouchListener((v, e) -> {
+        setOnTouchListener((v, e) -> {
+            if (over) {   // the pull is running: an edge gesture ends it, a tap doesn't
+                if (hole.flung() && edge.on(e, getWidth(), getHeight(), HoleView.dpi(getContext()))) hole.fadeOut();
+                return true;
+            }
+            if (!handsFree) return true;
             switch (e.getActionMasked()) {
                 case android.view.MotionEvent.ACTION_DOWN: grip.begin(e.getRawX(), e.getRawY()); break;
                 case android.view.MotionEvent.ACTION_MOVE: grip.move(e); break;
@@ -117,6 +123,9 @@ final class Talk extends FrameLayout {
             return (float) Math.sqrt(a / 20000f);
         });
     }
+
+    /** Ends the long pull early. The recording is already safe. */
+    void fadeOut() { hole.fadeOut(); }
 
     /** The held finger is here; from now on sliding it moves the hole. */
     void grab(float x, float y) { grip.begin(x, y); }
@@ -191,7 +200,8 @@ final class Talk extends FrameLayout {
             closed.run();
         };
         if (v != null) {
-            hole.fling(v[0], v[1], then);
+            hole.fling(v[0], v[1], v[2], then);
+            if (BtnService.instance != null) BtnService.instance.catchTouches(this, hole.closeSeconds());
         } else {
             hole.haptics.letGo();
             hole.collapse(then);

@@ -56,6 +56,8 @@ public class BtnService extends AccessibilityService implements SharedPreference
         prefs.registerOnSharedPreferenceChangeListener(this);
         btn = new ScreenButtons(this, wm);
         instance = this;
+        registerReceiver(gesture, new android.content.IntentFilter("com.blackhole.app.EDGE_GESTURE"), Context.RECEIVER_EXPORTED);
+        listening = true;
         later(300);
         Inbox.run(this, true);
     }
@@ -90,6 +92,8 @@ public class BtnService extends AccessibilityService implements SharedPreference
     @Override public void onDestroy() { shutdown(); super.onDestroy(); }
 
     private void shutdown() {
+        if (listening) try { unregisterReceiver(gesture); } catch (RuntimeException ignored) { }
+        listening = false;
         instance = null;
         if (prefs != null) prefs.unregisterOnSharedPreferenceChangeListener(this);
         discard();
@@ -279,6 +283,25 @@ public class BtnService extends AccessibilityService implements SharedPreference
         if (talk != null) return;
         h.postDelayed(this::grab, 120);
         h.postDelayed(() -> startTalk(true), 260);
+    }
+
+    /** PyroPhone says one of its edge gestures was used. All it can do is end the pull early. */
+    private boolean listening;
+    private final android.content.BroadcastReceiver gesture = new android.content.BroadcastReceiver() {
+        @Override public void onReceive(Context c, Intent i) { if (talk != null) talk.fadeOut(); }
+    };
+
+    /** While the screen is being swallowed, touches stay here (nothing under it can be hit by accident) and edge gestures end it. */
+    void catchTouches(Talk t, float seconds) {
+        if (talk != t) return;
+        touchable(t, true);
+        h.postDelayed(() -> { if (talk == t) touchable(t, false); }, Math.max(0, Math.round(seconds * 1000) - 350));
+    }
+
+    private void touchable(Talk t, boolean on) {
+        WindowManager.LayoutParams lp = full(on, true);
+        lp.flags |= WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON;
+        try { wm.updateViewLayout(t, lp); } catch (RuntimeException ignored) { }
     }
 
     void grabHole(float x, float y) { if (talk != null) talk.grab(x, y); }

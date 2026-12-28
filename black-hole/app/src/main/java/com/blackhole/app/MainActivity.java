@@ -579,15 +579,21 @@ public class MainActivity extends Activity implements SharedPreferences.OnShared
             if (nova) s.addView(num("How far big ones throw your screen", "shock_in", 20, 0, 60, v -> v == 0 ? "off" : v / 10f + " inches"));
             if (nova) s.addView(note("Big random quakes also crumble the screen, as much as “Crumble the screen into pieces” is set to."));
         }
-        s = section("fx_m", "Drag & fling", p.getBoolean("magnet", true) ? "follows " + p.getInt("trail2_in", 15) / 10f + " inches behind your finger" : "off");
+        s = section("fx_m", "Drag & fling", p.getBoolean("magnet", true) ? "follows " + p.getInt("trail3_in", 12) / 10f + " inches behind your finger" : "off");
         if (s != null) {
             s.addView(flag("The hole follows my finger while I hold", "magnet", true));
-            s.addView(num("How far it trails behind", "trail2_in", 15, 0, 40, v -> v / 10f + " inches"));
+            s.addView(num("How far it trails behind", "trail3_in", 12, 0, 40, v -> v / 10f + " inches"));
+            s.addView(flag("Settle below my finger when I pause", "rest_below", true));
             s.addView(num("Magnet strength", "magnet_pull", 100, 20, 400, v -> v + "%"));
             s.addView(num("Its size while you drag it", "drag_size", 70, 20, 100, v -> v + "%"));
             s.addView(num("How hard a fling has to be", "fling_hard", 3, 1, 15, v -> v + " inches a second"));
-            s.addView(num("Reaches and grabs the edge in", "grab_ms", 300, 100, 1000, v -> v + " ms"));
-            s.addView(num("Then swallows the screen in", "fling_ms", 900, 300, 2500, v -> v + " ms"));
+            s.addView(num("Reaches and grabs the edge in", "grab2_ms", 100, 20, 1000, v -> v + " ms"));
+            s.addView(num("Then sucks the screen in for", "suck_ms", 3000, 100, 10000, v -> v < 1000 ? v + " ms" : v / 100 / 10f + " seconds"));
+            s.addView(num("Far edge the stream comes from", "stream_span", 80, 10, 100, v -> v + "% of its height"));
+            s.addView(num("How thick the stream is", "stream_thick", 45, 0, 100, v -> v == 0 ? "off" : v + "%"));
+            s.addView(note("Any edge gesture fades it out early; taps don't. Your recording is saved either way."));
+            s.addView(flag("Curved throws turn a quarter circle first", "curve", true));
+            s.addView(num("The quarter circle takes", "curve_ms", 220, 60, 1000, v -> v + " ms"));
             s.addView(num("Size of the tiny black hole", "portal_in", 5, 2, 15, v -> v / 10f + " inches"));
             s.addView(label("Flinging it"));
             s.addView(choices(new String[]{"Saves what I said", "Throws it away"}, p.getInt("fling_act", 0), 2, v -> { p.edit().putInt("fling_act", v).apply(); build(true); }));
@@ -644,7 +650,12 @@ public class MainActivity extends Activity implements SharedPreferences.OnShared
         hv.setLevel(() -> 0.25f + 0.25f * (float) Math.sin((android.os.SystemClock.uptimeMillis() - t0) / 260.0));
         Runnable end = () -> { hv.haptics.letGo(); hv.collapse(() -> { hv.haptics.stop(false); top.removeView(hv); }); };
         Grip grip = new Grip(hv);
+        EdgeSwipe edge = new EdgeSwipe();
         hv.setOnTouchListener((v, e) -> {
+            if (hv.closing()) {
+                if (hv.flung() && edge.on(e, hv.getWidth(), hv.getHeight(), HoleView.dpi(this))) hv.fadeOut();
+                return true;
+            }
             switch (e.getActionMasked()) {
                 case android.view.MotionEvent.ACTION_DOWN:
                     h.removeCallbacks(end);   // it stays for as long as you play with it
@@ -653,7 +664,7 @@ public class MainActivity extends Activity implements SharedPreferences.OnShared
                 case android.view.MotionEvent.ACTION_MOVE: grip.move(e); break;
                 case android.view.MotionEvent.ACTION_UP:
                     float[] f = grip.end(e);
-                    if (f != null) hv.fling(f[0], f[1], () -> { hv.haptics.stop(false); top.removeView(hv); });
+                    if (f != null) hv.fling(f[0], f[1], f[2], () -> { hv.haptics.stop(false); top.removeView(hv); });
                     else if (grip.slid()) h.postDelayed(end, 4000);
                     else end.run();
                     break;
