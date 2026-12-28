@@ -98,10 +98,15 @@ final class Tasks {
         save(c, l);
     }
 
-    static synchronized void delete(Context c, String id) {
+    /** Returns what was removed, so it can be put back. */
+    static synchronized Task delete(Context c, String id) {
         List<Task> l = all(c);
-        l.removeIf(t -> t.id.equals(id));
+        Task gone = null;
+        for (Task t : l) if (t.id.equals(id)) gone = t;
+        if (gone == null) return null;
+        l.remove(gone);
         save(c, l);
+        return gone;
     }
 
     static synchronized void clearDone(Context c) {

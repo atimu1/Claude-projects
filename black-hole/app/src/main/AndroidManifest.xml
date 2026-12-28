@@ -34,6 +34,14 @@
             android:taskAffinity=""
             android:theme="@style/ClearTheme" />
 
+        <activity
+            android:name=".EditActivity"
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:taskAffinity=""
+            android:theme="@style/EditTheme"
+            android:windowSoftInputMode="stateAlwaysVisible|adjustResize" />
+
         <service
             android:name=".BtnService"
             android:exported="false"

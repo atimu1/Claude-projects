@@ -62,6 +62,8 @@ public class MainActivity extends Activity implements SharedPreferences.OnShared
     private boolean updateReady, busy;
     private ScreenBtnView preview;
     private final Runnable rebuild = () -> build(true);
+    private Tasks.Task undo;
+    private final Runnable forget = () -> { undo = null; if (!busy) status.setVisibility(View.GONE); };
 
     @Override
     protected void onCreate(Bundle b) {
@@ -158,6 +160,12 @@ public class MainActivity extends Activity implements SharedPreferences.OnShared
         status.setPadding(dp(16), dp(10), dp(16), dp(10));
         status.setBackgroundColor(Look.alpha(ACCENT, 30));
         status.setVisibility(msg == null ? View.GONE : View.VISIBLE);
+        status.setOnClickListener(v -> {
+            if (undo == null) return;
+            Tasks.Task t = undo;
+            forget.run();
+            Tasks.add(this, List.of(t));
+        });
         root.addView(status);
         scroll = new ScrollView(this);
         col = col();
@@ -289,11 +297,25 @@ public class MainActivity extends Activity implements SharedPreferences.OnShared
         x.setPadding(dp(10), dp(10), dp(4), dp(10));
         x.setOnClickListener(v -> editTask(t));
         r.addView(x, w(1));
+        TextView ed = text("✎", 19, INK, false), del = text("✕", 17, 0xFFFF6B6B, true);
+        ed.setContentDescription("Edit " + t.text);
+        del.setContentDescription("Delete " + t.text);
+        ed.setOnClickListener(v -> editTask(t));
+        del.setOnClickListener(v -> {
+            undo = Tasks.delete(this, t.id);
+            say("Deleted · tap to undo");
+            h.removeCallbacks(forget);
+            h.postDelayed(forget, 6000);
+        });
+        for (TextView b : new TextView[]{ed, del}) {
+            b.setGravity(Gravity.CENTER);
+            r.addView(b, new LinearLayout.LayoutParams(dp(38), dp(48)));
+        }
         TextView done = text("✓", 20, INK, true);
         done.setGravity(Gravity.CENTER);
         done.setContentDescription("Done: " + t.text);
         done.setOnClickListener(v -> Tasks.edit(this, t.id, k -> k.done = System.currentTimeMillis()));
-        r.addView(done, new LinearLayout.LayoutParams(dp(48), dp(48)));
+        r.addView(done, new LinearLayout.LayoutParams(dp(44), dp(48)));
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
         lp.bottomMargin = dp(6);
         r.setLayoutParams(lp);
@@ -354,7 +376,8 @@ public class MainActivity extends Activity implements SharedPreferences.OnShared
             s.addView(note("Hold it, talk, let go. To throw a recording out, slide your finger well away from the button before letting go."));
             s.addView(note("Taps always go through to what's underneath, even on the button."));
             s.addView(flag("Vibrate", "buzz", true));
-            s.addView(flag("Show what was added at the top of the screen", "card", true));
+            s.addView(flag("Show what was added, with edit and delete", "card", true));
+            s.addView(num("How long it stays", "card_s", 8, 3, 30, v -> v + " seconds"));
         }
         s = section("b_where", "Edge & position", ScreenBtn.EDGES[b.edge] + " edge · " + b.pos + "%");
         if (s != null) {
@@ -369,7 +392,7 @@ public class MainActivity extends Activity implements SharedPreferences.OnShared
         if (s != null) {
             s.addView(slider("Button width", 12, 360, flat ? b.len : b.depth, v -> v + " dp", v -> { if (flat) b.len = v; else b.depth = v; b.store(p); fitPreview(b); }));
             s.addView(slider("Button height", 12, 360, flat ? b.depth : b.len, v -> v + " dp", v -> { if (flat) b.depth = v; else b.len = v; b.store(p); fitPreview(b); }));
-            s.addView(num("Hold this long to open the black hole", "hold_ms", 250, 30, 2000, v -> v + " ms"));
+            s.addView(num("Hold this long to open the black hole", "hold_ms", 250, 0, 2000, v -> v == 0 ? "at once" : v + " ms"));
             s.addView(note("Anything shorter goes straight through to the keyboard or app underneath. Below 180 ms the black hole appears early, but if you let go before 180 ms it still counts as a tap and goes through, so you may see it flicker while typing."));
             int[] scr = {Math.round(getResources().getDisplayMetrics().widthPixels / getResources().getDisplayMetrics().density),
                     Math.round(getResources().getDisplayMetrics().heightPixels / getResources().getDisplayMetrics().density)};
@@ -479,15 +502,17 @@ public class MainActivity extends Activity implements SharedPreferences.OnShared
         LinearLayout s = card();
         s.addView(num("Size", "hole_in", 30, 10, 45, v -> v / 10f + " inches across"));
         s.addView(note("It never gets wider than the screen, so on the folded cover screen it stops at the edges; unfolded you get the full size."));
-        s.addView(num("How fast it forms", "form_speed", 100, 40, 250, v -> v + "%"));
+        if (nova) s.addView(num("Explosion fills the screen in", "boom_ms", 450, 60, 2000, v -> v + " ms"));
+        s.addView(num("How fast the hole forms", "form_speed", 100, 40, 500, v -> v + "%"));
         s.addView(num("Spin speed", "spin_speed", 35, 5, 200, v -> v < 25 ? "very slow" : v < 60 ? "slow" : v < 120 ? "medium" : "fast"));
-        s.addView(num("Darkness around it", "dim", 65, 0, 95, v -> v == 0 ? "see-through" : v + "%"));
+        s.addView(num("Darkness over your screen", "dim", 65, 0, 100, v -> v == 0 ? "clear" : v == 100 ? "black" : v + "%"));
         if (nova) s.addView(num("Sharpness (lower runs smoother and cooler)", "sharp", 65, 30, 100, v -> v + "%"));
         s.addView(flag(nova ? "Blast away what's on my screen" : "Pull what's on my screen into the vortex", "pull", true));
         s.addView(note("Uses a picture of the screen that stays in memory for as long as you hold the button. It's never saved or sent."));
         color(s, "Inner glow", "hot", Look.HOT);
         color(s, nova ? "Middle color" : "Outer glow & vortex", "cool", Look.COOL);
         if (nova) color(s, "Rim & jets", "third", HoleView.THIRD);
+        effects(nova);
         LinearLayout v = card();
         v.addView(flag("Show my words while I talk", "live", true));
         v.addView(flag("I'm speaking English (more accurate)", "english", true));
@@ -502,6 +527,54 @@ public class MainActivity extends Activity implements SharedPreferences.OnShared
             public void afterTextChanged(Editable q) { p.edit().putString("vocab", q.toString()).apply(); }
         });
         v.addView(e);
+    }
+
+    private void effects(boolean nova) {
+        TextView t = text("Effects", 16, INK, true);
+        t.setPadding(dp(2), dp(16), 0, 0);
+        col.addView(t);
+        col.addView(note("Start from a mix, then adjust anything below."));
+        col.addView(choices(new String[]{"Calm", "Storm", "Chaos"}, -1, 3, k -> {
+            int[][] m = {{8, 20, 10, 1500, 20, 1, 8, 20, 10}, {40, 70, 35, 500, 45, 4, 22, 40, 30}, {60, 100, 90, 220, 60, 8, 35, 100, 100}};
+            String[] key = {"quake_in", "shards", "rumble", "zap_ms", "zap_big", "zap_tiny", "zap_flash", "embers", "meteors"};
+            SharedPreferences.Editor e = p.edit().putBoolean("zap", true);
+            for (int i = 0; i < key.length; i++) e.putInt(key[i], m[k][i]);
+            e.apply();
+            build(true);
+            Toast.makeText(this, new String[]{"Calm", "Storm", "Chaos"}[k] + " set", Toast.LENGTH_SHORT).show();
+        }));
+        LinearLayout s;
+        if (nova) {
+            s = section("fx_q", "Earthquake", p.getInt("quake_in", 40) / 10f + " inches · rumble " + p.getInt("rumble", 35) + "%");
+            if (s != null) {
+                s.addView(num("How far things fly during the explosion", "quake_in", 40, 0, 80, v -> v == 0 ? "off" : v / 10f + " inches"));
+                s.addView(num("Break the screen into pieces", "shards", 70, 0, 100, v -> v == 0 ? "stays whole" : v + "%"));
+                s.addView(num("Quake speed", "quake_speed", 100, 30, 250, v -> v + "%"));
+                s.addView(num("Rumble while the hole is there", "rumble", 35, 0, 100, v -> v == 0 ? "off" : v + "%"));
+                s.addView(note("Needs “Blast away what's on my screen” switched on above. Rumbling grows with your voice."));
+            }
+        }
+        s = section("fx_z", "Lightning", p.getBoolean("zap", true) ? "every " + p.getInt("zap_ms", 500) + " ms" : "off");
+        if (s != null) {
+            s.addView(flag("Lightning", "zap", true));
+            s.addView(num("A strike every", "zap_ms", 500, 100, 3000, v -> v + " ms"));
+            s.addView(num("Huge bolts", "zap_big", 45, 0, 100, v -> v + "% of strikes"));
+            s.addView(num("Tiny zigzags per strike, up to", "zap_tiny", 4, 0, 12, v -> v + ""));
+            s.addView(num("Bolt size", "zap_size", 100, 30, 300, v -> v + "%"));
+            s.addView(num("Glow", "zap_glow", 85, 0, 200, v -> v + "%"));
+            s.addView(num("Screen flash with huge bolts", "zap_flash", 22, 0, 60, v -> v == 0 ? "off" : v + "%"));
+            color(s, "Lightning color", "zap_col", Sky.BOLT);
+            s.addView(note("Full-screen flashes are held under three a second, since faster ones can trigger seizures in some people."));
+        }
+        s = section("fx_x", "More effects", "Embers, meteors, voice rings, color drift");
+        if (s != null) {
+            s.addView(num("Embers spiralling in", "embers", 40, 0, 100, v -> v == 0 ? "off" : v + "%"));
+            s.addView(num("Meteors", "meteors", 30, 0, 100, v -> v == 0 ? "off" : v + "%"));
+            s.addView(flag("Rings of light when I speak up", "rings", true));
+            s.addView(num("Colors drift through the rainbow", "drift", 0, 0, 100, v -> v == 0 ? "off" : v + "%"));
+            s.addView(flag("Phone rumbles with the quake and lightning", "hum", false));
+            s.addView(note("The microphone can hear the phone rumble, so your words may come out less accurate with it on."));
+        }
     }
 
     /** Just the animation: no microphone. */
@@ -519,6 +592,7 @@ public class MainActivity extends Activity implements SharedPreferences.OnShared
             try { top.draw(c); hv.setScreen(b); } catch (RuntimeException ignored) { }
         }
         top.addView(hv, new FrameLayout.LayoutParams(-1, -1));
+        hv.arm();
         h.postDelayed(end, 6000);
     }
 
@@ -588,7 +662,10 @@ public class MainActivity extends Activity implements SharedPreferences.OnShared
 
     // ---- Update
 
-    private void say(String s) { status.setText(s); status.setVisibility(View.VISIBLE); }
+    private void say(String s) {
+        if (!s.startsWith("Deleted")) undo = null;
+        status.setText(s); status.setVisibility(View.VISIBLE);
+    }
 
     private void update() {
         if (busy) return;

@@ -177,7 +177,7 @@ final class ScreenButtons {
         final float[] down = {0, 0};
         final List<float[]> pts = new ArrayList<>();
         final int slop = android.view.ViewConfiguration.get(svc).getScaledTouchSlop();
-        Runnable shot = svc::grab;   // a picture of the screen for the vortex to pull in
+        Runnable shot = () -> { svc.grab(); svc.prepare(); };   // a picture of the screen, and the animation ready to go
         Runnable buzz = svc::buzz;
         Runnable hold = () -> {
             held[0] = true;
@@ -201,7 +201,8 @@ final class ScreenButtons {
                     pts.add(new float[]{x, y});
                     onBtn[0] = visible(b).contains(Math.round(x), Math.round(y));
                     int ms = svc.prefs.getInt("hold_ms", 250);
-                    h.postDelayed(shot, Math.max(0, ms - 140));
+                    svc.passer.open();
+                    if (ms <= 140) shot.run(); else h.postDelayed(shot, ms - 140);
                     h.postDelayed(hold, ms);
                     return true;
                 }
@@ -225,6 +226,7 @@ final class ScreenButtons {
                         moved[0] = true;
                         h.removeCallbacks(shot);
                         h.removeCallbacks(hold);
+                        svc.unprepare();
                         boolean flat = b.edge == ScreenBtn.BOTTOM || b.edge == ScreenBtn.TOP;
                         float along = Math.abs(flat ? x - down[0] : y - down[1]), out = Math.abs(flat ? y - down[1] : x - down[0]);
                         drag[0] = onBtn[0] && !b.lockPos && along > out;
@@ -238,14 +240,15 @@ final class ScreenButtons {
                     boolean up = e.getActionMasked() == MotionEvent.ACTION_UP;
                     h.removeCallbacks(shot);
                     h.removeCallbacks(hold);
+                    svc.unprepare();
                     if (held[0] && up && e.getEventTime() - e.getDownTime() < TAP) {
                         held[0] = false;   // let go this fast, it was a tap: hand it to what's underneath
                         h.removeCallbacks(buzz);
                         svc.dropTap();
                     }
-                    if (held[0]) { svc.endTalk(up && away[0]); return true; }
-                    if (drag[0]) { dragTo(b, x, y, true); return true; }
-                    if (!up || svc.talking() || pts.isEmpty()) return true;
+                    if (held[0]) { svc.passer.close(); svc.endTalk(up && away[0]); return true; }
+                    if (drag[0]) { svc.passer.close(); dragTo(b, x, y, true); return true; }
+                    if (!up || svc.talking() || pts.isEmpty()) { svc.passer.close(); return true; }
                     pts.add(new float[]{x, y});
                     svc.passer.pass(new ArrayList<>(pts), e.getEventTime() - e.getDownTime(), !moved[0]);
                     return true;

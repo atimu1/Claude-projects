@@ -39,7 +39,7 @@ public class BtnService extends AccessibilityService implements SharedPreference
     final Passer passer = new Passer(this);
     private boolean redoSoon;
     private Rect keyboard;
-    private Talk talk;
+    private Talk talk, ready;
     private Bitmap pic;
     private int grabNo;
     private View card;
@@ -56,10 +56,12 @@ public class BtnService extends AccessibilityService implements SharedPreference
         prefs.registerOnSharedPreferenceChangeListener(this);
         btn = new ScreenButtons(this, wm);
         instance = this;
+        h.postDelayed(this::warmUp, 400);
         Inbox.run(this, true);
     }
 
     @Override public void onSharedPreferenceChanged(SharedPreferences p, String key) {
+        if ("style".equals(key)) h.postDelayed(this::warmUp, 200);
         if (key == null || key.equals(ScreenBtn.KEY)) {
             if (redoSoon) return;   // keeps up with a slider while it's still moving
             redoSoon = true;
@@ -85,6 +87,7 @@ public class BtnService extends AccessibilityService implements SharedPreference
     private void shutdown() {
         instance = null;
         if (prefs != null) prefs.unregisterOnSharedPreferenceChangeListener(this);
+        unprepare();
         if (talk != null) { talk.finish(false); dropTalk(); }
         dropCard();
         h.removeCallbacksAndMessages(null);
@@ -168,11 +171,43 @@ public class BtnService extends AccessibilityService implements SharedPreference
                         if (mine != grabNo) return;
                         pic = Bitmap.wrapHardwareBuffer(hb, r.getColorSpace());
                         if (talk != null) talk.setScreen(pic);
+                        else if (ready != null) ready.setScreen(pic);
                     } catch (RuntimeException ignored) { }
                 }
                 @Override public void onFailure(int code) { }   // the vortex still runs, just without the screen in it
             });
         } catch (RuntimeException ignored) { }
+    }
+
+    /** Runs the animation once in a window too small to see, so the first real launch isn't the slow one. */
+    private void warmUp() {
+        if (wm == null || talk != null) return;
+        HoleView v = new HoleView(this);
+        WindowManager.LayoutParams lp = params(0, 0, 4, 4);
+        lp.flags |= WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE;
+        try { wm.addView(v, lp); } catch (RuntimeException e) { return; }
+        h.postDelayed(() -> { try { wm.removeViewImmediate(v); } catch (RuntimeException ignored) { } }, 900);
+    }
+
+    private boolean put(Talk t, boolean touchable) {
+        Rect s = screen();
+        WindowManager.LayoutParams lp = params(0, 0, s.width(), s.height());
+        if (!touchable) lp.flags |= WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE;   // your finger stays on the button
+        lp.flags |= WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON;
+        try { wm.addView(t, lp); return true; } catch (RuntimeException e) { return false; }
+    }
+
+    /** Your finger is down: have everything in place, invisible, for the moment it counts as a hold. */
+    void prepare() {
+        if (talk != null || ready != null || Talk.missing(this) != null) return;
+        Talk t = new Talk(this, false, this::dropTalk);
+        if (put(t, false)) ready = t;
+    }
+
+    void unprepare() {
+        Talk t = ready;
+        ready = null;
+        if (t != null) try { wm.removeViewImmediate(t); } catch (RuntimeException ignored) { }
     }
 
     void startTalk(boolean handsFree) {
@@ -183,12 +218,13 @@ public class BtnService extends AccessibilityService implements SharedPreference
             return;
         }
         dropCard();
-        Talk t = new Talk(this, handsFree, this::dropTalk);
-        Rect s = screen();
-        WindowManager.LayoutParams lp = params(0, 0, s.width(), s.height());
-        if (!handsFree) lp.flags |= WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE;   // your finger stays on the button
-        lp.flags |= WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON;
-        try { wm.addView(t, lp); } catch (RuntimeException e) { return; }
+        if (handsFree) unprepare();
+        Talk t = ready;
+        ready = null;
+        if (t == null) {
+            t = new Talk(this, handsFree, this::dropTalk);
+            if (!put(t, handsFree)) return;
+        }
         talk = t;
         if (pic != null) t.setScreen(pic);
         t.begin();
@@ -238,7 +274,7 @@ public class BtnService extends AccessibilityService implements SharedPreference
         box.setBackground(g);
         int shown = Math.min(6, pts.size());
         for (int i = 0; i < shown; i++) box.addView(cardRow(pts.get(i)));
-        TextView foot = label(pts.size() > shown ? "+ " + (pts.size() - shown) + " more · tap to open" : "Tap a color to change how urgent it is", 11, 0xFFA1A1AA);
+        TextView foot = label(pts.size() > shown ? "+ " + (pts.size() - shown) + " more · tap to open" : "Tap a color to change how urgent it is · ✎ edit · ✕ delete", 11, 0xFFA1A1AA);
         foot.setPadding(0, dp(4), 0, 0);
         foot.setOnClickListener(v -> { dropCard(); openApp(null); });
         box.addView(foot);
@@ -248,7 +284,17 @@ public class BtnService extends AccessibilityService implements SharedPreference
         card = box;
         box.setAlpha(0);
         box.animate().alpha(1).setDuration(200);
-        h.postDelayed(hideCard, 5500);
+        h.postDelayed(hideCard, cardMs());
+    }
+
+    private int cardMs() { return prefs.getInt("card_s", 8) * 1000; }
+
+    private void editPoint(String id) {
+        dropCard();
+        try {
+            startActivity(new Intent(this, EditActivity.class).putExtra("id", id)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_MULTIPLE_TASK));
+        } catch (RuntimeException ignored) { }
     }
 
     private View cardRow(Tasks.Task t) {
@@ -264,13 +310,34 @@ public class BtnService extends AccessibilityService implements SharedPreference
             Tasks.edit(this, t.id, x -> x.p = p);
             paint(pill, p);
             h.removeCallbacks(hideCard);
-            h.postDelayed(hideCard, 5500);
+            h.postDelayed(hideCard, cardMs());
         });
         r.addView(pill, new LinearLayout.LayoutParams(dp(66), -2));
         TextView x = label(t.text, 15, 0xFFFFFFFF);
         x.setPadding(dp(10), dp(9), 0, dp(9));
-        x.setOnClickListener(v -> { dropCard(); openApp(null); });
+        x.setOnClickListener(v -> editPoint(t.id));
         r.addView(x, new LinearLayout.LayoutParams(0, -2, 1));
+        TextView ed = label("✎", 20, 0xFFFFFFFF), del = label("✕", 18, 0xFFFF7B7B);
+        ed.setContentDescription("Edit " + t.text);
+        del.setContentDescription("Delete " + t.text);
+        for (TextView b : new TextView[]{ed, del}) {
+            b.setGravity(Gravity.CENTER);
+            r.addView(b, new LinearLayout.LayoutParams(dp(42), dp(44)));
+        }
+        ed.setOnClickListener(v -> editPoint(t.id));
+        del.setOnClickListener(v -> {
+            Tasks.Task gone = Tasks.delete(this, t.id);
+            r.removeAllViews();
+            TextView undo = label("Deleted · tap to undo", 14, 0xFFA1A1AA);
+            undo.setPadding(dp(4), dp(12), 0, dp(12));
+            r.addView(undo, new LinearLayout.LayoutParams(0, -2, 1));
+            undo.setOnClickListener(k -> {
+                if (gone != null) Tasks.add(this, List.of(gone));
+                dropCard();
+            });
+            h.removeCallbacks(hideCard);
+            h.postDelayed(hideCard, cardMs());
+        });
         return r;
     }
 

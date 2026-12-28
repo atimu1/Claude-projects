@@ -32,9 +32,15 @@ final class HoleView extends FrameLayout {
     private final boolean nova;
     private final float form, speed, dim, closeTime, q;   // q = share of full sharpness it's drawn at
     private final Face face;
-    private final long born = SystemClock.uptimeMillis();
+    private final Sky sky;
+    private final Quake quake = new Quake(new java.util.Random());
+    private final float boom, reach, shards, quakeSpeed, rumble, drift;
+    private final boolean hum;
+    private final int hot, cool, third;
+    private long born;            // 0 until arm()
+    private float shown;
     private Level level = () -> 0f;
-    private long last = born, closeAt;
+    private long last, closeAt;
     private float spin, amp, size, vort, wave, size0, vort0, wave0, scr;
     private boolean hasPic;
     private Runnable gone;
@@ -57,21 +63,75 @@ final class HoleView extends FrameLayout {
             face.setScaleY(1 / q);
         }
         addView(face);
+        sky = new Sky(c, this);
+        addView(sky);
+        boom = Math.max(60, p.getInt("boom_ms", 450)) / 1000f;
+        reach = p.getInt("quake_in", 40) / 10f * dpi(c) * q;
+        shards = p.getInt("shards", 70) / 100f;
+        quakeSpeed = p.getInt("quake_speed", 100) / 100f;
+        rumble = p.getInt("rumble", 35) / 100f * 0.16f * dpi(c) * q;
+        drift = p.getInt("drift", 0) / 100f;
+        hum = p.getBoolean("hum", false);
+        hot = p.getInt("hot", Look.HOT);
+        cool = p.getInt("cool", Look.COOL);
+        third = p.getInt("third", THIRD);
         RuntimeShader s = null;
         try { s = new RuntimeShader(source(c, nova ? 0 : 1)); } catch (Exception ignored) { }
         sh = s;
         if (sh == null) return;
-        rgb("hot", p.getInt("hot", Look.HOT));
-        rgb("cool", p.getInt("cool", Look.COOL));
-        if (nova) rgb("third", p.getInt("third", THIRD));
+        colors(0);
+        if (nova) sh.setFloatUniform("pieceA", quake.a);
+        if (nova) sh.setFloatUniform("pieceB", quake.b);
         Bitmap none = Bitmap.createBitmap(1, 1, Bitmap.Config.ARGB_8888);
         sh.setInputShader("scr", new BitmapShader(none, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP));
+    }
+
+    private void colors(float turn) {
+        rgb("hot", turned(hot, turn));
+        rgb("cool", turned(cool, turn));
+        if (nova) rgb("third", turned(third, turn));
+    }
+
+    private static int turned(int c, float turn) {
+        if (turn == 0) return c;
+        float[] v = new float[3];
+        android.graphics.Color.colorToHSV(c, v);
+        v[0] = (v[0] + turn) % 360;
+        return android.graphics.Color.HSVToColor(v);
+    }
+
+    /** Built ahead of time and invisible; this is the moment it goes off. */
+    void arm() {
+        born = last = SystemClock.uptimeMillis();
+        face.invalidate();
+        sky.invalidate();
+        if (hum) vibrate(getContext(), Math.round(Math.min(1.4f, form * 0.6f) * 1000), 255);
+    }
+
+    boolean armed() { return born != 0; }
+    boolean closing() { return closeAt != 0; }
+    float time() { return (SystemClock.uptimeMillis() - born) / 1000f; }
+    float loud() { return amp; }
+    /** 0 before the hole is there, 1 while it is. */
+    float presence() { return shown; }
+
+    static void vibrate(Context c, int ms, int strength) {
+        try {
+            c.getSystemService(android.os.Vibrator.class).vibrate(android.os.VibrationEffect.createOneShot(ms, strength));
+        } catch (RuntimeException ignored) { }
+    }
+
+    static float dpi(Context c) {
+        DisplayMetrics m = c.getResources().getDisplayMetrics();
+        float dpi = (m.xdpi + m.ydpi) / 2f;
+        return dpi < m.densityDpi * 0.6f || dpi > m.densityDpi * 1.7f ? m.densityDpi : dpi;   // some phones report nonsense
     }
 
     @Override
     protected void onMeasure(int ws, int hs) {
         int w = MeasureSpec.getSize(ws), h = MeasureSpec.getSize(hs);
         setMeasuredDimension(w, h);
+        sky.measure(MeasureSpec.makeMeasureSpec(w, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(h, MeasureSpec.EXACTLY));
         face.measure(MeasureSpec.makeMeasureSpec((int) Math.ceil(w * q), MeasureSpec.EXACTLY),
                 MeasureSpec.makeMeasureSpec((int) Math.ceil(h * q), MeasureSpec.EXACTLY));
     }
@@ -79,6 +139,7 @@ final class HoleView extends FrameLayout {
     @Override
     protected void onLayout(boolean ch, int l, int t, int r, int b) {
         face.layout(0, 0, face.getMeasuredWidth(), face.getMeasuredHeight());
+        sky.layout(0, 0, r - l, b - t);
     }
 
     private static String source(Context c, int n) throws java.io.IOException {
@@ -100,10 +161,7 @@ final class HoleView extends FrameLayout {
 
     /** The radius in pixels for the size picked in the app, using the screen's real dots per inch. */
     static float radiusPx(Context c, int w, int h) {
-        DisplayMetrics m = c.getResources().getDisplayMetrics();
-        float dpi = (m.xdpi + m.ydpi) / 2f;
-        if (dpi < m.densityDpi * 0.6f || dpi > m.densityDpi * 1.7f) dpi = m.densityDpi;   // some phones report nonsense
-        return Math.min(Look.get(c).getInt("hole_in", 30) / 10f * dpi / 2f, Math.min(w, h) * 0.49f);
+        return Math.min(Look.get(c).getInt("hole_in", 30) / 10f * dpi(c) / 2f, Math.min(w, h) * 0.49f);
     }
 
     void setLevel(Level l) { level = l; }
@@ -119,7 +177,7 @@ final class HoleView extends FrameLayout {
         }
         sh.setInputShader("scr", pic);
         hasPic = true;
-        if (SystemClock.uptimeMillis() - born < 80) scr = 1f;
+        if (born == 0 || SystemClock.uptimeMillis() - born < 90) scr = 1f;
     }
 
     void collapse(Runnable then) {
@@ -151,11 +209,21 @@ final class HoleView extends FrameLayout {
         protected void onDraw(Canvas c) {
             int w = getWidth(), h = getHeight();
             if (w == 0 || h == 0) return;
+            if (born == 0) {   // waiting: one nearly invisible dot gets the phone's graphics chip ready
+                if (sh == null || !c.isHardwareAccelerated()) return;
+                sh.setFloatUniform("res", w, h);
+                sh.setFloatUniform("mid", w / 2f, h / 2f);
+                sh.setFloatUniform("R", 100f);
+                paint.setShader(sh);
+                paint.setAlpha(2);
+                c.drawRect(0, 0, 1, 1, paint);
+                return;
+            }
             long now = SystemClock.uptimeMillis();
             float dt = Math.min(0.05f, (now - last) / 1000f), t = (now - born) / 1000f;
             last = now;
             amp += (Math.max(0, Math.min(1, level.now())) - amp) * 0.22f;
-            if (hasPic) scr = Math.min(1f, scr + dt * 7);
+            if (hasPic) scr = Math.min(1f, scr + dt * 14);
             float x = closeAt == 0 ? 0 : Math.min(1, (now - closeAt) / 1000f / closeTime);
             float radius = radiusPx(getContext(), HoleView.this.getWidth(), HoleView.this.getHeight()) * q;
             boolean ok = sh != null && c.isHardwareAccelerated();
@@ -181,6 +249,9 @@ final class HoleView extends FrameLayout {
                 paint.setAlpha(Math.round(255 * fade));
                 c.drawCircle(w / 2f, h / 2f, radius * 0.45f * size, paint);
             }
+            shown = smooth((size - 0.25f) / 0.6f) * (1 - x);
+            if (ok && drift > 0) colors(t * drift * 120);
+            sky.invalidate();
             if (x >= 1) { HoleView.this.post(HoleView.this::end); return; }
             if (closeAt != 0 || t < form) postInvalidateOnAnimation();
             else postInvalidateDelayed(12);   // about 60 a second is plenty for the slow spin
@@ -208,13 +279,15 @@ final class HoleView extends FrameLayout {
 
     /** far = how wide the blast must get to clear the screen's corners. */
     private float supernova(boolean ok, float t, float x, float dt, float far) {
-        float force, fire, flash, fade = 1f;
+        float force, fire, flash, big, fade = 1f;
         if (closeAt == 0) {
             float f = t / form;
-            wave = far * (1 - (float) Math.pow(1 - Math.min(1, Math.max(0, (f - 0.05f) / 0.55f)), 2.2));
-            force = f > 0.05f ? 1 - smooth((f - 0.12f) / 0.5f) : 0;
-            fire = smooth((f - 0.05f) / 0.08f) * (1 - smooth((f - 0.35f) / 0.6f));
-            flash = smooth(f / 0.06f) * (1 - smooth((f - 0.08f) / 0.38f));
+            // the blast is already under way in the very first frame
+            wave = far * (1 - (float) Math.pow(1 - Math.min(1, (t + 0.03f) / boom), 1.7));
+            force = 1 - smooth((t - boom * 0.3f) / boom);
+            fire = smooth((t + 0.02f) / 0.05f) * (1 - smooth((f - 0.35f) / 0.6f));
+            flash = smooth((t + 0.02f) / 0.04f) * (1 - smooth((f - 0.05f) / 0.36f));
+            big = smooth(t / 0.14f) * (1 - smooth((f - 0.45f) / 0.45f));
             size = smooth((f - 0.32f) / 0.62f) * (1 + 0.03f * amp);
         } else {   // everything falls back in, one last flash, and your screen returns
             wave = wave0 * (1 - smooth(x / 0.8f));
@@ -223,6 +296,7 @@ final class HoleView extends FrameLayout {
             flash = 0.8f * smooth((x - 0.45f) / 0.35f) * (1 - smooth((x - 0.8f) / 0.2f));
             size = size0 * (1 - smooth(x / 0.75f));
             fade = 1 - smooth((x - 0.88f) / 0.12f);
+            big = 0.45f * (float) Math.sin(Math.PI * Math.min(1, x / 0.86f));
         }
         spin += dt * speed * 1.15f * (1 + 3 * fire + 6 * x);
         if (ok) {
@@ -230,7 +304,15 @@ final class HoleView extends FrameLayout {
             sh.setFloatUniform("force", force);
             sh.setFloatUniform("fire", fire);
             sh.setFloatUniform("flash", flash);
-            sh.setFloatUniform("dark", 1 - (float) Math.pow(1 - dim, 3.2));
+            float in = smooth(t / 0.2f) * (closeAt == 0 ? 1 : 1 - smooth(x / 0.85f));
+            quake.at(t, reach > 0 ? big : 0, shards, reach, rumble * in * (1 + 1.6f * amp), quakeSpeed, face.getWidth());
+            sh.setFloatUniform("broken", quake.broken ? 1f : 0f);
+            sh.setFloatUniform("whole", quake.whole);
+            if (quake.broken) {
+                sh.setFloatUniform("pieceA", quake.a);
+                sh.setFloatUniform("pieceB", quake.b);
+            }
+            sh.setFloatUniform("dark", 1 - (float) Math.pow(1 - dim, 1.35));
         }
         return fade;
     }
