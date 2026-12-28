@@ -56,7 +56,7 @@ final class Inbox {
                     lastError = m;
                     if (!quiet) main.post(() -> Toast.makeText(c, "Recording kept. " + m
                             + ". It will try again next time.", Toast.LENGTH_LONG).show());
-                    return;
+                    if (!String.valueOf(m).startsWith("Groq error")) return;   // offline or limit: the rest can wait too
                 }
             }
         });

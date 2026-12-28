@@ -109,7 +109,9 @@ final class Talk extends FrameLayout {
                 rec.stop(null);
                 Toast.makeText(getContext(), tooShort ? "Hold a little longer while you talk" : "Didn't hear anything", Toast.LENGTH_SHORT).show();
             } else {
-                kept = rec.stop(new File(Inbox.dir(getContext()), "rec_" + System.currentTimeMillis() + ".wav"));
+                // written under another name first, so a half-written recording is never picked up
+                File dir = Inbox.dir(getContext()), part = new File(dir, "part.wav");
+                kept = rec.stop(part) && part.renameTo(new File(dir, "rec_" + System.currentTimeMillis() + ".wav"));
                 if (!kept) Toast.makeText(getContext(), "That recording couldn't be saved. Please try again.", Toast.LENGTH_LONG).show();
             }
             rec = null;
