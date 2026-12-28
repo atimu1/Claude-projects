@@ -1,0 +1,14 @@
+{
+  "apps": [
+    {"tag": "edge-gestures",  "apk": "EdgeGestures.apk",  "package": "com.edgegestures.app",  "name": "PyroPhone"},
+    {"tag": "voice-type",     "apk": "VoiceType.apk",     "package": "com.voicetype.app",     "name": "Voice Type"},
+    {"tag": "black-hole",     "apk": "BlackHole.apk",     "package": "com.blackhole.app",     "name": "Black Hole"},
+    {"tag": "stay-payout",    "apk": "StayPayout.apk",    "package": "com.staypayout.app",    "name": "Stay Payout"},
+    {"tag": "print-send",     "apk": "PrintSend.apk",     "package": "com.printsend.app",     "name": "Print Send"},
+    {"tag": "chinese-reader", "apk": "ChineseReader.apk", "package": "com.chinesereader.app", "name": "Chinese Reader"},
+    {"tag": "feed-guard",     "apk": "FeedGuard.apk",     "package": "com.feedguard.app",     "name": "Feed Guard"},
+    {"tag": "overlay-switch", "apk": "OverlaySwitch.apk", "package": "com.overlayswitch.app", "name": "Overlay Switch"},
+    {"tag": "five-g-switch",  "apk": "FiveGSwitch.apk",   "package": "com.fivegswitch.app",   "name": "5G Switch"},
+    {"tag": "update-all",     "apk": "UpdateAll.apk",     "package": "com.updateall.app",     "name": "Update All"}
+  ]
+}

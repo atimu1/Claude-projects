@@ -1,0 +1,45 @@
+plugins {
+    id 'com.android.application'
+}
+
+android {
+    namespace 'com.updateall.app'
+    compileSdk 35
+
+    defaultConfig {
+        applicationId 'com.updateall.app'
+        minSdk 31
+        targetSdk 35
+        versionCode((project.findProperty('vc') ?: '1') as Integer)
+        versionName '1.0'
+    }
+
+    // Fixed key so each new build installs over the previous one.
+    signingConfigs {
+        debug {
+            storeFile file('updateall.keystore')
+            storePassword 'updateall'
+            keyAlias 'updateall'
+            keyPassword 'updateall'
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}
+
+// The list of apps, so a fresh install works before it has fetched the latest list.
+def catalog = layout.buildDirectory.dir('catalog')
+android.sourceSets.main.assets.srcDir catalog
+tasks.register('copyCatalog', Copy) {
+    from '../../apps.json'
+    into catalog
+}
+preBuild.dependsOn 'copyCatalog'
+
+dependencies {
+    implementation 'dev.rikka.shizuku:api:13.1.5'
+    implementation 'dev.rikka.shizuku:provider:13.1.5'
+}

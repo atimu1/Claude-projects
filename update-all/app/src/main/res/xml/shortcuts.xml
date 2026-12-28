@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:shortcutId="update"
+        android:enabled="true"
+        android:icon="@drawable/ic_launcher"
+        android:shortcutShortLabel="@string/shortcut_update">
+        <intent
+            android:action="com.updateall.app.UPDATE_ALL"
+            android:targetPackage="com.updateall.app"
+            android:targetClass="com.updateall.app.MainActivity" />
+    </shortcut>
+</shortcuts>
