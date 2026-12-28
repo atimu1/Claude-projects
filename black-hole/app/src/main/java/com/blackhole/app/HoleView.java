@@ -241,7 +241,7 @@ final class HoleView extends FrameLayout {
             }
             long now = SystemClock.uptimeMillis();
             if (frames++ == 0) born = last = now;   // the first frame is always the start of the blast
-            if (closeAt == 0) measure(now);
+            if (closeAt == 0) countFrames(now);
             float dt = Math.min(0.05f, (now - last) / 1000f), t = (now - born) / 1000f;
             last = now;
             amp += (Math.max(0, Math.min(1, level.now())) - amp) * 0.22f;
@@ -285,7 +285,7 @@ final class HoleView extends FrameLayout {
     private boolean measured;
 
     /** Counts frames over the opening second; if the phone can't keep up, the next launch is drawn a little softer. */
-    private void measure(long now) {
+    private void countFrames(long now) {
         long ms = now - born;
         if (measured || ms < 1000) return;
         measured = true;
