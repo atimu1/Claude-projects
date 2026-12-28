@@ -87,7 +87,7 @@ final class ScreenButtons {
         for (ScreenBtn b : list) {
             ScreenBtnView pic = pics.get(b.id);
             View touch = touches.get(b.id);
-            boolean show = b.on && !paused && !(b.kb == 2 && kbOpen);
+            boolean show = b.on && !(b.kb == 2 && kbOpen);   // the bars' "All" switch doesn't touch these
             if (!show) { remove(pic); remove(touch); continue; }
             if (b.colorSrc != 0) any = true;
             int up = b.kb == 1 && kbOpen ? kbShift(b, s, kb) : 0;

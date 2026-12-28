@@ -128,7 +128,7 @@ public class MainActivity extends Activity {
         railScroll.setVerticalScrollBarEnabled(false);
         rail = new LinearLayout(this);
         rail.setOrientation(LinearLayout.VERTICAL);
-        rail.setPadding(dp(3), dp(4), dp(2), dp(16));
+        rail.setPadding(dp(3), dp(4), dp(2), dp(110));   // the last tab can scroll up past the orb
         railScroll.addView(rail);
         paneScroll = new ScrollView(this);
         pane = new LinearLayout(this);
@@ -371,15 +371,20 @@ public class MainActivity extends Activity {
         if (mode == UPDATE) { rail.addView(text("Update", 14, INK, true)); rail.addView(text("Checks for a new build when you open it.", 11, MUTED, false)); return; }
         if (mode == APP) { rail.addView(text("App", 14, INK, true)); rail.addView(text("Colors and name for the whole app.", 11, MUTED, false)); return; }
 
-        Switch all = new Switch(this);
-        all.setText("All on");
-        all.setTextColor(INK);
-        all.setTextSize(13);
-        all.setTypeface(Typeface.DEFAULT_BOLD);
-        all.setChecked(!store.paused());
-        all.setPadding(dp(4), dp(6), 0, dp(10));
-        all.setOnCheckedChangeListener((b, c) -> store.setPaused(!c));
-        rail.addView(all);
+        // one small switch for every edge bar (not the screen buttons, which have their own)
+        boolean live = !store.paused();
+        TextView all = text(live ? "● All bars" : "○ All off", 10, live ? (isLight(BTN) ? 0xFF1F2933 : 0xFFFFFFFF) : MUTED, true);
+        GradientDrawable ag = new GradientDrawable();
+        ag.setCornerRadius(dp(10));
+        if (live) ag.setColor(BTN); else ag.setStroke(dp(1), MUTED);
+        all.setBackground(ag);
+        all.setGravity(Gravity.CENTER);
+        all.setPadding(dp(2), dp(3), dp(2), dp(3));
+        all.setContentDescription(live ? "Turn all edge bars off" : "Turn all edge bars on");
+        all.setOnClickListener(v -> { store.setPaused(live); build(false); });
+        LinearLayout.LayoutParams alp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(24));
+        alp.setMargins(0, dp(2), 0, dp(4));
+        rail.addView(all, alp);
 
         for (int i = 0; i < zones.size(); i++) rail.addView(zoneTabButton(i));
         rail.addView(plainTab("+ Add bar", false, v -> addBar()));
