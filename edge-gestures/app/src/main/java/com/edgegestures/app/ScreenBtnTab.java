@@ -1,5 +1,6 @@
 package com.edgegestures.app;
 
+import android.os.Build;
 import android.text.Editable;
 import android.text.TextWatcher;
 import android.view.Gravity;
@@ -32,6 +33,7 @@ final class ScreenBtnTab {
             ScreenBtn b = list.get(i);
             rail.addView(a.plainTab((b.on ? "● " : "○ ") + b.name, sel == i, v -> { sel = t; a.build(true); }));
         }
+        rail.addView(a.plainTab("🔦 Flash­light", sel == FLASH, v -> { sel = FLASH; a.build(true); }));
         rail.addView(a.plainTab("+ Add button", false, v -> {
             list = ScreenBtn.load(a.store.p);
             list.add(ScreenBtn.fresh(list.size() + 1));
@@ -41,8 +43,11 @@ final class ScreenBtnTab {
         }));
     }
 
+    static final int FLASH = -1;
+
     void pane(LinearLayout pane) {
         list = ScreenBtn.load(a.store.p);
+        if (sel == FLASH) { flashPage(pane); return; }
         if (list.isEmpty()) {
             pane.addView(a.text("Screen Buttons", 20, a.INK, true));
             pane.addView(a.text("Floating buttons that sit on any edge, like the voice bubble. Each one can open an app, a panel or anything else on a tap, a double tap or a hold.", 13, a.MUTED, false));
@@ -54,7 +59,7 @@ final class ScreenBtnTab {
             }, true));
             return;
         }
-        if (sel >= list.size()) sel = list.size() - 1;
+        if (sel >= list.size() || sel < 0) sel = list.size() - 1;
         ScreenBtn b = list.get(sel);
 
         // name and on/off
@@ -143,6 +148,7 @@ final class ScreenBtnTab {
             style.addView(a.choices(ScreenBtn.SHAPES, b.shape, 2, v -> { b.shape = v; save(); a.build(false); }));
             style.addView(a.button("Symbol:  " + (b.symbol.isEmpty() ? "none" : b.symbol) + "   ▼", v -> pickSymbol(b), true));
             style.addView(a.slider("Symbol size", 30, 200, b.symSize, v -> v + "%", v -> { b.symSize = v; save(); if (preview != null) preview.set(b); }));
+            style.addView(a.toggle("Bright yellow while the flashlight is on", b.flashY, c -> { b.flashY = c; save(); }));
             style.addView(a.toggle("Glassy rim", b.rim, c -> { b.rim = c; save(); if (preview != null) preview.set(b); }));
         }
 
@@ -231,6 +237,60 @@ final class ScreenBtnTab {
         row.post(tick);
         return row;
     }
+
+    // ---- what shows while the flashlight is on
+
+    private boolean fb(String k, boolean def) { return a.store.p.getBoolean(k, def); }
+    private int fi(String k, int def) { return a.store.p.getInt(k, def); }
+
+    private void flashPage(LinearLayout pane) {
+        pane.addView(a.text("🔦 Flashlight on", 20, a.INK, true));
+        pane.addView(a.text("Signs that the flashlight is on, whatever turned it on (a screen button, the tile, a gesture, another app), so you notice when it was switched on by accident.", 12, a.MUTED, false));
+        pane.addView(a.button(Torch.on ? "Turn the flashlight off" : "Turn the flashlight on to try these", v -> {
+            Torch.toggle(a);
+            pane.postDelayed(() -> a.build(false), 400);
+        }, true));
+
+        if (!flashOpened) { flashOpened = true; a.openSection("fl_main"); }
+        LinearLayout m = a.section("fl_main", "Glow, status bar & off button", null);
+        if (m != null) {
+            m.addView(a.text("Color", 13, a.MUTED, false));
+            m.addView(a.colorSlider(fi("fl_color", FlashFx.DEF_COLOR), c -> a.store.setInt("fl_color", c)));
+            m.addView(a.toggle("Glow around all the edges", fb("fl_glow", true), c -> { a.store.setBool("fl_glow", c); a.build(false); }));
+            if (fb("fl_glow", true)) {
+                m.addView(a.slider("Glow strength", 5, 100, fi("fl_glow_a", 45), v -> v + "%", v -> a.store.setInt("fl_glow_a", v)));
+                m.addView(a.slider("Glow width", 6, 120, fi("fl_glow_w", 26), v -> v + " dp", v -> a.store.setInt("fl_glow_w", v)));
+                m.addView(a.toggle("Slow pulse", fb("fl_pulse", true), c -> a.store.setBool("fl_pulse", c)));
+            }
+            m.addView(a.toggle("Color the status bar", fb("fl_bar", true), c -> { a.store.setBool("fl_bar", c); a.build(false); }));
+            if (fb("fl_bar", true))
+                m.addView(a.slider("Status bar color strength", 5, 100, fi("fl_bar_a", 55), v -> v + "%", v -> a.store.setInt("fl_bar_a", v)));
+            m.addView(a.toggle("\"Tap to turn off\" button at the top", fb("fl_pill", true), c -> a.store.setBool("fl_pill", c)));
+        }
+
+        LinearLayout x = a.section("fl_extra", "Scope, blur, flames & sparks", null);
+        if (x != null) {
+            x.addView(a.toggle("Scope: darker toward the edges, clear in the middle", fb("fl_scope", false), c -> { a.store.setBool("fl_scope", c); a.build(false); }));
+            if (fb("fl_scope", false))
+                x.addView(a.slider("Scope darkness", 5, 100, fi("fl_scope_a", 55), v -> v + "%", v -> a.store.setInt("fl_scope_a", v)));
+            if (Build.VERSION.SDK_INT >= 31) {
+                x.addView(a.toggle("Soft blur over the whole screen", fb("fl_blur", false), c -> { a.store.setBool("fl_blur", c); a.build(false); }));
+                if (fb("fl_blur", false))
+                    x.addView(a.slider("Blur amount", 1, 30, fi("fl_blur_r", 6), v -> v + "", v -> a.store.setInt("fl_blur_r", v)));
+                x.addView(a.text("Android only lets an overlay blur the whole screen evenly, not just the edges, so for the gun-scope look use Scope (with or without a light blur).", 11, a.MUTED, false));
+            }
+            x.addView(a.toggle("Flames", fb("fl_fire", false), c -> { a.store.setBool("fl_fire", c); a.build(false); }));
+            if (fb("fl_fire", false)) {
+                x.addView(a.slider("Flames see-through", 5, 100, fi("fl_fire_a", 35), v -> v + "% solid", v -> a.store.setInt("fl_fire_a", v)));
+                x.addView(a.slider("Flame height", 10, 100, fi("fl_fire_h", 45), v -> v + "% of the screen", v -> a.store.setInt("fl_fire_h", v)));
+            }
+            x.addView(a.toggle("Rising sparks", fb("fl_sparks", false), c -> a.store.setBool("fl_sparks", c)));
+            x.addView(a.text("Flames and sparks keep drawing while the flashlight is on, so they use more battery than the glow.", 11, a.MUTED, false));
+        }
+        pane.addView(a.text("Screen buttons can also turn bright yellow while it's on: each button's Style & symbol section has a switch for it (on by default for buttons that work the flashlight).", 11, a.MUTED, false));
+    }
+
+    private boolean flashOpened;
 
     private String label(String code) {
         return code == null || code.isEmpty() ? "—" : Actions.label(a, code);

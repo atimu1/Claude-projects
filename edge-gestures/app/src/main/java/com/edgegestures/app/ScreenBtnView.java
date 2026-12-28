@@ -241,6 +241,14 @@ final class ScreenBtnView extends View {
             top = b.c1; bottom = b.c2;
         }
 
+        // bright yellow while the flashlight is on
+        boolean lit = b.flashY && Torch.on;
+        if (lit) {
+            top = 0xFFFFE04A;
+            bottom = 0xFFFFA000;
+            glass = false;
+        }
+
         float scale = 1f, dx = 0f, alphaMul = 1f, glowAmt = 0f, rot = 0f, flash = 0f, sx = 1f, sy = 1f, spin = 0f;
         boolean shimmer = false;
         double wave = 0.5 + 0.5 * Math.sin(ph * Math.PI);
@@ -281,7 +289,8 @@ final class ScreenBtnView extends View {
                 default: break;
             }
         }
-        int alpha = Math.round(b.opacity * 2.55f * alphaMul);
+        int alpha = Math.round((lit ? Math.max(b.opacity, 95) : b.opacity) * 2.55f * alphaMul);
+        if (lit) glowAmt = Math.max(glowAmt, 0.8f);
 
         c.save();
         switch (b.edge) {

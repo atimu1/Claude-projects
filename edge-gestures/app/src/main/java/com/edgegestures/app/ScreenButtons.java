@@ -151,6 +151,10 @@ final class ScreenButtons {
         try { wm.removeViewImmediate(v); } catch (RuntimeException ignored) { }
     }
 
+    void torchChanged() {
+        for (ScreenBtnView v : pics.values()) v.invalidate();
+    }
+
     void shutdown() {
         sampling = false;
         h.removeCallbacksAndMessages(null);

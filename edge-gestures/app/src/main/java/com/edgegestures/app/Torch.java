@@ -101,5 +101,6 @@ final class Torch {
             TileService.requestListeningState(app, new ComponentName(app, FlashTile.class));
         } catch (RuntimeException ignored) { }
         if (EdgeService.instance != null && EdgeService.instance.buttons != null) EdgeService.instance.buttons.updateNotification();
+        if (EdgeService.instance != null) EdgeService.instance.torchChanged();
     }
 }

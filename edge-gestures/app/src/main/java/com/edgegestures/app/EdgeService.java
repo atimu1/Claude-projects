@@ -85,6 +85,17 @@ public class EdgeService extends AccessibilityService
         rebuild();
         buttons = new ButtonEngine(this, store);
         screenBtns = new ScreenButtons(this, wm);
+        flashFx = new FlashFx(this, wm);
+        Torch.init(this);
+        h.postDelayed(this::torchChanged, 500);   // in case the flashlight was already on
+    }
+
+    FlashFx flashFx;
+
+    /** The flashlight turned on or off, from anywhere. */
+    void torchChanged() {
+        if (flashFx != null) flashFx.update();
+        if (screenBtns != null) screenBtns.torchChanged();
     }
 
     ScreenButtons screenBtns;
@@ -115,6 +126,8 @@ public class EdgeService extends AccessibilityService
         buttons = null;
         if (screenBtns != null) screenBtns.shutdown();
         screenBtns = null;
+        if (flashFx != null) flashFx.hide();
+        flashFx = null;
         removeAll();
         views.clear();
         removeFx();
@@ -138,6 +151,10 @@ public class EdgeService extends AccessibilityService
 
     @Override
     public void onSharedPreferenceChanged(SharedPreferences sp, String key) {
+        if (key != null && key.startsWith("fl_")) {
+            if (flashFx != null) flashFx.update();
+            return;
+        }
         if (ScreenBtn.KEY.equals(key)) {
             if (screenBtns != null) screenBtns.refresh();
             return;
