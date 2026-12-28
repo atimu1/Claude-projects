@@ -1,0 +1,35 @@
+name: UA test
+on:
+  push:
+    branches: ['claude/update-all-test']
+permissions:
+  contents: write
+jobs:
+  t:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: {distribution: temurin, java-version: '17'}
+      - name: Build
+        run: |
+          mkdir -p /tmp/o; set -o pipefail
+          for a in update-all five-g-switch black-hole; do
+            (cd $a; chmod +x gradlew; ./gradlew assembleDebug --no-daemon -Pvc=1 2>&1 | tee /tmp/o/build-$a.log; cp app/build/outputs/apk/debug/app-debug.apk /tmp/$a.apk)
+          done
+      - name: KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules; sudo udevadm trigger --name-match=kvm
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          script: bash update-all/test.sh
+      - name: Push results
+        if: always()
+        run: |
+          git checkout -q --orphan ua-results; git rm -rfq .; cp /tmp/o/* .; git add -f .
+          git -c user.name=ci -c user.email=ci@users.noreply.github.com commit -qm results; git push -f origin ua-results
