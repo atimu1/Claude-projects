@@ -362,6 +362,8 @@ public class EdgeService extends AccessibilityService
     // ---- typing: bars lying over the keyboard step aside while you type, so keys react at once
 
     private boolean typing;
+    private ZoneView opened;      // the bar under your finger, already letting the next touch through
+    private long openedAt;
     private final Runnable typingOver = () -> {
         typing = false;
         if (replaying == 0 && opened == null) setTouchable(true);
@@ -381,8 +383,6 @@ public class EdgeService extends AccessibilityService
         return typing && keyboard != null && top + height > keyboard.top;
     }
 
-    private ZoneView opened;      // the bar under your finger, already letting the next touch through
-    private long openedAt;
 
     /** Called as a finger lands: the bar keeps this touch, but a tap can then be passed on without waiting. */
     void openEarly(ZoneView v) {
