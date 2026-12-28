@@ -1,0 +1,753 @@
+package com.blackhole.app;
+
+import android.Manifest;
+import android.app.Activity;
+import android.app.AlertDialog;
+import android.appwidget.AppWidgetManager;
+import android.content.ComponentName;
+import android.content.Intent;
+import android.content.SharedPreferences;
+import android.content.pm.PackageInstaller;
+import android.content.pm.PackageManager;
+import android.content.pm.ShortcutInfo;
+import android.content.pm.ShortcutManager;
+import android.graphics.Paint;
+import android.graphics.Typeface;
+import android.graphics.drawable.ColorDrawable;
+import android.graphics.drawable.GradientDrawable;
+import android.graphics.drawable.Icon;
+import android.net.Uri;
+import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
+import android.provider.Settings;
+import android.text.Editable;
+import android.text.InputType;
+import android.text.TextUtils;
+import android.text.TextWatcher;
+import android.view.Gravity;
+import android.view.View;
+import android.view.WindowInsets;
+import android.view.inputmethod.EditorInfo;
+import android.widget.Button;
+import android.widget.EditText;
+import android.widget.FrameLayout;
+import android.widget.LinearLayout;
+import android.widget.ScrollView;
+import android.widget.SeekBar;
+import android.widget.Switch;
+import android.widget.TextView;
+import android.widget.Toast;
+
+import java.util.HashSet;
+import java.util.List;
+import java.util.Set;
+import java.util.function.Consumer;
+import java.util.function.IntConsumer;
+import java.util.function.IntFunction;
+
+/** List · Button · Black hole · Setup · Update. */
+public class MainActivity extends Activity implements SharedPreferences.OnSharedPreferenceChangeListener {
+    private static final String[] TABS = {"List", "Button", "Black hole", "Setup", "Update"};
+    private static final int OK = 0xFF34D399;
+
+    private final Handler h = new Handler(Looper.getMainLooper());
+    private final Set<String> open = new HashSet<>();
+    private SharedPreferences p;
+    private int INK, MUTED, ACCENT, CARD;
+    private int tab, newLevel;
+    private LinearLayout root, col;
+    private ScrollView scroll;
+    private TextView status;
+    private boolean updateReady, busy;
+    private ScreenBtnView preview;
+    private final Runnable rebuild = () -> build(true);
+
+    @Override
+    protected void onCreate(Bundle b) {
+        super.onCreate(b);
+        p = Look.get(this);
+        newLevel = p.getInt("def_level", 2);
+        if (b != null) tab = b.getInt("tab");
+        getWindow().setDecorFitsSystemWindows(false);
+        route(getIntent());
+        build(false);
+        Tasks.prefs(this).registerOnSharedPreferenceChangeListener(this);
+        new Thread(() -> {
+            boolean r = Updater.latestVersion() > Updater.currentVersion(this);
+            runOnUiThread(() -> { if (r) { updateReady = true; build(true); } });
+        }).start();
+    }
+
+    private void route(Intent i) {
+        String page = i == null ? null : i.getStringExtra("page");
+        if ("setup".equals(page)) tab = 3;
+        else if ("list".equals(page)) tab = 0;
+    }
+
+    @Override protected void onSaveInstanceState(Bundle o) { super.onSaveInstanceState(o); o.putInt("tab", tab); }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        if (tab == 0 || tab == 3) build(true);
+        Inbox.run(this, true);
+    }
+
+    @Override
+    protected void onDestroy() {
+        Tasks.prefs(this).unregisterOnSharedPreferenceChangeListener(this);
+        super.onDestroy();
+    }
+
+    @Override public void onSharedPreferenceChanged(SharedPreferences s, String k) {
+        h.post(() -> { if (tab == 0 && !typing()) build(true); });
+    }
+
+    private boolean typing() { return getCurrentFocus() instanceof EditText && ((EditText) getCurrentFocus()).length() > 0; }
+
+    // ---- frame
+
+    private void build(boolean keepScroll) {
+        int y = keepScroll && scroll != null ? scroll.getScrollY() : 0;
+        String msg = status != null && status.getVisibility() == View.VISIBLE ? status.getText().toString() : null;
+        int bg = p.getInt("app_bg", Look.BG);
+        INK = Look.ink(bg);
+        MUTED = Look.muted(bg);
+        ACCENT = p.getInt("accent", Look.ACCENT);
+        CARD = Look.light(bg) ? 0x14000000 : 0x1FFFFFFF;
+        getWindow().setBackgroundDrawable(new ColorDrawable(Look.alpha(bg, p.getInt("app_op", 100))));
+        int bars = Look.light(bg) ? android.view.WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS : 0;
+
+        root = col();
+        root.setOnApplyWindowInsetsListener((v, in) -> {
+            android.graphics.Insets s = in.getInsets(WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout() | WindowInsets.Type.ime());
+            v.setPadding(s.left, s.top, s.right, s.bottom);
+            return WindowInsets.CONSUMED;
+        });
+        TextView title = text("Black Hole", 24, INK, true);
+        title.setPadding(dp(20), dp(12), dp(20), 0);
+        root.addView(title);
+        LinearLayout tabs = new LinearLayout(this);
+        tabs.setPadding(dp(8), 0, dp(8), 0);
+        for (int i = 0; i < TABS.length; i++) {
+            int n = i;
+            LinearLayout t = col();
+            t.setGravity(Gravity.CENTER_HORIZONTAL);
+            TextView l = text(TABS[i] + (i == 4 && updateReady ? " ●" : ""), 13, i == tab ? INK : i == 4 && updateReady ? ACCENT : MUTED, true);
+            l.setPadding(0, dp(12), 0, dp(8));
+            l.setMaxLines(1);
+            t.addView(l);
+            View line = new View(this);
+            line.setBackground(round(i == tab ? ACCENT : 0, 2));
+            t.addView(line, new LinearLayout.LayoutParams(dp(28), dp(3)));
+            t.setOnClickListener(v -> {
+                if (n == 4) update();
+                else { tab = n; build(false); }
+            });
+            tabs.addView(t, new LinearLayout.LayoutParams(0, -2, i == 2 ? 1.4f : 1));
+        }
+        root.addView(tabs);
+        status = text(msg == null ? "" : msg, 14, INK, true);
+        status.setGravity(Gravity.CENTER);
+        status.setPadding(dp(16), dp(10), dp(16), dp(10));
+        status.setBackgroundColor(Look.alpha(ACCENT, 30));
+        status.setVisibility(msg == null ? View.GONE : View.VISIBLE);
+        root.addView(status);
+        scroll = new ScrollView(this);
+        col = col();
+        col.setPadding(dp(16), dp(8), dp(16), dp(40));
+        scroll.addView(col);
+        root.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1));
+        preview = null;
+        if (tab == 1) button();
+        else if (tab == 2) hole();
+        else if (tab == 3) setup();
+        else list();
+        setContentView(root);
+        if (getWindow().getInsetsController() != null) getWindow().getInsetsController().setSystemBarsAppearance(bars, android.view.WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS);
+        if (y > 0) scroll.post(() -> scroll.scrollTo(0, y));
+    }
+
+    // ---- List
+
+    private void list() {
+        if (Talk.missing(this) != null || !BtnService.enabled(this)) {
+            col.addView(btn("Finish the one-time setup ›", true, v -> { tab = 3; build(false); }));
+        }
+        int waiting = Inbox.waiting(this);
+        if (waiting > 0) {
+            col.addView(btn(waiting + (waiting == 1 ? " recording" : " recordings") + " waiting to be sorted. Try now", false, v -> Inbox.run(this, false)));
+            if (!Inbox.lastError.isEmpty()) col.addView(note("Last try: " + Inbox.lastError));
+        }
+
+        col.addView(btn("◉  Talk", true, v -> startActivity(new Intent(this, TalkActivity.class))));
+        LinearLayout add = row();
+        EditText in = field("Or type something to do", "");
+        in.setImeOptions(EditorInfo.IME_ACTION_DONE);
+        TextView lvl = pill(newLevel);
+        lvl.setOnClickListener(v -> { newLevel = (newLevel + 1) % 4; paintPill(lvl, newLevel); });
+        add.addView(lvl, new LinearLayout.LayoutParams(dp(68), -2));
+        LinearLayout.LayoutParams il = w(1);
+        il.leftMargin = dp(8);
+        add.addView(in, il);
+        Runnable go = () -> {
+            String s = in.getText().toString().trim();
+            if (s.isEmpty()) return;
+            in.setText("");
+            Tasks.add(this, List.of(Tasks.make(s, newLevel)));
+        };
+        in.setOnEditorActionListener((t, id, e) -> { go.run(); return true; });
+        TextView plus = text("＋", 22, ACCENT, true);
+        plus.setPadding(dp(12), dp(8), dp(8), dp(8));
+        plus.setContentDescription("Add");
+        plus.setOnClickListener(v -> go.run());
+        add.addView(plus);
+        col.addView(add);
+
+        List<Tasks.Task> l = Tasks.open(this);
+        if (l.isEmpty()) {
+            TextView e = text("Nothing here yet.\nHold the floating button and say what you need to do.", 15, MUTED, false);
+            e.setGravity(Gravity.CENTER);
+            e.setPadding(0, dp(36), 0, dp(36));
+            col.addView(e);
+        }
+        for (int lv = 0; lv < 4; lv++) {
+            int n = 0;
+            for (Tasks.Task t : l) if (t.p == lv) n++;
+            if (n == 0) continue;
+            TextView head = text(Tasks.NAMES[lv] + " · " + n, 14, INK, true);
+            head.setPadding(dp(2), dp(16), 0, dp(4));
+            col.addView(head);
+            for (Tasks.Task t : l) if (t.p == lv) col.addView(taskRow(t));
+        }
+        List<Tasks.Task> old = Tasks.finished(this);
+        if (!old.isEmpty()) {
+            LinearLayout c = section("done", "Done", old.size() + " finished");
+            if (c != null) {
+                for (Tasks.Task t : old) {
+                    LinearLayout r = row();
+                    TextView x = text(t.text, 14, MUTED, false);
+                    x.setPaintFlags(x.getPaintFlags() | Paint.STRIKE_THRU_TEXT_FLAG);
+                    r.addView(x, w(1));
+                    TextView back = text("Put back", 13, ACCENT, true);
+                    back.setPadding(dp(10), dp(10), dp(4), dp(10));
+                    back.setOnClickListener(v -> Tasks.edit(this, t.id, k -> k.done = 0));
+                    r.addView(back);
+                    c.addView(r);
+                }
+                c.addView(btn("Clear finished", false, v -> new AlertDialog.Builder(this).setTitle("Clear all finished?")
+                        .setPositiveButton("Clear", (d, k) -> Tasks.clearDone(this)).setNegativeButton("Cancel", null).show()));
+            }
+        }
+
+        LinearLayout s = section("look", "List & widget colors", "Urgency colors, see-through, flashing");
+        if (s != null) {
+            for (int i = 0; i < 4; i++) color(s, Tasks.NAMES[i], "lvl" + i, Tasks.COLORS[i]);
+            s.addView(flag("Flash urgent things on the widget", "flash", true));
+            color(s, "Widget background", "w_bg", Look.W_BG);
+            s.addView(num("Widget see-through", "w_op", 78, 0, 100, v -> v + "% solid"));
+            color(s, "Widget text", "w_ink", Look.W_INK);
+            color(s, "App background", "app_bg", Look.BG);
+            s.addView(num("App see-through", "app_op", 100, 0, 100, v -> v + "% solid"));
+            color(s, "Accent", "accent", Look.ACCENT);
+        }
+        TextView gap = text("Home screen", 14, INK, true);
+        gap.setPadding(dp(2), dp(18), 0, dp(4));
+        col.addView(gap);
+        col.addView(btn("Add the list widget", false, v -> addWidget()));
+        col.addView(btn("Add Home Screen shortcut", false, v -> addShortcut()));
+        col.addView(note("For a side panel: open PyroPhone › Panels, add a widget and pick Black Hole."));
+    }
+
+    private View taskRow(Tasks.Task t) {
+        LinearLayout r = row();
+        r.setBackground(round(CARD, 14));
+        r.setPadding(dp(8), dp(4), dp(2), dp(4));
+        TextView pill = pill(t.p);
+        pill.setOnClickListener(v -> Tasks.cycle(this, t.id));
+        pill.setOnLongClickListener(v -> {
+            new AlertDialog.Builder(this).setTitle("How urgent?").setItems(Tasks.NAMES, (d, i) -> Tasks.edit(this, t.id, k -> k.p = i)).show();
+            return true;
+        });
+        r.addView(pill, new LinearLayout.LayoutParams(dp(64), -2));
+        TextView x = text(t.text, 15, INK, false);
+        x.setPadding(dp(10), dp(10), dp(4), dp(10));
+        x.setOnClickListener(v -> editTask(t));
+        r.addView(x, w(1));
+        TextView done = text("✓", 20, INK, true);
+        done.setGravity(Gravity.CENTER);
+        done.setContentDescription("Done: " + t.text);
+        done.setOnClickListener(v -> Tasks.edit(this, t.id, k -> k.done = System.currentTimeMillis()));
+        r.addView(done, new LinearLayout.LayoutParams(dp(48), dp(48)));
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
+        lp.bottomMargin = dp(6);
+        r.setLayoutParams(lp);
+        return r;
+    }
+
+    private void editTask(Tasks.Task t) {
+        EditText e = new EditText(this);
+        e.setText(t.text);
+        e.setSelection(t.text.length());
+        FrameLayout f = new FrameLayout(this);
+        f.setPadding(dp(20), dp(8), dp(20), 0);
+        f.addView(e);
+        new AlertDialog.Builder(this).setTitle("Edit").setView(f)
+                .setPositiveButton("Save", (d, i) -> {
+                    String s = e.getText().toString().trim();
+                    if (!s.isEmpty()) Tasks.edit(this, t.id, k -> k.text = s);
+                })
+                .setNeutralButton("Delete", (d, i) -> Tasks.delete(this, t.id))
+                .setNegativeButton("Cancel", null).show();
+    }
+
+    private TextView pill(int lv) {
+        TextView t = text("", 12, INK, true);
+        t.setGravity(Gravity.CENTER);
+        t.setPadding(0, dp(8), 0, dp(8));
+        paintPill(t, lv);
+        return t;
+    }
+
+    private void paintPill(TextView t, int lv) {
+        int c = Tasks.color(this, lv);
+        t.setBackground(round(c, 10));
+        t.setTextColor(Look.ink(c));
+        t.setText(Tasks.NAMES[lv]);
+    }
+
+    // ---- Button: the same settings as the flash button
+
+    private void button() {
+        ScreenBtn b = ScreenBtn.one(p);
+        LinearLayout head = row();
+        head.addView(text("Floating button", 18, INK, true), w(1));
+        head.addView(toggle(b.on ? "On" : "Off", b.on, c -> { b.on = c; keep(b); }));
+        col.addView(head);
+
+        FrameLayout stage = new FrameLayout(this);
+        stage.setBackground(round(CARD, 14));
+        boolean flat = b.edge == ScreenBtn.BOTTOM || b.edge == ScreenBtn.TOP;
+        preview = new ScreenBtnView(this, b);
+        int g = b.edge == ScreenBtn.BOTTOM ? Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL : b.edge == ScreenBtn.TOP ? Gravity.TOP | Gravity.CENTER_HORIZONTAL
+                : b.edge == ScreenBtn.LEFT ? Gravity.START | Gravity.CENTER_VERTICAL : Gravity.END | Gravity.CENTER_VERTICAL;
+        stage.addView(preview, new FrameLayout.LayoutParams(dp(flat ? b.len : b.depth), dp(flat ? b.depth : b.len), g));
+        col.addView(stage, new LinearLayout.LayoutParams(-1, Math.max(dp(110), dp(flat ? b.depth : b.len) + dp(20))));
+
+        LinearLayout s = section("b_act", "Press", "Hold to talk · tap: " + new String[]{"open my list", "talk hands-free", "nothing"}[p.getInt("tap", 0)]);
+        if (s != null) {
+            s.addView(note("Hold it, talk, let go. To throw a recording out, slide your finger well away from the button before letting go."));
+            s.addView(num("Hold this long before it opens", "hold_ms", 250, 100, 700, v -> v + " ms"));
+            s.addView(label("A quick tap"));
+            s.addView(choices(new String[]{"Open my list", "Talk hands-free", "Nothing"}, p.getInt("tap", 0), 3, v -> { p.edit().putInt("tap", v).apply(); build(true); }));
+            s.addView(flag("Vibrate", "buzz", true));
+            s.addView(flag("Show what was added at the top of the screen", "card", true));
+        }
+        s = section("b_where", "Edge & position", ScreenBtn.EDGES[b.edge] + " edge · " + b.pos + "%");
+        if (s != null) {
+            s.addView(choices(ScreenBtn.EDGES, b.edge, 4, v -> { b.edge = v; keep(b); }));
+            s.addView(slider("Position along the edge", 0, 100, b.pos, v -> v + "%", v -> { b.pos = v; b.store(p); }));
+            s.addView(slider("Distance from the edge", 0, 200, b.lift, v -> v + " dp", v -> { b.lift = v; b.store(p); }));
+            s.addView(toggle("Lock position (no dragging)", b.lockPos, c -> { b.lockPos = c; b.store(p); }));
+            s.addView(label("While you type"));
+            s.addView(choices(ScreenBtn.KB, b.kb, 1, v -> { b.kb = v; keep(b); }));
+        }
+        s = section("b_size", "Size & activation area", (flat ? b.len : b.depth) + "×" + (flat ? b.depth : b.len) + " dp");
+        if (s != null) {
+            s.addView(slider("Button width", 12, 360, flat ? b.len : b.depth, v -> v + " dp", v -> { if (flat) b.len = v; else b.depth = v; b.store(p); }));
+            s.addView(slider("Button height", 12, 360, flat ? b.depth : b.len, v -> v + " dp", v -> { if (flat) b.depth = v; else b.len = v; b.store(p); }));
+            s.addView(slider("Activation width", 8, 400, flat ? b.touchLen : b.touchDepth, v -> v + " dp", v -> { if (flat) b.touchLen = v; else b.touchDepth = v; b.store(p); }));
+            s.addView(slider("Activation height", 8, 400, flat ? b.touchDepth : b.touchLen, v -> v + " dp", v -> { if (flat) b.touchDepth = v; else b.touchLen = v; b.store(p); }));
+            s.addView(toggle("Show activation area", b.showArea, c -> { b.showArea = c; b.store(p); }));
+            s.addView(btn("Match the button's size", false, v -> {
+                float[] vis = new ScreenBtnView(this, b).visibleDp();
+                b.touchLen = Math.round(vis[0]);
+                b.touchDepth = Math.round(vis[1]);
+                keep(b);
+            }));
+        }
+        s = section("b_style", "Style & symbol", ScreenBtn.SHAPES[b.shape] + " · " + (b.symbol.isEmpty() ? "no symbol" : b.symbol));
+        if (s != null) {
+            s.addView(choices(ScreenBtn.SHAPES, b.shape, 2, v -> { b.shape = v; keep(b); }));
+            s.addView(btn("Symbol:  " + (b.symbol.isEmpty() ? "none" : b.symbol) + "   ▼", true, v -> pickSymbol(b)));
+            s.addView(slider("Symbol size", 30, 200, b.symSize, v -> v + "%", v -> { b.symSize = v; b.store(p); preview.set(b); }));
+            s.addView(toggle("Glassy rim", b.rim, c -> { b.rim = c; b.store(p); preview.set(b); }));
+        }
+        s = section("b_fx", "FX · colors & see-through", ScreenBtn.COLOR_SRC[b.colorSrc] + " · " + b.opacity + "% solid");
+        if (s != null) {
+            s.addView(choices(ScreenBtn.COLOR_SRC, b.colorSrc, 2, v -> { b.colorSrc = v; keep(b); }));
+            if (b.colorSrc == 1 || b.colorSrc == 2) s.addView(note(ScreenButtons.matchStatus == null ? "Matching starts once the button is on screen."
+                    : ScreenButtons.matchOk ? "Matching is working." : "Matching isn't working: " + ScreenButtons.matchStatus));
+            s.addView(label("Gradient color 1"));
+            s.addView(ColorSlider.make(this, b.c1, c -> { b.c1 = c; b.store(p); preview.set(b); }, null), bar());
+            s.addView(label("Gradient color 2"));
+            s.addView(ColorSlider.make(this, b.c2, c -> { b.c2 = c; b.store(p); preview.set(b); }, null), bar());
+            s.addView(slider("Button see-through", 5, 100, b.opacity, v -> v + "% solid", v -> { b.opacity = v; b.store(p); preview.set(b); }));
+            s.addView(label("Symbol color"));
+            s.addView(ColorSlider.make(this, b.symColor, c -> { b.symColor = c; b.store(p); preview.set(b); }, null), bar());
+            s.addView(slider("Symbol see-through", 0, 100, b.symOpacity, v -> v + "% solid", v -> { b.symOpacity = v; b.store(p); preview.set(b); }));
+        }
+        s = section("b_anim", "Animations", ScreenBtn.IDLE[b.idle] + " · on press: " + ScreenBtn.PRESS[b.press]);
+        if (s != null) {
+            s.addView(label("While it waits"));
+            s.addView(choices(ScreenBtn.IDLE, b.idle, 4, v -> { b.idle = v; keep(b); }));
+            s.addView(slider("Speed", 1, 10, b.idleSpeed, v -> v * 20 + "%", v -> { b.idleSpeed = v; b.store(p); preview.set(b); }));
+            s.addView(label("When you press it"));
+            s.addView(choices(ScreenBtn.PRESS, b.press, 4, v -> { b.press = v; keep(b); preview.post(preview::pressed); }));
+        }
+    }
+
+    private void keep(ScreenBtn b) { b.store(p); build(true); }
+
+    private void pickSymbol(ScreenBtn b) {
+        LinearLayout box = col();
+        box.setPadding(dp(14), dp(6), dp(14), dp(6));
+        EditText own = new EditText(this);
+        own.setSingleLine(true);
+        own.setHint("Or type any symbol or emoji");
+        box.addView(own);
+        AlertDialog[] dlg = {null};
+        View.OnClickListener pick = v -> { b.symbol = (String) v.getTag(); dlg[0].dismiss(); keep(b); };
+        box.addView(cell("", "None", pick));
+        for (String[] group : ScreenBtn.SYMBOLS) {
+            box.addView(text(group[0], 13, ACCENT, true));
+            LinearLayout line = null;
+            int cells = (group.length - 1 + 6) / 7 * 7;
+            for (int i = 0; i < cells; i++) {
+                if (i % 7 == 0) { line = new LinearLayout(this); box.addView(line); }
+                line.addView(i + 1 < group.length ? cell(group[i + 1], group[i + 1], pick) : new View(this), new LinearLayout.LayoutParams(0, dp(44), 1));
+            }
+        }
+        ScrollView sv = new ScrollView(this);
+        sv.addView(box);
+        dlg[0] = new AlertDialog.Builder(this).setTitle("Choose a symbol").setView(sv)
+                .setPositiveButton("Use typed", (d, i) -> {
+                    String s = own.getText().toString().trim();
+                    if (s.isEmpty()) return;
+                    b.symbol = s.substring(0, s.offsetByCodePoints(0, Math.min(2, s.codePointCount(0, s.length()))));
+                    keep(b);
+                }).setNegativeButton("Cancel", null).show();
+    }
+
+    private TextView cell(String sym, String label, View.OnClickListener pick) {
+        TextView t = text(label, sym.isEmpty() ? 14 : 22, 0xFFF4F4F5, false);
+        t.setGravity(Gravity.CENTER);
+        t.setTag(sym);
+        t.setOnClickListener(pick);
+        return t;
+    }
+
+    // ---- Black hole
+
+    private void hole() {
+        col.addView(btn("Preview it", true, v -> previewHole()));
+        LinearLayout s = card();
+        s.addView(num("Size", "hole_in", 30, 10, 45, v -> v / 10f + " inches across"));
+        s.addView(note("It never gets wider than the screen, so on the folded cover screen it stops at the edges; unfolded you get the full size."));
+        s.addView(num("How fast it forms", "form_speed", 100, 40, 250, v -> v + "%"));
+        s.addView(num("Spin speed", "spin_speed", 35, 5, 200, v -> v < 25 ? "very slow" : v < 60 ? "slow" : v < 120 ? "medium" : "fast"));
+        s.addView(num("Darkness around it", "dim", 65, 0, 95, v -> v == 0 ? "see-through" : v + "%"));
+        s.addView(flag("Pull what's on my screen into the vortex", "pull", true));
+        s.addView(note("Uses a picture of the screen that stays in memory for as long as you hold the button. It's never saved or sent."));
+        color(s, "Inner glow", "hot", Look.HOT);
+        color(s, "Outer glow & vortex", "cool", Look.COOL);
+        LinearLayout v = card();
+        v.addView(flag("Show my words while I talk", "live", true));
+        v.addView(flag("I'm speaking English (more accurate)", "english", true));
+        v.addView(label("When I don't say how urgent it is, use"));
+        v.addView(choices(Tasks.NAMES, p.getInt("def_level", 2), 4, k -> { p.edit().putInt("def_level", k).apply(); newLevel = k; build(true); }));
+        v.addView(note("Deadlines you mention still count: “before 5 today” goes under Today."));
+        v.addView(label("Names and words to spell your way (comma separated)"));
+        EditText e = field("e.g. Essington, Tinicum", p.getString("vocab", ""));
+        e.addTextChangedListener(new TextWatcher() {
+            public void beforeTextChanged(CharSequence q, int a, int b, int c) { }
+            public void onTextChanged(CharSequence q, int a, int b, int c) { }
+            public void afterTextChanged(Editable q) { p.edit().putString("vocab", q.toString()).apply(); }
+        });
+        v.addView(e);
+    }
+
+    /** Just the animation: no microphone. */
+    private void previewHole() {
+        FrameLayout top = (FrameLayout) getWindow().getDecorView();
+        HoleView hv = new HoleView(this);
+        long t0 = android.os.SystemClock.uptimeMillis();
+        hv.setLevel(() -> 0.25f + 0.25f * (float) Math.sin((android.os.SystemClock.uptimeMillis() - t0) / 260.0));
+        Runnable end = () -> hv.collapse(() -> top.removeView(hv));
+        hv.setOnClickListener(v -> end.run());
+        if (p.getBoolean("pull", true) && root.getWidth() > 0) {
+            android.graphics.Bitmap b = android.graphics.Bitmap.createBitmap(top.getWidth(), top.getHeight(), android.graphics.Bitmap.Config.ARGB_8888);
+            android.graphics.Canvas c = new android.graphics.Canvas(b);
+            c.drawColor(p.getInt("app_bg", Look.BG));
+            try { top.draw(c); hv.setScreen(b); } catch (RuntimeException ignored) { }
+        }
+        top.addView(hv, new FrameLayout.LayoutParams(-1, -1));
+        h.postDelayed(end, 6000);
+    }
+
+    // ---- Setup
+
+    private void setup() {
+        boolean key = !Look.key(this).isEmpty();
+        boolean mic = checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED;
+        boolean svc = BtnService.enabled(this);
+        LinearLayout s = card();
+        s.addView(text((key ? "✓ " : "1 · ") + "Groq key", 16, key ? OK : INK, true));
+        s.addView(note("The same key Voice Type uses. Copy it from Voice Type › ⚙ and paste it here."));
+        EditText e = field("Paste key (starts with gsk_)", Look.key(this));
+        e.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD);
+        s.addView(e);
+        s.addView(btn("Save key", !key, v -> {
+            p.edit().putString("key", e.getText().toString().trim()).apply();
+            build(true);
+            Inbox.run(this, false);
+        }));
+        s.addView(btn("Get a free key", false, v -> startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse("https://console.groq.com/keys")))));
+
+        s = card();
+        s.addView(text((mic ? "✓ " : "2 · ") + "Microphone", 16, mic ? OK : INK, true));
+        if (!mic) s.addView(btn("Allow microphone", true, v -> requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO, Manifest.permission.POST_NOTIFICATIONS}, 1)));
+
+        s = card();
+        s.addView(text((svc ? "✓ " : "3 · ") + "Floating button", 16, svc ? OK : INK, true));
+        s.addView(btn("Open Accessibility settings", !svc, v -> startActivity(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))));
+        s.addView(note("Turn on Black Hole under Installed apps. If it's greyed out, open app info below, tap ⋮ › Allow restricted settings, and try again."));
+        s.addView(btn("Open app info", false, v -> appInfo()));
+        s.addView(note("If your phone switches it off by itself, open app info › Battery and let it run in the background."));
+        col.addView(note("Speech goes to Groq to become text and points. The list itself stays on this phone. Version " + Updater.versionName(this) + "."));
+    }
+
+    private void appInfo() {
+        startActivity(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + getPackageName())));
+    }
+
+    @Override
+    public void onRequestPermissionsResult(int code, String[] perms, int[] res) {
+        super.onRequestPermissionsResult(code, perms, res);
+        build(true);
+        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED
+                && !shouldShowRequestPermissionRationale(Manifest.permission.RECORD_AUDIO)) {
+            Toast.makeText(this, "Allow Microphone in App info › Permissions", Toast.LENGTH_LONG).show();
+            appInfo();
+        }
+    }
+
+    // ---- Home screen
+
+    private void addWidget() {
+        AppWidgetManager m = getSystemService(AppWidgetManager.class);
+        if (!m.isRequestPinAppWidgetSupported() || !m.requestPinAppWidget(new ComponentName(this, ListWidget.class), null, null))
+            Toast.makeText(this, "Hold an empty spot on your Home screen › Widgets › Black Hole", Toast.LENGTH_LONG).show();
+    }
+
+    private void addShortcut() {
+        ShortcutManager m = getSystemService(ShortcutManager.class);
+        ShortcutInfo i = new ShortcutInfo.Builder(this, "open-pinned").setShortLabel("Black Hole")
+                .setIcon(Icon.createWithResource(this, R.drawable.ic_launcher))
+                .setIntent(new Intent(Intent.ACTION_MAIN).setClass(this, MainActivity.class)).build();
+        if (m == null || !m.isRequestPinShortcutSupported() || !m.requestPinShortcut(i, null))
+            Toast.makeText(this, "Your Home screen doesn't allow this. Drag Black Hole from the app drawer instead.", Toast.LENGTH_LONG).show();
+    }
+
+    // ---- Update
+
+    private void say(String s) { status.setText(s); status.setVisibility(View.VISIBLE); }
+
+    private void update() {
+        if (busy) return;
+        busy = true;
+        say("Checking for update…");
+        new Thread(() -> {
+            int latest = Updater.latestVersion(), mine = Updater.currentVersion(this);
+            runOnUiThread(() -> {
+                busy = false;
+                if (latest > mine) { install(); return; }
+                say(latest < 0 ? "Couldn't reach GitHub. Try again." : "You're on the latest version (" + Updater.versionName(this) + ")");
+                h.postDelayed(() -> { if (!busy) status.setVisibility(View.GONE); }, 3000);
+            });
+        }).start();
+    }
+
+    private void install() {
+        if (!Updater.ensurePermission(this)) { say("Allow Black Hole to install updates, then tap Update again"); return; }
+        busy = true;
+        say("Downloading…");
+        new Thread(() -> {
+            try {
+                Updater.downloadAndInstall(this, m -> runOnUiThread(() -> say(m)));
+            } catch (Exception e) {
+                runOnUiThread(() -> { busy = false; say("Download failed. Tap Update to try again."); });
+            }
+        }).start();
+    }
+
+    @Override
+    @SuppressWarnings("deprecation")
+    protected void onNewIntent(Intent i) {
+        super.onNewIntent(i);
+        if (!Updater.ACTION_STATUS.equals(i.getAction())) { route(i); build(false); return; }
+        int st = i.getIntExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_FAILURE);
+        if (st == PackageInstaller.STATUS_PENDING_USER_ACTION) {
+            Intent ask = i.getParcelableExtra(Intent.EXTRA_INTENT);
+            if (ask != null) startActivity(ask);
+            busy = false;
+        } else if (st != PackageInstaller.STATUS_SUCCESS) {
+            busy = false;
+            say("Install didn't finish. Tap Update to try again.");
+        }
+    }
+
+    // ---- small pieces
+
+    private int dp(float v) { return Math.round(v * getResources().getDisplayMetrics().density); }
+
+    private LinearLayout col() { LinearLayout l = new LinearLayout(this); l.setOrientation(LinearLayout.VERTICAL); return l; }
+
+    private LinearLayout row() { LinearLayout l = new LinearLayout(this); l.setGravity(Gravity.CENTER_VERTICAL); return l; }
+
+    private static LinearLayout.LayoutParams w(float x) { return new LinearLayout.LayoutParams(0, -2, x); }
+
+    private LinearLayout.LayoutParams bar() {
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, dp(32));
+        lp.setMargins(0, dp(4), 0, dp(4));
+        return lp;
+    }
+
+    private GradientDrawable round(int color, float r) {
+        GradientDrawable g = new GradientDrawable();
+        g.setColor(color);
+        g.setCornerRadius(dp(r));
+        return g;
+    }
+
+    private TextView text(String s, int sp, int color, boolean bold) {
+        TextView t = new TextView(this);
+        t.setText(s);
+        t.setTextSize(sp);
+        t.setTextColor(color);
+        if (bold) t.setTypeface(Typeface.DEFAULT_BOLD);
+        t.setPadding(0, dp(3), 0, dp(3));
+        return t;
+    }
+
+    private TextView note(String s) { return text(s, 12, MUTED, false); }
+
+    private TextView label(String s) { TextView t = text(s, 13, INK, false); t.setPadding(0, dp(10), 0, dp(2)); return t; }
+
+    private EditText field(String hint, String val) {
+        EditText e = new EditText(this);
+        e.setSingleLine(true);
+        e.setText(val);
+        e.setHint(hint);
+        e.setTextSize(15);
+        e.setTextColor(INK);
+        e.setHintTextColor(MUTED);
+        return e;
+    }
+
+    private Button btn(String s, boolean filled, View.OnClickListener l) {
+        Button b = new Button(this);
+        b.setText(s);
+        b.setAllCaps(false);
+        b.setTextSize(14);
+        b.setMinHeight(dp(48));
+        b.setStateListAnimator(null);
+        GradientDrawable g = round(filled ? ACCENT : 0, 12);
+        if (!filled) g.setStroke(dp(1), MUTED);
+        b.setBackground(g);
+        b.setTextColor(filled ? Look.ink(ACCENT) : INK);
+        b.setOnClickListener(l);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
+        lp.setMargins(0, dp(5), 0, dp(5));
+        b.setLayoutParams(lp);
+        return b;
+    }
+
+    private LinearLayout card() {
+        LinearLayout c = col();
+        c.setPadding(dp(12), dp(10), dp(12), dp(10));
+        c.setBackground(round(CARD, 14));
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
+        lp.topMargin = dp(8);
+        col.addView(c, lp);
+        return c;
+    }
+
+    /** A card that opens and closes. Null while closed. */
+    private LinearLayout section(String key, String title, String sum) {
+        LinearLayout c = card();
+        boolean on = open.contains(key);
+        LinearLayout head = row();
+        LinearLayout t = col();
+        t.addView(text(title, 15, ACCENT, true));
+        if (!on) { TextView s = note(sum); s.setMaxLines(2); s.setEllipsize(TextUtils.TruncateAt.END); t.addView(s); }
+        head.addView(t, w(1));
+        head.addView(text(on ? "▲" : "▼", 14, MUTED, false));
+        head.setOnClickListener(v -> { if (!open.remove(key)) open.add(key); build(true); });
+        c.addView(head);
+        return on ? c : null;
+    }
+
+    private LinearLayout choices(String[] names, int sel, int per, IntConsumer on) {
+        LinearLayout box = col(), r = null;
+        for (int i = 0; i < names.length; i++) {
+            if (i % per == 0) { r = new LinearLayout(this); r.setBaselineAligned(false); box.addView(r); }
+            int n = i;
+            Button b = btn(names[i], i == sel, v -> on.accept(n));
+            b.setTextSize(13);
+            b.setPadding(dp(4), dp(6), dp(4), dp(6));
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, -1, 1);
+            lp.setMargins(dp(3), dp(3), dp(3), dp(3));
+            r.addView(b, lp);
+        }
+        return box;
+    }
+
+    private Switch toggle(String s, boolean on, Consumer<Boolean> set) {
+        Switch t = new Switch(this);
+        t.setText(s);
+        t.setTextColor(INK);
+        t.setTextSize(14);
+        t.setChecked(on);
+        t.setPadding(0, dp(9), 0, dp(9));
+        t.setOnCheckedChangeListener((b, c) -> set.accept(c));
+        return t;
+    }
+
+    private Switch flag(String s, String key, boolean def) {
+        return toggle(s, p.getBoolean(key, def), c -> { p.edit().putBoolean(key, c).apply(); ListWidget.refresh(this); });
+    }
+
+    private LinearLayout num(String name, String key, int def, int min, int max, IntFunction<String> fmt) {
+        LinearLayout l = slider(name, min, max, p.getInt(key, def), fmt, v -> p.edit().putInt(key, v).apply());
+        return l;
+    }
+
+    private LinearLayout slider(String name, int min, int max, int val, IntFunction<String> fmt, IntConsumer on) {
+        LinearLayout box = col();
+        box.setPadding(0, dp(8), 0, 0);
+        LinearLayout head = row();
+        head.addView(text(name, 13, INK, false), w(1));
+        TextView v = text(fmt.apply(val), 12, MUTED, false);
+        head.addView(v);
+        box.addView(head);
+        SeekBar s = new SeekBar(this);
+        s.setMax(max - min);
+        s.setProgress(val - min);
+        s.setContentDescription(name);
+        s.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+            public void onProgressChanged(SeekBar b, int x, boolean user) { if (user) { v.setText(fmt.apply(x + min)); on.accept(x + min); } }
+            public void onStartTrackingTouch(SeekBar b) { }
+            public void onStopTrackingTouch(SeekBar b) { ListWidget.refresh(MainActivity.this); h.post(rebuild); }
+        });
+        box.addView(s);
+        return box;
+    }
+
+    private void color(LinearLayout to, String name, String key, int def) {
+        to.addView(label(name));
+        to.addView(ColorSlider.make(this, p.getInt(key, def), c -> p.edit().putInt(key, c).apply(),
+                () -> { ListWidget.refresh(this); h.post(rebuild); }), bar());
+    }
+}

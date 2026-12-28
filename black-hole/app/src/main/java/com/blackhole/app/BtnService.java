@@ -1,0 +1,300 @@
+package com.blackhole.app;
+
+import android.accessibilityservice.AccessibilityService;
+import android.content.Context;
+import android.content.Intent;
+import android.content.SharedPreferences;
+import android.graphics.Bitmap;
+import android.graphics.PixelFormat;
+import android.graphics.Rect;
+import android.graphics.drawable.GradientDrawable;
+import android.hardware.HardwareBuffer;
+import android.hardware.display.DisplayManager;
+import android.os.Handler;
+import android.os.Looper;
+import android.os.VibrationEffect;
+import android.os.Vibrator;
+import android.provider.Settings;
+import android.util.DisplayMetrics;
+import android.view.Display;
+import android.view.Gravity;
+import android.view.View;
+import android.view.WindowManager;
+import android.view.accessibility.AccessibilityEvent;
+import android.view.accessibility.AccessibilityWindowInfo;
+import android.widget.LinearLayout;
+import android.widget.TextView;
+import android.widget.Toast;
+
+import java.util.List;
+
+/** Keeps the button on screen over other apps and opens the black hole while it's held. */
+public class BtnService extends AccessibilityService implements SharedPreferences.OnSharedPreferenceChangeListener {
+    static BtnService instance;
+
+    private final Handler h = new Handler(Looper.getMainLooper());
+    SharedPreferences prefs;
+    private WindowManager wm;
+    private ScreenButtons btn;
+    private Rect keyboard;
+    private Talk talk;
+    private Bitmap pic;
+    private int grabNo;
+    private View card;
+    private final Runnable hideCard = this::dropCard;
+    private final Runnable kbCheck = this::checkKeyboard;
+    private final Runnable redo = () -> { if (btn != null) btn.refresh(); };
+
+    @Override
+    protected void onServiceConnected() {
+        super.onServiceConnected();
+        shutdown();
+        wm = (WindowManager) getSystemService(WINDOW_SERVICE);
+        prefs = Look.get(this);
+        prefs.registerOnSharedPreferenceChangeListener(this);
+        btn = new ScreenButtons(this, wm);
+        instance = this;
+        Inbox.run(this, true);
+    }
+
+    @Override public void onSharedPreferenceChanged(SharedPreferences p, String key) {
+        if (key == null || key.equals(ScreenBtn.KEY)) {
+            h.removeCallbacks(redo);
+            h.postDelayed(redo, 30);
+        }
+    }
+
+    @Override public void onAccessibilityEvent(AccessibilityEvent e) {
+        h.removeCallbacks(kbCheck);
+        h.postDelayed(kbCheck, 60);
+    }
+
+    @Override public void onInterrupt() { }
+
+    @Override public void onConfigurationChanged(android.content.res.Configuration c) {
+        super.onConfigurationChanged(c);
+        h.postDelayed(redo, 150);   // unfolded, folded or turned
+    }
+
+    @Override public boolean onUnbind(Intent i) { shutdown(); return super.onUnbind(i); }
+    @Override public void onDestroy() { shutdown(); super.onDestroy(); }
+
+    private void shutdown() {
+        instance = null;
+        if (prefs != null) prefs.unregisterOnSharedPreferenceChangeListener(this);
+        if (talk != null) { talk.finish(false); dropTalk(); }
+        dropCard();
+        h.removeCallbacksAndMessages(null);
+        if (btn != null) btn.shutdown();
+        btn = null;
+    }
+
+    private void checkKeyboard() {
+        if (btn == null) return;
+        Rect found = null;
+        try {
+            for (AccessibilityWindowInfo w : getWindows()) {
+                if (w.getType() != AccessibilityWindowInfo.TYPE_INPUT_METHOD) continue;
+                Rect r = new Rect();
+                w.getBoundsInScreen(r);
+                if (r.height() > dp(60)) found = r;
+            }
+        } catch (RuntimeException ignored) { }
+        if (found == null ? keyboard != null : !found.equals(keyboard)) {
+            keyboard = found;
+            btn.layout();
+        }
+    }
+
+    // ---- used by ScreenButtons
+
+    Rect keyboardRect() { return keyboard; }
+
+    Rect screen() {
+        DisplayMetrics m = new DisplayMetrics();
+        ((DisplayManager) getSystemService(Context.DISPLAY_SERVICE)).getDisplay(Display.DEFAULT_DISPLAY).getRealMetrics(m);
+        return new Rect(0, 0, m.widthPixels, m.heightPixels);
+    }
+
+    int dp(float v) { return Math.round(v * getResources().getDisplayMetrics().density); }
+
+    WindowManager.LayoutParams params(int x, int y, int w, int hgt) {
+        WindowManager.LayoutParams lp = new WindowManager.LayoutParams(w, hgt,
+                WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
+                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE | WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL
+                        | WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN | WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS
+                        | WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED,
+                PixelFormat.TRANSLUCENT);
+        lp.gravity = Gravity.TOP | Gravity.START;
+        lp.x = x;
+        lp.y = y;
+        lp.layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS;
+        return lp;
+    }
+
+    void buzz() {
+        if (!prefs.getBoolean("buzz", true)) return;
+        try { getSystemService(Vibrator.class).vibrate(VibrationEffect.createOneShot(18, 120)); }
+        catch (RuntimeException ignored) { }
+    }
+
+    void openApp(String page) {
+        try {
+            startActivity(new Intent(this, MainActivity.class).putExtra("page", page == null ? "list" : page)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP));
+        } catch (RuntimeException ignored) { }
+    }
+
+    // ---- talking
+
+    boolean talking() { return talk != null; }
+
+    /** Takes a picture of the screen for the vortex. It stays in memory and is dropped when the hole closes. */
+    void grab() {
+        pic = null;
+        int mine = ++grabNo;
+        if (!prefs.getBoolean("pull", true)) return;
+        try {
+            takeScreenshot(Display.DEFAULT_DISPLAY, getMainExecutor(), new TakeScreenshotCallback() {
+                @Override public void onSuccess(ScreenshotResult r) {
+                    try (HardwareBuffer hb = r.getHardwareBuffer()) {
+                        if (mine != grabNo) return;
+                        pic = Bitmap.wrapHardwareBuffer(hb, r.getColorSpace());
+                        if (talk != null) talk.setScreen(pic);
+                    } catch (RuntimeException ignored) { }
+                }
+                @Override public void onFailure(int code) { }   // the vortex still runs, just without the screen in it
+            });
+        } catch (RuntimeException ignored) { }
+    }
+
+    void startTalk(boolean handsFree) {
+        if (talk != null) return;
+        String need = Talk.missing(this);
+        if (need != null) {
+            Toast.makeText(this, need, Toast.LENGTH_LONG).show();
+            openApp("setup");
+            return;
+        }
+        dropCard();
+        Talk t = new Talk(this, handsFree, this::dropTalk);
+        Rect s = screen();
+        WindowManager.LayoutParams lp = params(0, 0, s.width(), s.height());
+        if (!handsFree) lp.flags |= WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE;   // your finger stays on the button
+        lp.flags |= WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON;
+        try { wm.addView(t, lp); } catch (RuntimeException e) { return; }
+        talk = t;
+        if (pic != null) t.setScreen(pic);
+        t.begin();
+    }
+
+    /** From the Home screen widget: no finger to hold, so a tap ends it. */
+    void handsFree() {
+        if (talk != null) return;
+        h.postDelayed(this::grab, 120);
+        h.postDelayed(() -> startTalk(true), 260);
+    }
+
+    void cancelArmed(boolean on) {
+        if (talk != null) talk.armCancel(on);
+        buzz();
+    }
+
+    void endTalk(boolean cancel) {
+        if (talk == null) return;
+        buzz();
+        talk.finish(cancel);
+    }
+
+    private void dropTalk() {
+        Talk t = talk;
+        talk = null;
+        pic = null;
+        grabNo++;
+        if (t != null) try { wm.removeViewImmediate(t); } catch (RuntimeException ignored) { }
+    }
+
+    // ---- what was just added
+
+    void showCard(List<Tasks.Task> pts) {
+        if (!prefs.getBoolean("card", true) || wm == null) return;
+        dropCard();
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setPadding(dp(14), dp(10), dp(14), dp(10));
+        GradientDrawable g = new GradientDrawable();
+        g.setColor(0xF0101016);
+        g.setCornerRadius(dp(20));
+        g.setStroke(dp(1), 0x33FFFFFF);
+        box.setBackground(g);
+        int shown = Math.min(6, pts.size());
+        for (int i = 0; i < shown; i++) box.addView(cardRow(pts.get(i)));
+        TextView foot = label(pts.size() > shown ? "+ " + (pts.size() - shown) + " more · tap to open" : "Tap a color to change how urgent it is", 11, 0xFFA1A1AA);
+        foot.setPadding(0, dp(4), 0, 0);
+        foot.setOnClickListener(v -> { dropCard(); openApp(null); });
+        box.addView(foot);
+        int w = Math.min(screen().width() - dp(32), dp(420));
+        WindowManager.LayoutParams lp = params((screen().width() - w) / 2, dp(56), w, WindowManager.LayoutParams.WRAP_CONTENT);
+        try { wm.addView(box, lp); } catch (RuntimeException e) { return; }
+        card = box;
+        box.setAlpha(0);
+        box.animate().alpha(1).setDuration(200);
+        h.postDelayed(hideCard, 5500);
+    }
+
+    private View cardRow(Tasks.Task t) {
+        LinearLayout r = new LinearLayout(this);
+        r.setGravity(Gravity.CENTER_VERTICAL);
+        TextView pill = label("", 12, 0xFFFFFFFF);
+        pill.setGravity(Gravity.CENTER);
+        pill.setPadding(0, dp(7), 0, dp(7));
+        paint(pill, t.p);
+        pill.setOnClickListener(v -> {
+            t.p = (t.p + 1) % 4;
+            int p = t.p;
+            Tasks.edit(this, t.id, x -> x.p = p);
+            paint(pill, p);
+            h.removeCallbacks(hideCard);
+            h.postDelayed(hideCard, 5500);
+        });
+        r.addView(pill, new LinearLayout.LayoutParams(dp(66), -2));
+        TextView x = label(t.text, 15, 0xFFFFFFFF);
+        x.setPadding(dp(10), dp(9), 0, dp(9));
+        x.setOnClickListener(v -> { dropCard(); openApp(null); });
+        r.addView(x, new LinearLayout.LayoutParams(0, -2, 1));
+        return r;
+    }
+
+    private void paint(TextView pill, int p) {
+        GradientDrawable g = new GradientDrawable();
+        int c = Tasks.color(this, p);
+        g.setColor(c);
+        g.setCornerRadius(dp(10));
+        pill.setBackground(g);
+        pill.setText(Tasks.NAMES[p]);
+        pill.setTextColor(Look.ink(c));
+    }
+
+    private TextView label(String s, int sp, int color) {
+        TextView t = new TextView(this);
+        t.setText(s);
+        t.setTextSize(sp);
+        t.setTextColor(color);
+        return t;
+    }
+
+    private void dropCard() {
+        h.removeCallbacks(hideCard);
+        View c = card;
+        card = null;
+        if (c != null) try { wm.removeViewImmediate(c); } catch (RuntimeException ignored) { }
+    }
+
+    static boolean enabled(Context c) {
+        String on = Settings.Secure.getString(c.getContentResolver(), Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES);
+        if (on == null) return false;
+        android.content.ComponentName me = new android.content.ComponentName(c, BtnService.class);
+        for (String s : on.split(":")) if (me.equals(android.content.ComponentName.unflattenFromString(s))) return true;
+        return false;
+    }
+}

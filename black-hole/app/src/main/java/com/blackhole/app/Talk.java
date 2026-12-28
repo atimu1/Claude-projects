@@ -1,0 +1,125 @@
+package com.blackhole.app;
+
+import android.Manifest;
+import android.annotation.SuppressLint;
+import android.content.Context;
+import android.content.SharedPreferences;
+import android.content.pm.PackageManager;
+import android.graphics.Bitmap;
+import android.os.Handler;
+import android.os.Looper;
+import android.os.SystemClock;
+import android.view.Gravity;
+import android.widget.FrameLayout;
+import android.widget.TextView;
+import android.widget.Toast;
+
+import java.io.File;
+
+/** One recording: the full-screen picture plus the microphone behind it. */
+@SuppressLint("ViewConstructor")
+final class Talk extends FrameLayout {
+    private final Handler h = new Handler(Looper.getMainLooper());
+    private final HoleView hole;
+    private final TextView words;
+    private final String hint;
+    private final Runnable closed;
+    private LiveRecorder rec;
+    private int loudest;
+    private long started;
+    private String live = "";
+    private boolean over;
+
+    /** Null when ready; otherwise what's missing. */
+    static String missing(Context c) {
+        if (Look.key(c).isEmpty()) return "Add your free Groq key in Black Hole › Setup first";
+        if (c.checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED)
+            return "Allow the microphone in Black Hole › Setup first";
+        return null;
+    }
+
+    Talk(Context c, boolean handsFree, Runnable closed) {
+        super(c);
+        this.closed = closed;
+        hint = (handsFree ? "Tap anywhere when you're done" : "Let go when you're done")
+                + "\nSay urgent, today, soon or later";
+        hole = new HoleView(c);
+        addView(hole, new LayoutParams(-1, -1));
+        words = new TextView(c);
+        words.setTextColor(0xFFFFFFFF);
+        words.setTextSize(16);
+        words.setGravity(Gravity.CENTER_HORIZONTAL);
+        words.setShadowLayer(12, 0, 1, 0xFF000000);
+        words.setMaxLines(5);
+        words.setEllipsize(android.text.TextUtils.TruncateAt.START);
+        words.setText(hint);
+        words.setAlpha(0);
+        words.animate().alpha(1).setStartDelay(900).setDuration(400);
+        addView(words, new LayoutParams(-1, -2, Gravity.TOP));
+        if (handsFree) setOnClickListener(v -> finish(false));
+    }
+
+    @Override
+    protected void onSizeChanged(int w, int ht, int ow, int oh) {
+        super.onSizeChanged(w, ht, ow, oh);
+        float d = getResources().getDisplayMetrics().density;
+        LayoutParams lp = (LayoutParams) words.getLayoutParams();
+        lp.topMargin = Math.round(Math.min(ht / 2f + HoleView.radiusPx(getContext(), w, ht) * 0.95f, ht - 150 * d));
+        lp.leftMargin = lp.rightMargin = Math.round(28 * d);
+        h.post(() -> words.setLayoutParams(lp));
+    }
+
+    void setScreen(Bitmap b) { hole.setScreen(b); }
+
+    /** Call once this view is on screen. */
+    void begin() {
+        SharedPreferences p = Look.get(getContext());
+        MicService.start(getContext());
+        rec = new LiveRecorder(h, getContext().getCacheDir(), Look.key(getContext()), p.getBoolean("english", true),
+                p.getString("vocab", ""), p.getBoolean("live", true), t -> { live = t; if (!over) words.setText(t); });
+        started = SystemClock.uptimeMillis();
+        if (!rec.start()) {
+            rec = null;
+            Toast.makeText(getContext(), "The microphone is busy or blocked. Try again.", Toast.LENGTH_LONG).show();
+            finish(true);
+            return;
+        }
+        hole.setLevel(() -> {
+            if (rec == null) return 0;
+            int a = rec.takeAmp();
+            loudest = Math.max(loudest, a);
+            return (float) Math.sqrt(a / 20000f);
+        });
+    }
+
+    void armCancel(boolean on) {
+        words.setText(on ? "Let go to throw this one away" : live.isEmpty() ? hint : live);
+    }
+
+    void finish(boolean cancel) {
+        if (over) return;
+        over = true;
+        boolean kept = false;
+        if (rec != null) {
+            loudest = Math.max(loudest, rec.takeAmp());
+            boolean tooShort = SystemClock.uptimeMillis() - started < 500;
+            if (cancel) {
+                rec.stop(null);
+            } else if (tooShort || loudest < 400) {
+                rec.stop(null);
+                Toast.makeText(getContext(), tooShort ? "Hold a little longer while you talk" : "Didn't hear anything", Toast.LENGTH_SHORT).show();
+            } else {
+                kept = rec.stop(new File(Inbox.dir(getContext()), "rec_" + System.currentTimeMillis() + ".wav"));
+                if (!kept) Toast.makeText(getContext(), "That recording couldn't be saved. Please try again.", Toast.LENGTH_LONG).show();
+            }
+            rec = null;
+        }
+        MicService.stop(getContext());
+        if (kept) Inbox.run(getContext(), false);
+        words.animate().cancel();
+        words.animate().alpha(0).setStartDelay(0).setDuration(150);
+        hole.collapse(() -> {
+            closed.run();
+        });
+    }
+}

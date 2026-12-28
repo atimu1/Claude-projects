@@ -1,0 +1,31 @@
+plugins {
+    id 'com.android.application'
+}
+
+android {
+    namespace 'com.blackhole.app'
+    compileSdk 35
+
+    defaultConfig {
+        applicationId 'com.blackhole.app'
+        minSdk 33
+        targetSdk 35
+        versionCode((project.findProperty('vc') ?: '1') as Integer)
+        versionName '1.0'
+    }
+
+    // Fixed key so each new build installs over the previous one.
+    signingConfigs {
+        debug {
+            storeFile file('hole.keystore')
+            storePassword 'blackhole'
+            keyAlias 'hole'
+            keyPassword 'blackhole'
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}
