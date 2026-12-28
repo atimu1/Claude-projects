@@ -84,8 +84,8 @@ final class Debris {
     void suck(float t, float all, float ex, float ey, float hx, float hy, float w, float h, float light, float sign, float span, float thick) {
         if (start == null) capture(false);
         float most = (float) Math.hypot(w, h) * 0.75f;
-        float trip = Math.max(0.12f, Math.min(1.0f, all * 0.36f));
-        float room = Math.max(0, Math.min(all * 0.55f, all - trip * 1.3f));   // the last piece sets off by then
+        float trip = Math.max(0.12f, Math.min(0.75f, all * 0.27f));
+        float room = Math.max(0, Math.min(Math.min(2.4f, all * 0.38f), all - trip * 1.3f));   // the last piece sets off by then
         float l = ex, r = w - ex, u = ey, d0 = h - ey, side = Math.min(Math.min(l, r), Math.min(u, d0));
         for (int i = 0; i < count; i++) {
             int e = i * 5;
@@ -98,7 +98,7 @@ final class Debris {
                 tt = Math.max(0, tt);
                 in = tt * tt * (0.35f + 0.65f * tt);
             } else {
-                float again = t - wait - mine, cycle = mine * 1.12f;
+                float again = t - wait - mine, cycle = mine * 1.04f;
                 int n = (int) (again / cycle);
                 float left = wait + mine + n * cycle;
                 tt = (again - n * cycle) / mine;
@@ -109,7 +109,7 @@ final class Debris {
                 else if (side == l) { sx = w + off; sy = at * h; }
                 else if (side == u) { sx = at * w; sy = h + off; }
                 else { sx = at * w; sy = -off; }
-                in = (float) Math.pow(tt, 1.7);
+                in = (float) Math.pow(tt, 1.45);
             }
             float dx = sx - ex, dy = sy - ey;
             float turn = sign * (0.16f + 0.34f * b) * in;

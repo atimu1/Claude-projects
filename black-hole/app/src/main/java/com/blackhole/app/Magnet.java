@@ -42,11 +42,11 @@ final class Magnet {
             float dx = x - fx, dy = y - fy, far = (float) Math.hypot(dx, dy);
             if (far < 1) { dx = 0; dy = 1; far = 1; }
             // trailing behind while you move; swinging down like a pendulum as you pause
-            float ux = dx / far, uy = dy / far + (below ? calm * 0.5f : 0);
+            float ux = dx / far, uy = dy / far + (below ? calm * 1.3f : 0);
             if (below && calm > 0.5f && uy < 0 && Math.abs(ux) < 0.2f) ux = ux < 0 ? -0.2f : 0.2f;   // around you, not through you
             float ul = Math.max(0.01f, (float) Math.hypot(ux, uy));
             float tx = Math.max(-maxX, Math.min(maxX, fx + ux / ul * behind)), ty = Math.max(-maxY, Math.min(maxY, fy + uy / ul * behind));
-            float k2 = pull * pull * (far > behind ? 1 : 0.6f * (1 - calm) + (below ? 0.45f * calm : 0));
+            float k2 = pull * pull * (far > behind ? 1 : 0.6f * (1 - calm) + (below ? 0.9f * calm : 0));
             float ax = k2 * (tx - x), ay = k2 * (ty - y);
             ax += 2 * pull * (fvx * 0.85f - vx);
             ay += 2 * pull * (fvy * 0.85f - vy);

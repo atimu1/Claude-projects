@@ -410,7 +410,7 @@ public class EdgeService extends AccessibilityService
     void fire(Zone z, int slot, FxView.Gest g) {
         String code = z.actions[slot];
         // Black Hole fades out its long pull when an edge gesture is used.
-        try { sendBroadcast(new Intent("com.blackhole.app.EDGE_GESTURE").setPackage("com.blackhole.app")); } catch (RuntimeException ignored) { }
+        try { sendBroadcast(new android.content.Intent("com.blackhole.app.EDGE_GESTURE").setPackage("com.blackhole.app")); } catch (RuntimeException ignored) { }
         // 0. A gesture while a panel is open: the panel shatters (or closes) first.
         if (panel != null && panel.shown) {
             panel.closeByGesture(g.x, g.y, g.dx, g.dy);
