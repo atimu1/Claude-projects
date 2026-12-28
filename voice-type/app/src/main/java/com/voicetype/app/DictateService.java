@@ -185,6 +185,8 @@ public class DictateService extends AccessibilityService implements Panel.Listen
     /** Colors or size changed in the app: redraw right away. */
     private void applyLook() {
         if (bubble == null) return;
+        if (look.colorSource() == 0) bubble.clearAutoColors();
+        updateSampler();
         applySide();
         main.post(reposition);
         bubble.invalidate();
@@ -321,6 +323,7 @@ public class DictateService extends AccessibilityService implements Panel.Listen
             try { wm.removeView(panel); } catch (RuntimeException ignored) { }
         }
         net.shutdown();
+        colorWork.shutdown();
         super.onDestroy();
     }
 
@@ -401,6 +404,143 @@ public class DictateService extends AccessibilityService implements Panel.Listen
             touch.setVisibility(on ? View.VISIBLE : View.GONE);
             if (on) placeTouch();
         }
+        updateSampler();
+    }
+
+    // ---- colors that follow the screen or the keyboard
+
+    private final java.util.concurrent.ExecutorService colorWork = Executors.newSingleThreadExecutor();
+    private boolean sampling, sampleBusy;
+    private final Runnable sampler = new Runnable() {
+        @Override public void run() {
+            if (!sampling) return;
+            sampleColors();
+            main.postDelayed(this, 1500);
+        }
+    };
+
+    /** Looks at the screen every 1.5 s, only while the bubble is showing and a match option is on. */
+    private void updateSampler() {
+        boolean want = shown && look != null && look.colorSource() != 0 && Build.VERSION.SDK_INT >= 30;
+        if (want == sampling) return;
+        sampling = want;
+        main.removeCallbacks(sampler);
+        if (want) main.post(sampler);
+    }
+
+    /** The screenshot never leaves the phone: it's shrunk to a few colors and thrown away. */
+    private void sampleColors() {
+        if (Build.VERSION.SDK_INT < 30 || sampleBusy) return;
+        int source = look.colorSource();
+        Rect region;
+        if (source == 2) {
+            region = keyboardBounds();
+            if (region == null) return;            // no keyboard on screen: keep the last colors
+        } else {
+            region = new Rect(0, dp(40), screenW(), screenH());
+        }
+        sampleBusy = true;
+        try {
+            takeScreenshot(android.view.Display.DEFAULT_DISPLAY, getMainExecutor(),
+                    new TakeScreenshotCallback() {
+                        @Override
+                        public void onSuccess(ScreenshotResult result) {
+                            colorWork.execute(() -> {
+                                int[] colors = null;
+                                android.hardware.HardwareBuffer hb = result.getHardwareBuffer();
+                                try {
+                                    android.graphics.Bitmap hw = android.graphics.Bitmap.wrapHardwareBuffer(
+                                            hb, result.getColorSpace());
+                                    if (hw != null) {
+                                        android.graphics.Bitmap sw = hw.copy(android.graphics.Bitmap.Config.ARGB_8888, false);
+                                        hw.recycle();
+                                        if (sw != null) {
+                                            colors = dominant(sw, region);
+                                            sw.recycle();
+                                        }
+                                    }
+                                } catch (RuntimeException ignored) {
+                                } finally {
+                                    hb.close();
+                                }
+                                int[] c = colors;
+                                main.post(() -> {
+                                    sampleBusy = false;
+                                    if (c != null && bubble != null && look.colorSource() != 0) {
+                                        bubble.setAutoColors(c[0], c[1]);
+                                    }
+                                });
+                            });
+                        }
+
+                        @Override
+                        public void onFailure(int errorCode) { sampleBusy = false; }
+                    });
+        } catch (RuntimeException e) {
+            sampleBusy = false;
+        }
+    }
+
+    /** The two most common colors in a part of the picture, made a little livelier. */
+    private static int[] dominant(android.graphics.Bitmap b, Rect region) {
+        Rect r = new Rect(region);
+        if (!r.intersect(0, 0, b.getWidth(), b.getHeight()) || r.isEmpty()) return null;
+        int[] count = new int[4096];
+        long[] sr = new long[4096], sg = new long[4096], sb = new long[4096];
+        int steps = 48;
+        for (int i = 0; i < steps; i++) {
+            for (int j = 0; j < steps; j++) {
+                int x = r.left + (int) ((i + 0.5f) * r.width() / steps);
+                int y = r.top + (int) ((j + 0.5f) * r.height() / steps);
+                int px = b.getPixel(x, y);
+                int red = (px >> 16) & 0xFF, gr = (px >> 8) & 0xFF, bl = px & 0xFF;
+                int key = (red >> 4) << 8 | (gr >> 4) << 4 | (bl >> 4);
+                count[key]++;
+                sr[key] += red; sg[key] += gr; sb[key] += bl;
+            }
+        }
+        int first = -1, second = -1;
+        for (int k = 0; k < 4096; k++) {
+            if (count[k] == 0) continue;
+            if (first < 0 || count[k] > count[first]) first = k;
+        }
+        if (first < 0) return null;
+        int c1 = avg(first, count, sr, sg, sb);
+        for (int k = 0; k < 4096; k++) {
+            if (count[k] == 0 || k == first) continue;
+            if (colorDistance(avg(k, count, sr, sg, sb), c1) < 60) continue;   // must look different
+            if (second < 0 || count[k] > count[second]) second = k;
+        }
+        int c2 = second >= 0 ? avg(second, count, sr, sg, sb) : shade(c1);
+        return new int[]{lively(c1), lively(c2)};
+    }
+
+    private static int avg(int k, int[] n, long[] r, long[] g, long[] b) {
+        return 0xFF000000 | (int) (r[k] / n[k]) << 16 | (int) (g[k] / n[k]) << 8 | (int) (b[k] / n[k]);
+    }
+
+    private static int colorDistance(int a, int b) {
+        int dr = ((a >> 16) & 0xFF) - ((b >> 16) & 0xFF);
+        int dg = ((a >> 8) & 0xFF) - ((b >> 8) & 0xFF);
+        int db = (a & 0xFF) - (b & 0xFF);
+        return (int) Math.sqrt(dr * dr + dg * dg + db * db);
+    }
+
+    /** A lighter or darker version, for the second half of the gradient. */
+    private static int shade(int c) {
+        float[] hsv = new float[3];
+        android.graphics.Color.colorToHSV(c, hsv);
+        hsv[2] = hsv[2] > 0.5f ? hsv[2] * 0.6f : Math.min(1f, hsv[2] + 0.35f);
+        return android.graphics.Color.HSVToColor(hsv);
+    }
+
+    /** Keeps the hue but makes sure it isn't too dull or too dark to see. */
+    private static int lively(int c) {
+        float[] hsv = new float[3];
+        android.graphics.Color.colorToHSV(c, hsv);
+        hsv[1] = Math.min(1f, hsv[1] * 1.25f);
+        hsv[2] = Math.max(0.35f, hsv[2]);
+        return android.graphics.Color.HSVToColor(hsv);
     }
 
     // ---- dragging, tapping, holding

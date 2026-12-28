@@ -837,6 +837,28 @@ public class MainActivity extends Activity {
                 + "\"Glow with voice\" and the icons react to how loud you talk.", 13, MUTED, false));
 
         section("Colors");
+        // Where the bubble's colors come from: one of three
+        Switch[] src = new Switch[3];
+        String[] srcNames = {"My colors (the sliders below)",
+                "Match the screen: takes on the main colors of whatever's on screen, live",
+                "Match the keyboard: takes after your keyboard's colors"};
+        boolean[] busySwitch = new boolean[1];
+        for (int i = 0; i < 3; i++) {
+            int which = i;
+            src[i] = toggle(srcNames[i], look.colorSource() == i, on -> {
+                if (busySwitch[0]) return;
+                busySwitch[0] = true;
+                int pick = on ? which : 0;            // turning one off goes back to your colors
+                look.set("color_source", pick);
+                for (int j = 0; j < 3; j++) src[j].setChecked(j == pick);
+                busySwitch[0] = false;
+            });
+            col.addView(src[i]);
+        }
+        col.addView(text("Matching needs Android 11 or newer. The app looks at the screen every 1.5 seconds "
+                + "only while the bubble is showing; nothing is saved or sent anywhere. The previews here "
+                + "always show your own colors. If matching doesn't kick in after updating, turn Voice Type "
+                + "off and on again in Accessibility.", 13, MUTED, false));
         sub("Bubble color · top");
         col.addView(colorSlider(look.curve1(), c -> { look.set("curve1", c); redrawPreviews(); }, false));
         sub("Bubble color · bottom");

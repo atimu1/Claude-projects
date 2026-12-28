@@ -31,6 +31,8 @@ final class Look {
     /** The bell curve's gradient: top color and bottom color. */
     int curve1() { return p.getInt("curve1", DEF_CURVE1); }
     int curve2() { return p.getInt("curve2", DEF_CURVE2); }
+    /** Where the bubble's colors come from: 0 = my colors, 1 = match the screen, 2 = match the keyboard. */
+    int colorSource() { return Math.max(0, Math.min(2, p.getInt("color_source", 0))); }
     int listen() { return p.getInt("listen", DEF_LISTEN); }
     int work() { return p.getInt("work", DEF_WORK); }
     int bars() { return p.getInt("bars", DEF_BARS); }

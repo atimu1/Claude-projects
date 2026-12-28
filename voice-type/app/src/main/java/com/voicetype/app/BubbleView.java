@@ -78,6 +78,36 @@ final class BubbleView extends View {
 
     void setDemo(boolean on) { demo = on; invalidate(); }
 
+    // Colors picked up from the screen or keyboard; null-ish when using your own colors.
+    private boolean auto;
+    private int autoTop, autoBottom, curTop, curBottom;
+    private boolean haveCur;
+
+    /** Use these colors instead of your saved ones (they fade in smoothly). */
+    void setAutoColors(int top, int bottom) {
+        auto = true;
+        autoTop = top;
+        autoBottom = bottom;
+        if (!haveCur) { curTop = top; curBottom = bottom; haveCur = true; }
+        invalidate();
+    }
+
+    void clearAutoColors() {
+        auto = false;
+        haveCur = false;
+        invalidate();
+    }
+
+    private boolean fading;
+
+    /** Steps the shown colors toward the picked-up ones. */
+    private void stepAuto() {
+        int nt = mix(curTop, autoTop, 0.12f), nb = mix(curBottom, autoBottom, 0.12f);
+        fading = nt != curTop || nb != curBottom;
+        curTop = fading ? nt : autoTop;
+        curBottom = fading ? nb : autoBottom;
+    }
+
     void setLeftSide(boolean l) { leftSide = l; invalidate(); }
 
     /** Lying on its side at the bottom of the screen, its flat side on the bottom edge. */
@@ -235,9 +265,12 @@ final class BubbleView extends View {
 
         // colors
         int top, bottom;
-        if (state == LISTENING) { top = look.listen(); bottom = mix(look.listen(), look.curve2(), 0.45f); }
-        else if (state == WORKING) { top = look.work(); bottom = mix(look.work(), look.curve2(), 0.45f); }
-        else { top = look.curve1(); bottom = look.curve2(); }
+        boolean useAuto = auto && !demo && look.colorSource() != 0;
+        if (useAuto) stepAuto(); else fading = false;
+        int c1 = useAuto ? curTop : look.curve1(), c2 = useAuto ? curBottom : look.curve2();
+        if (state == LISTENING) { top = look.listen(); bottom = mix(look.listen(), c2, 0.45f); }
+        else if (state == WORKING) { top = look.work(); bottom = mix(look.work(), c2, 0.45f); }
+        else { top = c1; bottom = c2; }
 
         float scale = 1f, dx = 0f, alphaMul = 1f, glowAmt = 0f, rot = 0f;
         boolean ripples = false, shimmer = false;
@@ -342,7 +375,7 @@ final class BubbleView extends View {
         c.restore();
 
         if (busy) postInvalidateOnAnimation();
-        else if (anim != 0) postInvalidateDelayed(40);   // ~25 frames a second while waiting
+        else if (anim != 0 || fading) postInvalidateDelayed(40);   // ~25 frames a second while waiting
     }
 
     // ---- icons
