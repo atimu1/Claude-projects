@@ -20,7 +20,7 @@ final class Store {
     final SharedPreferences p;
     private final Context ctx;
 
-    static final String DEFAULT_NAME = "Enigmanifesicate";
+    static final String DEFAULT_NAME = "Enigma";
 
     /** The app's name as you set it in the App tab (the Home Screen label stays as built). */
     static String name(Context c) {

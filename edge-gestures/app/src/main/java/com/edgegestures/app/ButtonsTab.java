@@ -51,11 +51,6 @@ final class ButtonsTab {
             if (i > LIGHT && i < SETUP) for (Btn b : Btn.group(store(), i)) n += count(b);
             rail.addView(a.plainTab(TABS[i] + (n > 0 ? "  · " + n : ""), tab == i, v -> { tab = t; a.build(true); }));
         }
-        rail.addView(a.plainTab("Update", tab == MainActivity.TAB_UPDATE, v -> {
-            tab = MainActivity.TAB_UPDATE;
-            a.build(true);
-            a.check(true);
-        }));
     }
 
     private int count(Btn b) {

@@ -55,8 +55,8 @@ public class MainActivity extends Activity {
     interface Fmt { String f(int v); }
     interface Pick { void pick(String code); }
 
-    static final int GESTURES = 0, PANELS = 1, BUTTONS = 2, APP = 3;
-    static final String[] TAB_NAMES = {"Edge Gestures", "Panels", "Button Mapping", "App"};
+    static final int GESTURES = 0, PANELS = 1, BUTTONS = 2, APP = 3, UPDATE = 4;
+    static final String[] TAB_NAMES = {"Edge Gestures", "Panels", "Button Mapping", "App", "Update"};
     static final int TAB_UPDATE = -2;
     private static final int TAB_FEEL = -1, TAB_FX = -3, PTAB_LOOK = -10, PTAB_FX = -11;
     private static final int REQ_BIND = 71, REQ_CONFIG = 72, REQ_CLOUD_NEW = 73, REQ_CLOUD_OPEN = 74;
@@ -235,11 +235,16 @@ public class MainActivity extends Activity {
         pane.removeAllViews();
         sticky.removeAllViews();
         preview = null;
-        if (mode == APP) {
+        // Update lives only in the orb now
+        if (tab == TAB_UPDATE) tab = 0;
+        if (ptab == TAB_UPDATE) ptab = 0;
+        if (buttonsTab.tab == TAB_UPDATE) buttonsTab.tab = 0;
+        if (mode == UPDATE) {
+            updateTab();
+        } else if (mode == APP) {
             appTab();
         } else if (mode == BUTTONS) {
-            if (buttonsTab.tab == TAB_UPDATE) updateTab();
-            else buttonsTab.pane(pane);
+            buttonsTab.pane(pane);
         } else if (mode == PANELS) {
             if (ptab >= panels.size()) ptab = panels.isEmpty() ? PTAB_LOOK : panels.size() - 1;
             if (ptab >= 0) panelTab(panels.get(ptab));
@@ -345,6 +350,7 @@ public class MainActivity extends Activity {
     }
 
     void openMode(int m) {
+        if (m == UPDATE) { mode = m; build(true); check(true); return; }
         if (mode == m) return;
         mode = m;
         build(true);
@@ -355,6 +361,7 @@ public class MainActivity extends Activity {
         rail.removeAllViews();
         if (mode == PANELS) { buildPanelRail(); return; }
         if (mode == BUTTONS) { buttonsTab.rail(rail); return; }
+        if (mode == UPDATE) { rail.addView(text("Update", 14, INK, true)); rail.addView(text("Checks for a new build when you open it.", 11, MUTED, false)); return; }
         if (mode == APP) { rail.addView(text("App", 14, INK, true)); rail.addView(text("Colors and name for the whole app.", 11, MUTED, false)); return; }
 
         Switch all = new Switch(this);
@@ -373,7 +380,6 @@ public class MainActivity extends Activity {
         rail.addView(gap, new LinearLayout.LayoutParams(1, dp(10)));
         rail.addView(plainTab("FX", tab == TAB_FEEL, v -> select(TAB_FEEL)));
         rail.addView(plainTab("Animations", tab == TAB_FX, v -> select(TAB_FX)));
-        rail.addView(plainTab("Update", tab == TAB_UPDATE, v -> select(TAB_UPDATE)));
     }
 
     private GradientDrawable tabBg(boolean selected, int stripe) {
@@ -1247,7 +1253,6 @@ public class MainActivity extends Activity {
         rail.addView(gap, new LinearLayout.LayoutParams(1, dp(10)));
         rail.addView(plainTab("Panel look", ptab == PTAB_LOOK, v -> selectP(PTAB_LOOK)));
         rail.addView(plainTab("Animations", ptab == PTAB_FX, v -> selectP(PTAB_FX)));
-        rail.addView(plainTab("Update", ptab == TAB_UPDATE, v -> selectP(TAB_UPDATE)));
     }
 
     private void addPanel() {

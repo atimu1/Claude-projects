@@ -1,4 +1,4 @@
-# Enigmanifesicate
+# Enigma (was Enigmanifesicate, Edge Gestures)
 
 Was "Edge Gestures"; the folder, package name and release tag keep the old name so updates install over the old app. Three binder tabs: Edge Gestures, Panels, Button Mapping.
 

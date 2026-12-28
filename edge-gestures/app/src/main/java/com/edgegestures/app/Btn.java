@@ -38,7 +38,7 @@ final class Btn {
             new Btn("P3", G_POWER, "Press power 3 times fast", true, true, false,
                     "Screen on/off here means how it was when you started. If the camera opens instead, turn off Honor's double-press power camera shortcut. Don't press 5 times: that can start an emergency call."),
             new Btn("PH", G_POWER, "Hold power (as your assistant)", true, false, false,
-                    "Only works if you make Enigmanifesicate the phone's assistant app, which replaces Gemini on that button. Honor may keep the button for itself."),
+                    "Only works if you make Enigma the phone's assistant app, which replaces Gemini on that button. Honor may keep the button for itself."),
             new Btn("BT2", G_BACK, "Double-tap the back", true, true, false, "Two firm taps with a fingertip."),
             new Btn("BT3", G_BACK, "Triple-tap the back", true, true, false, "Much harder to set off by accident than a double tap."),
             new Btn("SH", G_MOTION, "Shake", true, true, false, "Back and forth a few times, quickly."),
