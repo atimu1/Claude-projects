@@ -107,6 +107,8 @@ final class ScreenBtnTab {
             where.addView(a.choices(ScreenBtn.EDGES, b.edge, 4, v -> { b.edge = v; save(); a.build(false); }));
             where.addView(a.slider("Position along the edge", 0, 100, b.pos, v -> v + "%", v -> { b.pos = v; save(); }));
             where.addView(a.slider("Distance from the edge", 0, 200, b.lift, v -> v + " dp", v -> { b.lift = v; save(); }));
+            where.addView(a.toggle("Lock position (no dragging)", b.lockPos, c -> { b.lockPos = c; save(); }));
+            where.addView(a.text("Drag a button on the screen to slide it along its edge. Side buttons let go on the other half of the screen move to that side.", 11, a.MUTED, false));
             where.addView(a.text("While you type", 13, a.MUTED, false));
             where.addView(a.choices(ScreenBtn.KB, b.kb, 1, v -> { b.kb = v; save(); a.build(false); }));
         }
@@ -125,6 +127,7 @@ final class ScreenBtnTab {
             size.addView(a.slider("Width", 8, 400, tw, v -> v + " dp", v -> { if (horiz2) b.touchLen = v; else b.touchDepth = v; save(); }));
             size.addView(a.slider("Height", 8, 400, th, v -> v + " dp", v -> { if (horiz2) b.touchDepth = v; else b.touchLen = v; save(); }));
             size.addView(a.text("The invisible area that catches your finger, centered on the button. It can be bigger or smaller than the button itself.", 11, a.MUTED, false));
+            size.addView(a.toggle("Show activation area", b.showArea, c -> { b.showArea = c; save(); }));
             size.addView(a.button("Match the button's size", v -> { b.touchLen = b.len; b.touchDepth = b.depth; save(); a.build(false); }, false));
         }
 

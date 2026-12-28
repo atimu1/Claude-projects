@@ -79,6 +79,15 @@ final class ScreenButtons {
             int up = b.kb == 1 && kbOpen ? kbShift(b, s, kb) : 0;
             place(pic, b, s, dp(b.len), dp(b.depth), false, up);
             place(touch, b, s, dp(b.touchLen), dp(b.touchDepth), true, up);
+            if (b.showArea) {
+                android.graphics.drawable.GradientDrawable g = new android.graphics.drawable.GradientDrawable();
+                g.setColor(0x3300E5FF);
+                g.setStroke(dp(2), 0xCC00E5FF, dp(6), dp(4));
+                g.setCornerRadius(dp(6));
+                touch.setBackground(g);
+            } else {
+                touch.setBackground(null);
+            }
         }
         setSampling(any && Build.VERSION.SDK_INT >= 30);
     }
@@ -146,7 +155,9 @@ final class ScreenButtons {
     private View touchView(String id) {
         View t = new View(svc);
         final long[] downAt = {0}, lastTap = {0};
-        final boolean[] held = {false};
+        final boolean[] held = {false}, moved = {false};
+        final float[] down = {0, 0};
+        final int slop = android.view.ViewConfiguration.get(svc).getScaledTouchSlop();
         final Runnable[] single = {null};
         Runnable hold = () -> {
             ScreenBtn b = byId(id);
@@ -161,10 +172,24 @@ final class ScreenButtons {
                 case MotionEvent.ACTION_DOWN:
                     downAt[0] = e.getEventTime();
                     held[0] = false;
+                    moved[0] = false;
+                    down[0] = e.getRawX();
+                    down[1] = e.getRawY();
                     h.postDelayed(hold, 450);
                     return true;
+                case MotionEvent.ACTION_MOVE: {
+                    // drag to move it along its edge, like the voice bubble
+                    if (held[0] || b.lockPos) return true;
+                    if (!moved[0] && Math.hypot(e.getRawX() - down[0], e.getRawY() - down[1]) > slop) {
+                        moved[0] = true;
+                        h.removeCallbacks(hold);
+                    }
+                    if (moved[0]) dragTo(b, e.getRawX(), e.getRawY(), false);
+                    return true;
+                }
                 case MotionEvent.ACTION_UP: {
                     h.removeCallbacks(hold);
+                    if (moved[0]) { dragTo(b, e.getRawX(), e.getRawY(), true); return true; }
                     if (held[0]) return true;
                     long now = e.getEventTime();
                     if (!b.dbl.isEmpty()) {
@@ -190,6 +215,24 @@ final class ScreenButtons {
             }
         });
         return t;
+    }
+
+    /** Follows the finger along the edge; a side button let go on the other half of the screen jumps to that side. */
+    private void dragTo(ScreenBtn b, float rx, float ry, boolean done) {
+        Rect s = svc.screen();
+        boolean horizontal = b.edge == ScreenBtn.BOTTOM || b.edge == ScreenBtn.TOP;
+        int picLen = dp(b.len);
+        int edgeLen = horizontal ? s.width() : s.height();
+        float c = horizontal ? rx : ry;
+        int room = Math.max(1, edgeLen - picLen);
+        b.pos = Math.max(0, Math.min(100, Math.round((c - picLen / 2f) * 100f / room)));
+        if (done) {
+            if (b.edge == ScreenBtn.LEFT && rx > s.width() / 2f) b.edge = ScreenBtn.RIGHT;
+            else if (b.edge == ScreenBtn.RIGHT && rx < s.width() / 2f) b.edge = ScreenBtn.LEFT;
+            ScreenBtn.save(svc.store.p, list);   // refresh() follows from the saved list
+        } else {
+            layout();
+        }
     }
 
     private void run(ScreenBtn b, String code) {

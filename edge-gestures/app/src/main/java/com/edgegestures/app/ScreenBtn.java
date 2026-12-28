@@ -37,7 +37,7 @@ final class ScreenBtn {
     int idle = 1, idleSpeed = 5, press = 1;
     static final String[] KB = {"Stay over the keyboard", "Move above the keyboard", "Hide while typing"};
     int kb = 0;            // what it does while the keyboard is open
-    boolean rim = true;
+    boolean rim = true, showArea = false, lockPos = false;
 
     JSONObject json() throws Exception {
         JSONObject o = new JSONObject();
@@ -49,7 +49,7 @@ final class ScreenBtn {
         o.put("src", colorSrc); o.put("c1", c1); o.put("c2", c2); o.put("symColor", symColor);
         o.put("op", opacity); o.put("symOp", symOpacity);
         o.put("idle", idle); o.put("idleSp", idleSpeed); o.put("press", press);
-        o.put("kb2", kb); o.put("rim", rim);
+        o.put("kb2", kb); o.put("showArea", showArea); o.put("lockPos", lockPos); o.put("rim", rim);
         return o;
     }
 
@@ -65,7 +65,7 @@ final class ScreenBtn {
         b.symColor = o.optInt("symColor", b.symColor);
         b.opacity = o.optInt("op", 90); b.symOpacity = o.optInt("symOp", 100);
         b.idle = o.optInt("idle", 1); b.idleSpeed = o.optInt("idleSp", 5); b.press = o.optInt("press", 1);
-        b.kb = o.optInt("kb2", 0); b.rim = o.optBoolean("rim", true);
+        b.kb = o.optInt("kb2", 0); b.showArea = o.optBoolean("showArea", false); b.lockPos = o.optBoolean("lockPos", false); b.rim = o.optBoolean("rim", true);
         return b;
     }
 

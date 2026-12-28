@@ -128,14 +128,14 @@ public class MainActivity extends Activity {
         railScroll.setVerticalScrollBarEnabled(false);
         rail = new LinearLayout(this);
         rail.setOrientation(LinearLayout.VERTICAL);
-        rail.setPadding(dp(8), dp(4), dp(6), dp(16));
+        rail.setPadding(dp(3), dp(4), dp(2), dp(16));
         railScroll.addView(rail);
         paneScroll = new ScrollView(this);
         pane = new LinearLayout(this);
         pane.setOrientation(LinearLayout.VERTICAL);
         pane.setPadding(dp(8), dp(4), dp(14), dp(96));   // room to scroll the last item above the orb
         paneScroll.addView(pane);
-        body.addView(railScroll, new LinearLayout.LayoutParams(dp(108), ViewGroup.LayoutParams.MATCH_PARENT));
+        body.addView(railScroll, new LinearLayout.LayoutParams(dp(56), ViewGroup.LayoutParams.MATCH_PARENT));   // half the old width
         LinearLayout rightCol = new LinearLayout(this);
         rightCol.setOrientation(LinearLayout.VERTICAL);
         sticky = new LinearLayout(this);
@@ -416,21 +416,22 @@ public class MainActivity extends Activity {
         sg.setColor(z.color | 0xFF000000);
         stripe.setBackground(sg);
         LinearLayout.LayoutParams slp = new LinearLayout.LayoutParams(dp(5), ViewGroup.LayoutParams.MATCH_PARENT);
-        slp.setMargins(z.side == Zone.LEFT ? dp(5) : 0, dp(8), z.side == Zone.RIGHT ? dp(5) : 0, dp(8));
+        slp.width = dp(3);
+        slp.setMargins(z.side == Zone.LEFT ? dp(2) : 0, dp(6), z.side == Zone.RIGHT ? dp(2) : 0, dp(6));
 
         LinearLayout inner = new LinearLayout(this);
         inner.setOrientation(LinearLayout.VERTICAL);
-        inner.setPadding(dp(8), dp(7), dp(6), dp(5));
-        TextView name = text(z.name, 13, INK, true);
+        inner.setPadding(dp(3), dp(5), dp(2), dp(5));
+        TextView name = text(z.name, 11, INK, true);
         name.setMaxLines(2);
         name.setEllipsize(TextUtils.TruncateAt.END);
         inner.addView(name);
         inner.addView(text((z.side == Zone.LEFT ? "Left " : "Right ") + Math.min(z.top, z.bottom)
-                + "–" + Math.max(z.top, z.bottom) + "%", 11, MUTED, false));
-        Switch on = new Switch(this);
-        on.setChecked(z.enabled);
+                + "–" + Math.max(z.top, z.bottom) + "%", 9, MUTED, false));
+        TextView on = text(z.enabled ? "● On" : "○ Off", 11, z.enabled ? ACCENT : MUTED, true);
+        on.setPadding(0, dp(4), 0, dp(2));
         on.setContentDescription((z.enabled ? "Turn off " : "Turn on ") + z.name);
-        on.setOnCheckedChangeListener((b, c) -> { z.enabled = c; saveNow(); build(false); });
+        on.setOnClickListener(v -> { z.enabled = !z.enabled; saveNow(); build(false); });
         inner.addView(on);
         if (!z.enabled) { name.setAlpha(0.45f); stripe.setAlpha(0.35f); }
 
@@ -446,8 +447,8 @@ public class MainActivity extends Activity {
     }
 
     View plainTab(String label, boolean selected, View.OnClickListener l) {
-        TextView t = text(label, 13, selected ? INK : MUTED, true);
-        t.setPadding(dp(12), dp(12), dp(8), dp(12));
+        TextView t = text(label, 11, selected ? INK : MUTED, true);
+        t.setPadding(dp(5), dp(10), dp(3), dp(10));
         t.setBackground(tabBg(selected, 0));
         t.setLayoutParams(tabLp());
         t.setOnClickListener(l);
