@@ -1,0 +1,14 @@
+com.fivegswitch.app:xml/widget_info = 0x7f060001
+com.fivegswitch.app:xml/shortcuts = 0x7f060000
+com.fivegswitch.app:style/Invisible = 0x7f050001
+com.fivegswitch.app:string/tile_name = 0x7f040002
+com.fivegswitch.app:layout/widget = 0x7f030000
+com.fivegswitch.app:string/shortcut_toggle = 0x7f040001
+com.fivegswitch.app:id/bg = 0x7f020000
+com.fivegswitch.app:drawable/ic_tile = 0x7f010001
+com.fivegswitch.app:style/AppTheme = 0x7f050000
+com.fivegswitch.app:id/big = 0x7f020001
+com.fivegswitch.app:id/root = 0x7f020002
+com.fivegswitch.app:drawable/widget_shape = 0x7f010002
+com.fivegswitch.app:string/app_name = 0x7f040000
+com.fivegswitch.app:drawable/ic_launcher = 0x7f010000

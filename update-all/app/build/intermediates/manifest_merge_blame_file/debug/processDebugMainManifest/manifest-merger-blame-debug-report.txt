@@ -1,0 +1,149 @@
+1<?xml version="1.0" encoding="utf-8"?>
+2<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+3    package="com.updateall.app"
+4    android:versionCode="1"
+5    android:versionName="1.0" >
+6
+7    <uses-sdk
+8        android:minSdkVersion="31"
+9        android:targetSdkVersion="35" />
+10
+11    <uses-permission android:name="android.permission.INTERNET" />
+11-->/home/runner/work/Claude-projects/Claude-projects/update-all/app/src/main/AndroidManifest.xml:5:5-67
+11-->/home/runner/work/Claude-projects/Claude-projects/update-all/app/src/main/AndroidManifest.xml:5:22-64
+12    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+12-->/home/runner/work/Claude-projects/Claude-projects/update-all/app/src/main/AndroidManifest.xml:6:5-79
+12-->/home/runner/work/Claude-projects/Claude-projects/update-all/app/src/main/AndroidManifest.xml:6:22-76
+13    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+13-->/home/runner/work/Claude-projects/Claude-projects/update-all/app/src/main/AndroidManifest.xml:7:5-83
+13-->/home/runner/work/Claude-projects/Claude-projects/update-all/app/src/main/AndroidManifest.xml:7:22-80
+14    <uses-permission android:name="android.permission.UPDATE_PACKAGES_WITHOUT_USER_ACTION" />
+14-->/home/runner/work/Claude-projects/Claude-projects/update-all/app/src/main/AndroidManifest.xml:8:5-94
+14-->/home/runner/work/Claude-projects/Claude-projects/update-all/app/src/main/AndroidManifest.xml:8:22-91
+15    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+15-->/home/runner/work/Claude-projects/Claude-projects/update-all/app/src/main/AndroidManifest.xml:9:5-81
+15-->/home/runner/work/Claude-projects/Claude-projects/update-all/app/src/main/AndroidManifest.xml:9:22-78
+16    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+16-->/home/runner/work/Claude-projects/Claude-projects/update-all/app/src/main/AndroidManifest.xml:10:5-77
+16-->/home/runner/work/Claude-projects/Claude-projects/update-all/app/src/main/AndroidManifest.xml:10:22-74
+17    <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
+17-->/home/runner/work/Claude-projects/Claude-projects/update-all/app/src/main/AndroidManifest.xml:11:5-95
+17-->/home/runner/work/Claude-projects/Claude-projects/update-all/app/src/main/AndroidManifest.xml:11:22-92
+18    <!-- Reads the version of apps added to apps.json after this was built. -->
+19    <uses-permission android:name="android.permission.QUERY_ALL_PACKAGES" />
+19-->/home/runner/work/Claude-projects/Claude-projects/update-all/app/src/main/AndroidManifest.xml:13:5-15:53
+19-->/home/runner/work/Claude-projects/Claude-projects/update-all/app/src/main/AndroidManifest.xml:14:9-61
+20    <uses-permission android:name="moe.shizuku.manager.permission.API_V23" />
+20-->[dev.rikka.shizuku:provider:13.1.5] /home/runner/.gradle/caches/8.14.3/transforms/abf8ad2d6f525709ea98b8ca84c0ff2a/transformed/provider-13.1.5/AndroidManifest.xml:8:5-78
+20-->[dev.rikka.shizuku:provider:13.1.5] /home/runner/.gradle/caches/8.14.3/transforms/abf8ad2d6f525709ea98b8ca84c0ff2a/transformed/provider-13.1.5/AndroidManifest.xml:8:22-75
+21
+22    <application
+22-->/home/runner/work/Claude-projects/Claude-projects/update-all/app/src/main/AndroidManifest.xml:17:5-63:19
+23        android:allowBackup="false"
+23-->/home/runner/work/Claude-projects/Claude-projects/update-all/app/src/main/AndroidManifest.xml:18:9-36
+24        android:debuggable="true"
+25        android:extractNativeLibs="false"
+26        android:icon="@drawable/ic_launcher"
+26-->/home/runner/work/Claude-projects/Claude-projects/update-all/app/src/main/AndroidManifest.xml:19:9-45
+27        android:label="@string/app_name"
+27-->/home/runner/work/Claude-projects/Claude-projects/update-all/app/src/main/AndroidManifest.xml:21:9-41
+28        android:roundIcon="@drawable/ic_launcher"
+28-->/home/runner/work/Claude-projects/Claude-projects/update-all/app/src/main/AndroidManifest.xml:20:9-50
+29        android:theme="@style/AppTheme" >
+29-->/home/runner/work/Claude-projects/Claude-projects/update-all/app/src/main/AndroidManifest.xml:22:9-40
+30        <activity
+30-->/home/runner/work/Claude-projects/Claude-projects/update-all/app/src/main/AndroidManifest.xml:24:9-33:20
+31            android:name="com.updateall.app.MainActivity"
+31-->/home/runner/work/Claude-projects/Claude-projects/update-all/app/src/main/AndroidManifest.xml:25:13-41
+32            android:exported="true"
+32-->/home/runner/work/Claude-projects/Claude-projects/update-all/app/src/main/AndroidManifest.xml:26:13-36
+33            android:launchMode="singleTop" >
+33-->/home/runner/work/Claude-projects/Claude-projects/update-all/app/src/main/AndroidManifest.xml:27:13-43
+34            <intent-filter>
+34-->/home/runner/work/Claude-projects/Claude-projects/update-all/app/src/main/AndroidManifest.xml:28:13-31:29
+35                <action android:name="android.intent.action.MAIN" />
+35-->/home/runner/work/Claude-projects/Claude-projects/update-all/app/src/main/AndroidManifest.xml:29:17-69
+35-->/home/runner/work/Claude-projects/Claude-projects/update-all/app/src/main/AndroidManifest.xml:29:25-66
+36
+37                <category android:name="android.intent.category.LAUNCHER" />
+37-->/home/runner/work/Claude-projects/Claude-projects/update-all/app/src/main/AndroidManifest.xml:30:17-77
+37-->/home/runner/work/Claude-projects/Claude-projects/update-all/app/src/main/AndroidManifest.xml:30:27-74
+38            </intent-filter>
+39
+40            <meta-data
+40-->/home/runner/work/Claude-projects/Claude-projects/update-all/app/src/main/AndroidManifest.xml:32:13-97
+41                android:name="android.app.shortcuts"
+41-->/home/runner/work/Claude-projects/Claude-projects/update-all/app/src/main/AndroidManifest.xml:32:24-60
+42                android:resource="@xml/shortcuts" />
+42-->/home/runner/work/Claude-projects/Claude-projects/update-all/app/src/main/AndroidManifest.xml:32:61-94
+43        </activity>
+44
+45        <receiver
+45-->/home/runner/work/Claude-projects/Claude-projects/update-all/app/src/main/AndroidManifest.xml:35:9-39:20
+46            android:name="com.updateall.app.Receiver"
+46-->/home/runner/work/Claude-projects/Claude-projects/update-all/app/src/main/AndroidManifest.xml:35:19-43
+47            android:exported="false" >
+47-->/home/runner/work/Claude-projects/Claude-projects/update-all/app/src/main/AndroidManifest.xml:35:44-68
+48            <intent-filter>
+48-->/home/runner/work/Claude-projects/Claude-projects/update-all/app/src/main/AndroidManifest.xml:36:13-38:29
+49                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+49-->/home/runner/work/Claude-projects/Claude-projects/update-all/app/src/main/AndroidManifest.xml:37:17-84
+49-->/home/runner/work/Claude-projects/Claude-projects/update-all/app/src/main/AndroidManifest.xml:37:25-81
+50            </intent-filter>
+51        </receiver>
+52
+53        <service
+53-->/home/runner/work/Claude-projects/Claude-projects/update-all/app/src/main/AndroidManifest.xml:41:9-44:72
+54            android:name="com.updateall.app.UpdateJob"
+54-->/home/runner/work/Claude-projects/Claude-projects/update-all/app/src/main/AndroidManifest.xml:42:13-38
+55            android:exported="false"
+55-->/home/runner/work/Claude-projects/Claude-projects/update-all/app/src/main/AndroidManifest.xml:43:13-37
+56            android:permission="android.permission.BIND_JOB_SERVICE" />
+56-->/home/runner/work/Claude-projects/Claude-projects/update-all/app/src/main/AndroidManifest.xml:44:13-69
+57
+58        <receiver
+58-->/home/runner/work/Claude-projects/Claude-projects/update-all/app/src/main/AndroidManifest.xml:46:9-54:20
+59            android:name="com.updateall.app.UpdateWidget"
+59-->/home/runner/work/Claude-projects/Claude-projects/update-all/app/src/main/AndroidManifest.xml:47:13-41
+60            android:exported="true"
+60-->/home/runner/work/Claude-projects/Claude-projects/update-all/app/src/main/AndroidManifest.xml:48:13-36
+61            android:label="@string/app_name" >
+61-->/home/runner/work/Claude-projects/Claude-projects/update-all/app/src/main/AndroidManifest.xml:49:13-45
+62            <intent-filter>
+62-->/home/runner/work/Claude-projects/Claude-projects/update-all/app/src/main/AndroidManifest.xml:50:13-52:29
+63                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+63-->/home/runner/work/Claude-projects/Claude-projects/update-all/app/src/main/AndroidManifest.xml:51:17-84
+63-->/home/runner/work/Claude-projects/Claude-projects/update-all/app/src/main/AndroidManifest.xml:51:25-81
+64            </intent-filter>
+65
+66            <meta-data
+66-->/home/runner/work/Claude-projects/Claude-projects/update-all/app/src/main/AndroidManifest.xml:53:13-104
+67                android:name="android.appwidget.provider"
+67-->/home/runner/work/Claude-projects/Claude-projects/update-all/app/src/main/AndroidManifest.xml:53:24-65
+68                android:resource="@xml/widget_info" />
+68-->/home/runner/work/Claude-projects/Claude-projects/update-all/app/src/main/AndroidManifest.xml:53:66-101
+69        </receiver>
+70
+71        <provider
+72            android:name="rikka.shizuku.ShizukuProvider"
+72-->/home/runner/work/Claude-projects/Claude-projects/update-all/app/src/main/AndroidManifest.xml:57:13-57
+73            android:authorities="com.updateall.app.shizuku"
+73-->/home/runner/work/Claude-projects/Claude-projects/update-all/app/src/main/AndroidManifest.xml:58:13-59
+74            android:enabled="true"
+74-->/home/runner/work/Claude-projects/Claude-projects/update-all/app/src/main/AndroidManifest.xml:59:13-35
+75            android:exported="true"
+75-->/home/runner/work/Claude-projects/Claude-projects/update-all/app/src/main/AndroidManifest.xml:60:13-36
+76            android:multiprocess="false"
+76-->/home/runner/work/Claude-projects/Claude-projects/update-all/app/src/main/AndroidManifest.xml:61:13-41
+77            android:permission="android.permission.INTERACT_ACROSS_USERS_FULL" />
+77-->/home/runner/work/Claude-projects/Claude-projects/update-all/app/src/main/AndroidManifest.xml:62:13-79
+78
+79        <meta-data
+79-->[dev.rikka.shizuku:provider:13.1.5] /home/runner/.gradle/caches/8.14.3/transforms/abf8ad2d6f525709ea98b8ca84c0ff2a/transformed/provider-13.1.5/AndroidManifest.xml:11:9-13:36
+80            android:name="moe.shizuku.client.V3_SUPPORT"
+80-->[dev.rikka.shizuku:provider:13.1.5] /home/runner/.gradle/caches/8.14.3/transforms/abf8ad2d6f525709ea98b8ca84c0ff2a/transformed/provider-13.1.5/AndroidManifest.xml:12:13-57
+81            android:value="true" />
+81-->[dev.rikka.shizuku:provider:13.1.5] /home/runner/.gradle/caches/8.14.3/transforms/abf8ad2d6f525709ea98b8ca84c0ff2a/transformed/provider-13.1.5/AndroidManifest.xml:13:13-33
+82    </application>
+83
+84</manifest>

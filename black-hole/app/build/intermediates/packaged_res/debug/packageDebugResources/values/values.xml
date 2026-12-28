@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Black Hole</string>
+    <string name="service_desc">Shows the Black Hole button over your apps. Hold it and talk: your voice is sent to Groq to become short points on your list. A picture of the screen is used for the vortex animation and for matching colors; it stays in memory on the phone and is never saved or sent.</string>
+    <string name="widget_desc">Your important things, most urgent first</string>
+    <style name="AppTheme" parent="@android:style/Theme.Material.NoActionBar">
+        <item name="android:windowShowWallpaper">true</item>
+        <item name="android:windowBackground">@android:color/transparent</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+        <item name="android:colorAccent">#FF8B5CF6</item>
+    </style>
+    <style name="ClearTheme" parent="@android:style/Theme.Translucent.NoTitleBar">
+        <item name="android:windowAnimationStyle">@null</item>
+        <item name="android:windowLayoutInDisplayCutoutMode">always</item>
+    </style>
+    <style name="EditTheme" parent="@android:style/Theme.Material.Dialog.NoActionBar">
+        <item name="android:windowBackground">@android:color/transparent</item>
+        <item name="android:colorAccent">#FF8B5CF6</item>
+    </style>
+</resources>

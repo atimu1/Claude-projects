@@ -1,0 +1,26 @@
+[
+    {
+        "merged": "com.updateall.app-debug-4:/xml_widget_info.xml.flat",
+        "source": "com.updateall.app-main-6:/xml/widget_info.xml"
+    },
+    {
+        "merged": "com.updateall.app-debug-4:/drawable_ic_launcher.xml.flat",
+        "source": "com.updateall.app-main-6:/drawable/ic_launcher.xml"
+    },
+    {
+        "merged": "com.updateall.app-debug-4:/drawable_ic_small.xml.flat",
+        "source": "com.updateall.app-main-6:/drawable/ic_small.xml"
+    },
+    {
+        "merged": "com.updateall.app-debug-4:/xml_shortcuts.xml.flat",
+        "source": "com.updateall.app-main-6:/xml/shortcuts.xml"
+    },
+    {
+        "merged": "com.updateall.app-debug-4:/drawable_widget_shape.xml.flat",
+        "source": "com.updateall.app-main-6:/drawable/widget_shape.xml"
+    },
+    {
+        "merged": "com.updateall.app-debug-4:/layout_widget.xml.flat",
+        "source": "com.updateall.app-main-6:/layout/widget.xml"
+    }
+]

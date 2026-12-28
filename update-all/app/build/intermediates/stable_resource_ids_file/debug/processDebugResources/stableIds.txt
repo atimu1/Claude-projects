@@ -1,0 +1,13 @@
+com.updateall.app:xml/widget_info = 0x7f060001
+com.updateall.app:xml/shortcuts = 0x7f060000
+com.updateall.app:style/AppTheme = 0x7f050000
+com.updateall.app:string/app_name = 0x7f040000
+com.updateall.app:string/shortcut_update = 0x7f040001
+com.updateall.app:layout/widget = 0x7f030000
+com.updateall.app:id/small = 0x7f020003
+com.updateall.app:id/bg = 0x7f020000
+com.updateall.app:id/big = 0x7f020001
+com.updateall.app:drawable/ic_launcher = 0x7f010000
+com.updateall.app:drawable/widget_shape = 0x7f010002
+com.updateall.app:drawable/ic_small = 0x7f010001
+com.updateall.app:id/root = 0x7f020002

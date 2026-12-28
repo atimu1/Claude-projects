@@ -1,0 +1,38 @@
+[
+    {
+        "merged": "com.blackhole.app-debug-4:/drawable_widget_bg.xml.flat",
+        "source": "com.blackhole.app-main-6:/drawable/widget_bg.xml"
+    },
+    {
+        "merged": "com.blackhole.app-debug-4:/layout_row.xml.flat",
+        "source": "com.blackhole.app-main-6:/layout/row.xml"
+    },
+    {
+        "merged": "com.blackhole.app-debug-4:/xml_btn_service.xml.flat",
+        "source": "com.blackhole.app-main-6:/xml/btn_service.xml"
+    },
+    {
+        "merged": "com.blackhole.app-debug-4:/layout_widget.xml.flat",
+        "source": "com.blackhole.app-main-6:/layout/widget.xml"
+    },
+    {
+        "merged": "com.blackhole.app-debug-4:/drawable_row_bg.xml.flat",
+        "source": "com.blackhole.app-main-6:/drawable/row_bg.xml"
+    },
+    {
+        "merged": "com.blackhole.app-debug-4:/drawable_ic_launcher.xml.flat",
+        "source": "com.blackhole.app-main-6:/drawable/ic_launcher.xml"
+    },
+    {
+        "merged": "com.blackhole.app-debug-4:/layout_row_flash.xml.flat",
+        "source": "com.blackhole.app-main-6:/layout/row_flash.xml"
+    },
+    {
+        "merged": "com.blackhole.app-debug-4:/xml_list_widget_info.xml.flat",
+        "source": "com.blackhole.app-main-6:/xml/list_widget_info.xml"
+    },
+    {
+        "merged": "com.blackhole.app-debug-4:/drawable_pill.xml.flat",
+        "source": "com.blackhole.app-main-6:/drawable/pill.xml"
+    }
+]

@@ -1,0 +1,16 @@
+R_DEF: Internal format may change without notice
+local
+drawable ic_launcher
+drawable ic_tile
+drawable widget_shape
+id bg
+id big
+id root
+layout widget
+string app_name
+string shortcut_toggle
+string tile_name
+style AppTheme
+style Invisible
+xml shortcuts
+xml widget_info

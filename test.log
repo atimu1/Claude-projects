@@ -1,0 +1,35 @@
+Performing Streamed Install
+Success
+Performing Streamed Install
+Success
+Performing Streamed Install
+Success
+== start
+com.fivegswitch.app     versionCode=1 minSdk=26 targetSdk=35 installer=null
+com.blackhole.app     versionCode=1 minSdk=33 targetSdk=35 installer=null
+Starting: Intent { cmp=com.updateall.app/.MainActivity }
+text="Update All" text="2 updates ready" text="Checked 0 minutes ago" text="Update all 2" text="YOUR APPS" text="PyroPhone" text="Not on this phone · tap to install" text="Voice Type" text="Not on this phone · tap to install" text="Black Hole" text="Version 1.6 · update ready" text="Stay Payout" text="Not on this phone · tap to install" text="Print Send" text="Not on this phone · tap to install" text="Chinese Reader" text="Not on this phone · tap to install" text="Feed Guard" text="Not on this phone · tap to install" text="Overlay Switch" text="Not on this phone · tap to install" text="5G Switch" text="Version 1.0 · update ready" 
+== same command Shizuku runs, then back to the old build with Update All as installer
+/tmp/black-hole.apk: 1 file pushed, 0 skipped. 12.4 MB/s (302471 bytes in 0.023s)
+/tmp/bn.apk: 1 file pushed, 0 skipped. 137.5 MB/s (302471 bytes in 0.002s)
+Success
+com.fivegswitch.app     versionCode=1 minSdk=26 targetSdk=35 installer=null
+com.blackhole.app     versionCode=118 minSdk=33 targetSdk=35 installer=com.updateall.app
+Success
+Success
+com.fivegswitch.app     versionCode=1 minSdk=26 targetSdk=35 installer=null
+com.blackhole.app     versionCode=1 minSdk=33 targetSdk=35 installer=com.updateall.app
+== background idle job, no Shizuku: Black Hole should update quietly, 5G Switch needs OK
+Running job [FORCED]
+com.fivegswitch.app     versionCode=1 minSdk=26 targetSdk=35 installer=null
+com.blackhole.app     versionCode=118 minSdk=33 targetSdk=35 installer=com.updateall.app
+                android.title=String (1 app update needs your OK)
+                android.text=String (Tap to finish. Starting Shizuku makes this automatic.)
+== from the screen: 5G Switch asks once
+Starting: Intent { act=com.updateall.app.UPDATE_ALL cmp=com.updateall.app/.MainActivity }
+Warning: Activity not started, its current task has been brought to the front
+text="5G Switch" text="Do you want to update this app?" text="Cancel" text="Update" 
+tap          798 1297  978 1439  
+com.fivegswitch.app     versionCode=105 minSdk=26 targetSdk=35 installer=com.updateall.app
+com.blackhole.app     versionCode=118 minSdk=33 targetSdk=35 installer=com.updateall.app
+text="Update All" text="All up to date" text="Checked 0 minutes ago" text="Check again" text="YOUR APPS" text="PyroPhone" text="Not on this phone · tap to install" text="Voice Type" text="Not on this phone · tap to install" text="Black Hole" text="Version 1.6" text="Stay Payout" text="Not on this phone · tap to install" text="Print Send" text="Not on this phone · tap to install" text="Chinese Reader" text="Not on this phone · tap to install" text="Feed Guard" text="Not on this phone · tap to install" text="Overlay Switch" text="Not on this phone · tap to install" text="5G Switch" text="Version 1.0" 

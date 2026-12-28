@@ -1,0 +1,27 @@
+R_DEF: Internal format may change without notice
+local
+drawable ic_launcher
+drawable pill
+drawable row_bg
+drawable widget_bg
+id r_a
+id r_b
+id r_d
+id r_p
+id r_t
+id w_bg
+id w_empty
+id w_list
+id w_talk
+id w_title
+layout row
+layout row_flash
+layout widget
+string app_name
+string service_desc
+string widget_desc
+style AppTheme
+style ClearTheme
+style EditTheme
+xml btn_service
+xml list_widget_info

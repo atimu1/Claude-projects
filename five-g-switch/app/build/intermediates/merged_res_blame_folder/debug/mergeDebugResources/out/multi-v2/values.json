@@ -1,0 +1,45 @@
+{
+    "logs": [
+        {
+            "outputFile": "com.fivegswitch.app-mergeDebugResources-2:/values/values.xml",
+            "map": [
+                {
+                    "source": "/home/runner/work/Claude-projects/Claude-projects/five-g-switch/app/src/main/res/values/styles.xml",
+                    "from": {
+                        "startLines": "3,10",
+                        "startColumns": "4,4",
+                        "startOffsets": "132,583",
+                        "endLines": "9,13",
+                        "endColumns": "12,12",
+                        "endOffsets": "578,794"
+                    },
+                    "to": {
+                        "startLines": "5,12",
+                        "startColumns": "4,4",
+                        "startOffsets": "202,653",
+                        "endLines": "11,15",
+                        "endColumns": "12,12",
+                        "endOffsets": "648,864"
+                    }
+                },
+                {
+                    "source": "/home/runner/work/Claude-projects/Claude-projects/five-g-switch/app/src/main/res/values/strings.xml",
+                    "from": {
+                        "startLines": "2,4,3",
+                        "startColumns": "4,4,4",
+                        "startOffsets": "55,143,102",
+                        "endColumns": "46,58,40",
+                        "endOffsets": "97,197,138"
+                    },
+                    "to": {
+                        "startLines": "2,3,4",
+                        "startColumns": "4,4,4",
+                        "startOffsets": "55,102,161",
+                        "endColumns": "46,58,40",
+                        "endOffsets": "97,156,197"
+                    }
+                }
+            ]
+        }
+    ]
+}

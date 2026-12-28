@@ -1,0 +1,45 @@
+{
+    "logs": [
+        {
+            "outputFile": "com.blackhole.app-debug-4:/values_values.arsc.flat",
+            "map": [
+                {
+                    "source": "/home/runner/work/Claude-projects/Claude-projects/black-hole/app/src/main/res/values/styles.xml",
+                    "from": {
+                        "startLines": "2,9,13",
+                        "startColumns": "4,4,4",
+                        "startOffsets": "55,506,740",
+                        "endLines": "8,12,16",
+                        "endColumns": "12,12,12",
+                        "endOffsets": "501,735,973"
+                    },
+                    "to": {
+                        "startLines": "5,12,16",
+                        "startColumns": "4,4,4",
+                        "startOffsets": "493,944,1178",
+                        "endLines": "11,15,19",
+                        "endColumns": "12,12,12",
+                        "endOffsets": "939,1173,1411"
+                    }
+                },
+                {
+                    "source": "/home/runner/work/Claude-projects/Claude-projects/black-hole/app/src/main/res/values/strings.xml",
+                    "from": {
+                        "startLines": "2,4,3",
+                        "startColumns": "4,4,4",
+                        "startOffsets": "55,184,103",
+                        "endColumns": "47,308,80",
+                        "endOffsets": "98,488,179"
+                    },
+                    "to": {
+                        "startLines": "2,3,4",
+                        "startColumns": "4,4,4",
+                        "startOffsets": "55,103,412",
+                        "endColumns": "47,308,80",
+                        "endOffsets": "98,407,488"
+                    }
+                }
+            ]
+        }
+    ]
+}

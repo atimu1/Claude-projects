@@ -1,0 +1,38 @@
+{
+    "logs": [
+        {
+            "outputFile": "com.updateall.app-debug-4:/values_values.arsc.flat",
+            "map": [
+                {
+                    "source": "/home/runner/work/Claude-projects/Claude-projects/update-all/app/src/main/res/values/strings.xml",
+                    "from": {
+                        "startLines": "2,3",
+                        "startColumns": "4,4",
+                        "startOffsets": "55,103",
+                        "endColumns": "47,59",
+                        "endOffsets": "98,158"
+                    }
+                },
+                {
+                    "source": "/home/runner/work/Claude-projects/Claude-projects/update-all/app/src/main/res/values/styles.xml",
+                    "from": {
+                        "startLines": "3",
+                        "startColumns": "4",
+                        "startOffsets": "132",
+                        "endLines": "9",
+                        "endColumns": "12",
+                        "endOffsets": "578"
+                    },
+                    "to": {
+                        "startLines": "4",
+                        "startColumns": "4",
+                        "startOffsets": "163",
+                        "endLines": "10",
+                        "endColumns": "12",
+                        "endOffsets": "609"
+                    }
+                }
+            ]
+        }
+    ]
+}

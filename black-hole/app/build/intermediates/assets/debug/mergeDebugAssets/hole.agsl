@@ -1,0 +1,151 @@
+// The black hole: a full-screen vortex while it forms, then a ray-traced hole with a spinning disc.
+uniform shader scr;       // a picture of what was on the screen
+uniform float2 res;       // canvas size, px
+uniform float2 mid;       // center of the hole, px
+uniform float R;          // radius of the whole thing (disc included), px
+uniform float t;          // seconds
+uniform float spin;       // disc rotation, radians
+uniform float vort;       // 0..1 how strong the full-screen vortex is
+uniform float size;       // 0..1 how big the hole has grown
+uniform float amp;        // 0..1 voice loudness
+uniform float hasScr;     // 1 when scr is usable
+uniform float dim;        // 0..1 darkness of the screen around it
+uniform float4 galaxy;    // shaken: shift x, y (px), rotation, zoom
+uniform float3 hot;       // inner disc color
+uniform float3 cool;      // outer disc / vortex color
+
+float hash(float3 p) {
+    p = fract(p * float3(0.1031, 0.1030, 0.0973));
+    p += dot(p, p.yzx + 33.33);
+    return fract((p.x + p.y) * p.z);
+}
+float noise(float3 x) {
+    float3 i = floor(x);
+    float3 f = x - i;
+    f = f * f * (3.0 - 2.0 * f);
+    return mix(mix(mix(hash(i), hash(i + float3(1,0,0)), f.x),
+                   mix(hash(i + float3(0,1,0)), hash(i + float3(1,1,0)), f.x), f.y),
+               mix(mix(hash(i + float3(0,0,1)), hash(i + float3(1,0,1)), f.x),
+                   mix(hash(i + float3(0,1,1)), hash(i + float3(1,1,1)), f.x), f.y), f.z);
+}
+
+// Glowing gas at distance rr from the hole; q = position in the disc's plane.
+float4 disc(float2 q, float rr) {
+    float a = atan(q.y, q.x);
+    float w = a + 3.2 * log(rr) - spin * 1.0;
+    float2 u = float2(cos(w), sin(w));
+    float n = noise(float3(u * 2.2, rr * 2.6)) * 0.6 + noise(float3(u * 5.5, rr * 6.5 + 9.0)) * 0.4;
+    float k = clamp((rr - 2.7) / 3.5, 0.0, 1.0);
+    float edge = smoothstep(2.6, 3.0, rr) * (1.0 - smoothstep(4.4, 6.2, rr));
+    float d = edge * smoothstep(0.22, 0.78, n);
+    float3 col = mix(mix(float3(1.0, 0.97, 0.9), hot, smoothstep(0.0, 0.22, k)), cool, smoothstep(0.3, 0.95, k));
+    float gain = mix(2.1, 0.9, k) * (1.0 + 0.9 * amp);
+    return float4(col * gain * d, clamp(d * 1.1, 0.0, 1.0));
+}
+
+half4 main(float2 xy) {
+    float gc = cos(galaxy.z);
+    float gs = sin(galaxy.z);
+    float2 gd = xy - mid - galaxy.xy;
+    float2 p = float2(gc * gd.x + gs * gd.y, -gs * gd.x + gc * gd.y) / (R * galaxy.w);
+    float r = max(length(p), 0.0001);
+    float2 dir = p / r;
+    float far = length(res) / R;
+
+    // ---- the picture of the screen, twisted and dragged inward
+    float tw = vort * 5.5 * exp(-r * 0.55);
+    float pull = 1.0 + vort * 1.3 * exp(-r * 0.45);
+    float cs = cos(tw), sn = sin(tw);
+    float2 sp = float2(cs * p.x - sn * p.y, sn * p.x + cs * p.y) * pull;
+
+    float3 col = float3(0.0);
+    float a = 0.0;          // premultiplied coverage
+    float trans = 1.0;      // light still coming from behind
+    float sc = max(size, 0.001);
+    float2 ph = p / sc;     // position measured in hole radii
+    float rh = length(ph);
+
+    if (rh < 1.3 && size > 0.01) {
+        // bend a light ray around the hole (units: horizon radius = 1, disc reaches ~6)
+        float roll = -0.35 + 0.12 * sin(t * 0.35);
+        float2 q = float2(cos(roll) * ph.x - sin(roll) * ph.y, sin(roll) * ph.x + cos(roll) * ph.y);
+        float tilt = 1.18 + 0.09 * sin(t * 0.27);
+        float3 nrm = float3(0.0, sin(tilt), -cos(tilt));
+        float3 ax = float3(1.0, 0.0, 0.0);
+        float3 ay = cross(nrm, ax);
+        float3 pos = float3(q * 6.2, -9.0);
+        float3 vel = float3(0.0, 0.0, 1.0);
+        float h2 = dot(q, q) * 38.44;
+        float side = dot(pos, nrm);
+        float eaten = 0.0;
+        for (int i = 0; i < 56; i++) {
+            float d2 = dot(pos, pos);
+            float d = sqrt(d2);
+            float dt = clamp((d - 0.7) * 0.2, 0.05, 1.1);
+            vel += -1.5 * h2 * pos / (d2 * d2 * d) * dt;
+            float3 np = pos + vel * dt;
+            float ns = dot(np, nrm);
+            if (ns * side < 0.0) {
+                float3 hit = mix(pos, np, side / (side - ns));
+                float rr = length(hit);
+                if (rr > 2.6 && rr < 6.2) {
+                    float2 dq = float2(dot(hit, ax), dot(hit, ay));
+                    float4 g = disc(dq, rr);
+                    // the side turning toward you is brighter
+                    float dop = 1.0 - 0.55 * dq.x / rr * sin(tilt);
+                    col += trans * g.rgb * dop * dop;
+                    trans *= 1.0 - g.a * 0.85;
+                }
+            }
+            side = ns;
+            pos = np;
+            if (dot(pos, pos) < 1.05) { eaten = 1.0; break; }
+            if (pos.z > 9.0 || dot(pos, pos) > 190.0) { break; }
+        }
+        float seam = 1.0 - smoothstep(0.85, 1.25, rh);
+        if (eaten > 0.5) {
+            trans = 0.0;
+        } else {
+            // whatever is behind is seen where the bent ray ends up
+            float2 e = pos.xy / 6.2;
+            float2 bent = float2(cos(roll) * e.x + sin(roll) * e.y, -sin(roll) * e.x + cos(roll) * e.y);
+            sp += (bent * sc - p) * seam * (vel.z > 0.05 ? 1.0 : 0.0);
+        }
+        // halo of light around the shadow
+        float halo = exp(-abs(rh - 0.47) * 7.0) * 0.28 + exp(-rh * 2.0) * 0.12;
+        col += trans * mix(cool, hot, 0.45) * halo * (0.8 + 1.4 * amp) * smoothstep(0.0, 0.4, size) * (1.0 - smoothstep(0.9, 1.3, rh));
+    }
+
+    // ---- streaks of the vortex, spiralling in over the whole screen
+    float streak = 0.0;
+    if (vort > 0.004) {
+        float ang = atan(p.y, p.x) + 2.4 * log(r) - t * 3.4;
+        float2 u = float2(cos(ang), sin(ang));
+        float fl = log(r) * 2.2 + t * 2.6;
+        float n1 = noise(float3(u * 3.0, fl));
+        float n2 = noise(float3(u * 9.0, fl * 1.8 + 5.0));
+        streak = smoothstep(0.42, 0.95, n1 * 0.62 + n2 * 0.5);
+        float glow = exp(-r * 1.3);
+        float3 sc3 = mix(cool, hot, clamp(glow * 1.3 + n2 * 0.25, 0.0, 1.0));
+        col += trans * sc3 * (streak * (0.9 + 1.2 * glow) + glow * 0.3) * vort;
+    }
+
+    // ---- lay it over the screen
+    float near = 1.0 - smoothstep(1.3, 1.85, rh);
+    if (size <= 0.01) near = 0.0;
+    float show = hasScr * clamp(max(smoothstep(0.0, 0.12, vort), near), 0.0, 1.0);
+    float shade = clamp(dim * (0.55 + 0.45 * exp(-r * 0.5)) + vort * 0.28 + vort * 0.3 * exp(-r * 0.8), 0.0, 0.94);
+    // back from the galaxy's frame to the screen's, so the picture stays put while the hole moves
+    float2 v = sp * R * galaxy.w;
+    float3 bg = scr.eval(mid + galaxy.xy + float2(gc * v.x - gs * v.y, gs * v.x + gc * v.y)).rgb * (1.0 - shade);
+    float cover = mix(shade, 1.0, show);
+    a = 1.0 - trans * (1.0 - cover);
+    col += trans * show * bg;
+
+    // soft roll-off so bright gas doesn't clip
+    col = 1.0 - exp(-col * 1.25);
+    col += trans * show * (bg - (1.0 - exp(-bg * 1.25)));
+    col = clamp(col, 0.0, 1.0);
+    a = clamp(max(a, max(col.r, max(col.g, col.b))), 0.0, 1.0);
+    return half4(half3(col), half(a));
+}

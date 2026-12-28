@@ -1,0 +1,7 @@
+com.blackhole.app-pngs-0 /home/runner/work/Claude-projects/Claude-projects/black-hole/app/build/generated/res/pngs/debug
+com.blackhole.app-resValues-1 /home/runner/work/Claude-projects/Claude-projects/black-hole/app/build/generated/res/resValues/debug
+com.blackhole.app-packageDebugResources-2 /home/runner/work/Claude-projects/Claude-projects/black-hole/app/build/intermediates/incremental/debug/packageDebugResources/merged.dir
+com.blackhole.app-packageDebugResources-3 /home/runner/work/Claude-projects/Claude-projects/black-hole/app/build/intermediates/incremental/debug/packageDebugResources/stripped.dir
+com.blackhole.app-debug-4 /home/runner/work/Claude-projects/Claude-projects/black-hole/app/build/intermediates/merged_res/debug/mergeDebugResources
+com.blackhole.app-debug-5 /home/runner/work/Claude-projects/Claude-projects/black-hole/app/src/debug/res
+com.blackhole.app-main-6 /home/runner/work/Claude-projects/Claude-projects/black-hole/app/src/main/res

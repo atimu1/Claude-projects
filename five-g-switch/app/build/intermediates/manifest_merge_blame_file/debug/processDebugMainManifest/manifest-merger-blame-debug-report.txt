@@ -1,0 +1,169 @@
+1<?xml version="1.0" encoding="utf-8"?>
+2<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+3    package="com.fivegswitch.app"
+4    android:versionCode="1"
+5    android:versionName="1.0" >
+6
+7    <uses-sdk
+8        android:minSdkVersion="26"
+9        android:targetSdkVersion="35" />
+10
+11    <uses-permission android:name="android.permission.INTERNET" />
+11-->/home/runner/work/Claude-projects/Claude-projects/five-g-switch/app/src/main/AndroidManifest.xml:4:5-67
+11-->/home/runner/work/Claude-projects/Claude-projects/five-g-switch/app/src/main/AndroidManifest.xml:4:22-64
+12    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+12-->/home/runner/work/Claude-projects/Claude-projects/five-g-switch/app/src/main/AndroidManifest.xml:5:5-83
+12-->/home/runner/work/Claude-projects/Claude-projects/five-g-switch/app/src/main/AndroidManifest.xml:5:22-80
+13
+14    <queries>
+14-->/home/runner/work/Claude-projects/Claude-projects/five-g-switch/app/src/main/AndroidManifest.xml:7:5-9:15
+15        <package android:name="moe.shizuku.privileged.api" />
+15-->/home/runner/work/Claude-projects/Claude-projects/five-g-switch/app/src/main/AndroidManifest.xml:8:9-62
+15-->/home/runner/work/Claude-projects/Claude-projects/five-g-switch/app/src/main/AndroidManifest.xml:8:18-59
+16    </queries>
+17
+18    <uses-permission android:name="moe.shizuku.manager.permission.API_V23" />
+18-->[dev.rikka.shizuku:provider:13.1.5] /home/runner/.gradle/caches/8.14.3/transforms/abf8ad2d6f525709ea98b8ca84c0ff2a/transformed/provider-13.1.5/AndroidManifest.xml:8:5-78
+18-->[dev.rikka.shizuku:provider:13.1.5] /home/runner/.gradle/caches/8.14.3/transforms/abf8ad2d6f525709ea98b8ca84c0ff2a/transformed/provider-13.1.5/AndroidManifest.xml:8:22-75
+19
+20    <application
+20-->/home/runner/work/Claude-projects/Claude-projects/five-g-switch/app/src/main/AndroidManifest.xml:11:5-72:19
+21        android:allowBackup="false"
+21-->/home/runner/work/Claude-projects/Claude-projects/five-g-switch/app/src/main/AndroidManifest.xml:12:9-36
+22        android:debuggable="true"
+23        android:extractNativeLibs="false"
+24        android:icon="@drawable/ic_launcher"
+24-->/home/runner/work/Claude-projects/Claude-projects/five-g-switch/app/src/main/AndroidManifest.xml:13:9-45
+25        android:label="@string/app_name"
+25-->/home/runner/work/Claude-projects/Claude-projects/five-g-switch/app/src/main/AndroidManifest.xml:15:9-41
+26        android:roundIcon="@drawable/ic_launcher"
+26-->/home/runner/work/Claude-projects/Claude-projects/five-g-switch/app/src/main/AndroidManifest.xml:14:9-50
+27        android:theme="@style/AppTheme" >
+27-->/home/runner/work/Claude-projects/Claude-projects/five-g-switch/app/src/main/AndroidManifest.xml:16:9-40
+28        <activity
+28-->/home/runner/work/Claude-projects/Claude-projects/five-g-switch/app/src/main/AndroidManifest.xml:18:9-27:20
+29            android:name="com.fivegswitch.app.MainActivity"
+29-->/home/runner/work/Claude-projects/Claude-projects/five-g-switch/app/src/main/AndroidManifest.xml:19:13-41
+30            android:exported="true"
+30-->/home/runner/work/Claude-projects/Claude-projects/five-g-switch/app/src/main/AndroidManifest.xml:20:13-36
+31            android:launchMode="singleTop" >
+31-->/home/runner/work/Claude-projects/Claude-projects/five-g-switch/app/src/main/AndroidManifest.xml:21:13-43
+32            <intent-filter>
+32-->/home/runner/work/Claude-projects/Claude-projects/five-g-switch/app/src/main/AndroidManifest.xml:22:13-25:29
+33                <action android:name="android.intent.action.MAIN" />
+33-->/home/runner/work/Claude-projects/Claude-projects/five-g-switch/app/src/main/AndroidManifest.xml:23:17-69
+33-->/home/runner/work/Claude-projects/Claude-projects/five-g-switch/app/src/main/AndroidManifest.xml:23:25-66
+34
+35                <category android:name="android.intent.category.LAUNCHER" />
+35-->/home/runner/work/Claude-projects/Claude-projects/five-g-switch/app/src/main/AndroidManifest.xml:24:17-77
+35-->/home/runner/work/Claude-projects/Claude-projects/five-g-switch/app/src/main/AndroidManifest.xml:24:27-74
+36            </intent-filter>
+37
+38            <meta-data
+38-->/home/runner/work/Claude-projects/Claude-projects/five-g-switch/app/src/main/AndroidManifest.xml:26:13-97
+39                android:name="android.app.shortcuts"
+39-->/home/runner/work/Claude-projects/Claude-projects/five-g-switch/app/src/main/AndroidManifest.xml:26:24-60
+40                android:resource="@xml/shortcuts" />
+40-->/home/runner/work/Claude-projects/Claude-projects/five-g-switch/app/src/main/AndroidManifest.xml:26:61-94
+41        </activity>
+42
+43        <!-- Invisible: switches 5G/4G and closes. Used by the widget and the shortcut. -->
+44        <activity
+44-->/home/runner/work/Claude-projects/Claude-projects/five-g-switch/app/src/main/AndroidManifest.xml:30:9-41:20
+45            android:name="com.fivegswitch.app.ToggleActivity"
+45-->/home/runner/work/Claude-projects/Claude-projects/five-g-switch/app/src/main/AndroidManifest.xml:31:13-43
+46            android:excludeFromRecents="true"
+46-->/home/runner/work/Claude-projects/Claude-projects/five-g-switch/app/src/main/AndroidManifest.xml:33:13-46
+47            android:exported="true"
+47-->/home/runner/work/Claude-projects/Claude-projects/five-g-switch/app/src/main/AndroidManifest.xml:32:13-36
+48            android:noHistory="true"
+48-->/home/runner/work/Claude-projects/Claude-projects/five-g-switch/app/src/main/AndroidManifest.xml:34:13-37
+49            android:taskAffinity=""
+49-->/home/runner/work/Claude-projects/Claude-projects/five-g-switch/app/src/main/AndroidManifest.xml:35:13-36
+50            android:theme="@style/Invisible" >
+50-->/home/runner/work/Claude-projects/Claude-projects/five-g-switch/app/src/main/AndroidManifest.xml:36:13-45
+51            <intent-filter>
+51-->/home/runner/work/Claude-projects/Claude-projects/five-g-switch/app/src/main/AndroidManifest.xml:37:13-40:29
+52                <action android:name="com.fivegswitch.app.TOGGLE" />
+52-->/home/runner/work/Claude-projects/Claude-projects/five-g-switch/app/src/main/AndroidManifest.xml:38:17-69
+52-->/home/runner/work/Claude-projects/Claude-projects/five-g-switch/app/src/main/AndroidManifest.xml:38:25-66
+53
+54                <category android:name="android.intent.category.DEFAULT" />
+54-->/home/runner/work/Claude-projects/Claude-projects/five-g-switch/app/src/main/AndroidManifest.xml:39:17-76
+54-->/home/runner/work/Claude-projects/Claude-projects/five-g-switch/app/src/main/AndroidManifest.xml:39:27-73
+55            </intent-filter>
+56        </activity>
+57
+58        <service
+58-->/home/runner/work/Claude-projects/Claude-projects/five-g-switch/app/src/main/AndroidManifest.xml:43:9-53:19
+59            android:name="com.fivegswitch.app.NetTile"
+59-->/home/runner/work/Claude-projects/Claude-projects/five-g-switch/app/src/main/AndroidManifest.xml:44:13-36
+60            android:exported="true"
+60-->/home/runner/work/Claude-projects/Claude-projects/five-g-switch/app/src/main/AndroidManifest.xml:45:13-36
+61            android:icon="@drawable/ic_tile"
+61-->/home/runner/work/Claude-projects/Claude-projects/five-g-switch/app/src/main/AndroidManifest.xml:46:13-45
+62            android:label="@string/tile_name"
+62-->/home/runner/work/Claude-projects/Claude-projects/five-g-switch/app/src/main/AndroidManifest.xml:47:13-46
+63            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE" >
+63-->/home/runner/work/Claude-projects/Claude-projects/five-g-switch/app/src/main/AndroidManifest.xml:48:13-77
+64            <intent-filter>
+64-->/home/runner/work/Claude-projects/Claude-projects/five-g-switch/app/src/main/AndroidManifest.xml:49:13-51:29
+65                <action android:name="android.service.quicksettings.action.QS_TILE" />
+65-->/home/runner/work/Claude-projects/Claude-projects/five-g-switch/app/src/main/AndroidManifest.xml:50:17-87
+65-->/home/runner/work/Claude-projects/Claude-projects/five-g-switch/app/src/main/AndroidManifest.xml:50:25-84
+66            </intent-filter>
+67
+68            <meta-data
+68-->/home/runner/work/Claude-projects/Claude-projects/five-g-switch/app/src/main/AndroidManifest.xml:52:13-108
+69                android:name="android.service.quicksettings.TOGGLEABLE_TILE"
+69-->/home/runner/work/Claude-projects/Claude-projects/five-g-switch/app/src/main/AndroidManifest.xml:52:24-84
+70                android:value="true" />
+70-->/home/runner/work/Claude-projects/Claude-projects/five-g-switch/app/src/main/AndroidManifest.xml:52:85-105
+71        </service>
+72
+73        <receiver
+73-->/home/runner/work/Claude-projects/Claude-projects/five-g-switch/app/src/main/AndroidManifest.xml:55:9-63:20
+74            android:name="com.fivegswitch.app.NetWidget"
+74-->/home/runner/work/Claude-projects/Claude-projects/five-g-switch/app/src/main/AndroidManifest.xml:56:13-38
+75            android:exported="true"
+75-->/home/runner/work/Claude-projects/Claude-projects/five-g-switch/app/src/main/AndroidManifest.xml:57:13-36
+76            android:label="@string/app_name" >
+76-->/home/runner/work/Claude-projects/Claude-projects/five-g-switch/app/src/main/AndroidManifest.xml:58:13-45
+77            <intent-filter>
+77-->/home/runner/work/Claude-projects/Claude-projects/five-g-switch/app/src/main/AndroidManifest.xml:59:13-61:29
+78                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+78-->/home/runner/work/Claude-projects/Claude-projects/five-g-switch/app/src/main/AndroidManifest.xml:60:17-84
+78-->/home/runner/work/Claude-projects/Claude-projects/five-g-switch/app/src/main/AndroidManifest.xml:60:25-81
+79            </intent-filter>
+80
+81            <meta-data
+81-->/home/runner/work/Claude-projects/Claude-projects/five-g-switch/app/src/main/AndroidManifest.xml:62:13-104
+82                android:name="android.appwidget.provider"
+82-->/home/runner/work/Claude-projects/Claude-projects/five-g-switch/app/src/main/AndroidManifest.xml:62:24-65
+83                android:resource="@xml/widget_info" />
+83-->/home/runner/work/Claude-projects/Claude-projects/five-g-switch/app/src/main/AndroidManifest.xml:62:66-101
+84        </receiver>
+85
+86        <provider
+87            android:name="rikka.shizuku.ShizukuProvider"
+87-->/home/runner/work/Claude-projects/Claude-projects/five-g-switch/app/src/main/AndroidManifest.xml:66:13-57
+88            android:authorities="com.fivegswitch.app.shizuku"
+88-->/home/runner/work/Claude-projects/Claude-projects/five-g-switch/app/src/main/AndroidManifest.xml:67:13-59
+89            android:enabled="true"
+89-->/home/runner/work/Claude-projects/Claude-projects/five-g-switch/app/src/main/AndroidManifest.xml:68:13-35
+90            android:exported="true"
+90-->/home/runner/work/Claude-projects/Claude-projects/five-g-switch/app/src/main/AndroidManifest.xml:69:13-36
+91            android:multiprocess="false"
+91-->/home/runner/work/Claude-projects/Claude-projects/five-g-switch/app/src/main/AndroidManifest.xml:70:13-41
+92            android:permission="android.permission.INTERACT_ACROSS_USERS_FULL" />
+92-->/home/runner/work/Claude-projects/Claude-projects/five-g-switch/app/src/main/AndroidManifest.xml:71:13-79
+93
+94        <meta-data
+94-->[dev.rikka.shizuku:provider:13.1.5] /home/runner/.gradle/caches/8.14.3/transforms/abf8ad2d6f525709ea98b8ca84c0ff2a/transformed/provider-13.1.5/AndroidManifest.xml:11:9-13:36
+95            android:name="moe.shizuku.client.V3_SUPPORT"
+95-->[dev.rikka.shizuku:provider:13.1.5] /home/runner/.gradle/caches/8.14.3/transforms/abf8ad2d6f525709ea98b8ca84c0ff2a/transformed/provider-13.1.5/AndroidManifest.xml:12:13-57
+96            android:value="true" />
+96-->[dev.rikka.shizuku:provider:13.1.5] /home/runner/.gradle/caches/8.14.3/transforms/abf8ad2d6f525709ea98b8ca84c0ff2a/transformed/provider-13.1.5/AndroidManifest.xml:13:13-33
+97    </application>
+98
+99</manifest>
