@@ -19,7 +19,7 @@ final class Bolt {
     }
 
     /** px = pixels per inch, w and h = the screen, size = 1 normally. */
-    static Bolt make(Random r, boolean huge, float t0, float w, float h, float px, float size, float holeR) {
+    static Bolt make(Random r, boolean huge, float t0, float w, float h, float px, float size, float holeR, float hx, float hy) {
         Bolt b = new Bolt(huge, t0, huge ? 0.34f + 0.2f * r.nextFloat() : 0.12f + 0.16f * r.nextFloat(),
                 (huge ? 0.030f : 0.009f + 0.007f * r.nextFloat()) * px * (0.6f + 0.4f * size));
         List<List<float[]>> out = new ArrayList<>();
@@ -30,9 +30,9 @@ final class Bolt {
             float far = (float) Math.hypot(w, h) * 0.55f;
             float cx = w * (0.2f + 0.6f * r.nextFloat()), cy = h * (0.2f + 0.6f * r.nextFloat());
             if (r.nextFloat() < 0.35f) {   // out of the hole itself
-                x1 = w / 2 + (float) Math.cos(a) * holeR * 0.45f;
-                y1 = h / 2 + (float) Math.sin(a) * holeR * 0.45f;
-                cx = w / 2; cy = h / 2;
+                x1 = hx + (float) Math.cos(a) * holeR * 0.45f;
+                y1 = hy + (float) Math.sin(a) * holeR * 0.45f;
+                cx = hx; cy = hy;
             } else {
                 x1 = cx - (float) Math.cos(a) * far;
                 y1 = cy - (float) Math.sin(a) * far;

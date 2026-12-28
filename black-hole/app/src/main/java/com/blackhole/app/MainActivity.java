@@ -373,7 +373,7 @@ public class MainActivity extends Activity implements SharedPreferences.OnShared
 
         LinearLayout s = section("b_act", "Press", "Hold to talk · taps go through");
         if (s != null) {
-            s.addView(note("Hold it, talk, let go. To throw a recording out, slide your finger well away from the button before letting go."));
+            s.addView(note("Hold it, talk, let go. Slide while you hold and the black hole follows your finger; fling it and it takes your whole screen with it. See Black hole › Effects › Drag & fling."));
             s.addView(note("Taps always go through to what's underneath, even on the button."));
             s.addView(flag("Show what was added, with edit and delete", "card", true));
             s.addView(num("How long it stays", "card_s", 8, 3, 30, v -> v + " seconds"));
@@ -579,6 +579,19 @@ public class MainActivity extends Activity implements SharedPreferences.OnShared
             if (nova) s.addView(num("How far big ones throw your screen", "shock_in", 20, 0, 60, v -> v == 0 ? "off" : v / 10f + " inches"));
             if (nova) s.addView(note("Big random quakes also crumble the screen, as much as “Crumble the screen into pieces” is set to."));
         }
+        s = section("fx_m", "Drag & fling", p.getBoolean("magnet", true) ? "follows " + p.getInt("trail_in", 5) / 10f + " inches behind your finger" : "off");
+        if (s != null) {
+            s.addView(flag("The hole follows my finger while I hold", "magnet", true));
+            s.addView(num("How far it trails behind", "trail_in", 5, 0, 20, v -> v / 10f + " inches"));
+            s.addView(num("Magnet strength", "magnet_pull", 100, 20, 400, v -> v + "%"));
+            s.addView(num("Its size while you drag it", "drag_size", 70, 20, 100, v -> v + "%"));
+            s.addView(num("How hard a fling has to be", "fling_hard", 3, 1, 15, v -> v + " inches a second"));
+            s.addView(num("How long the fling takes", "fling_ms", 1000, 400, 2500, v -> v + " ms"));
+            s.addView(num("Size of the tiny black hole", "portal_in", 5, 2, 15, v -> v / 10f + " inches"));
+            s.addView(label("Flinging it"));
+            s.addView(choices(new String[]{"Saves what I said", "Throws it away"}, p.getInt("fling_act", 0), 2, v -> { p.edit().putInt("fling_act", v).apply(); build(true); }));
+            s.addView(note("Try it in “Preview it” at the top: slide and fling there without recording."));
+        }
         s = section("fx_v", "Vibration", Haptics.enabled(this) ? p.getInt("hp_all", 100) + "% strength" : "off");
         if (s != null) {
             s.addView(flag("Vibration", "buzz", true));
@@ -589,6 +602,7 @@ public class MainActivity extends Activity implements SharedPreferences.OnShared
             feel(s, "Opening earthquake", "hp_great", 100, 700);
             feel(s, "Random quakes (small ones buzz less)", "hp_shock", 90, 500);
             feel(s, "Lightning", "hp_bolt", 60, 34);
+            feel(s, "Dragging and flinging", "hp_drag", 80, 300);
             s.addView(note("Let go of a slider to feel it. The microphone also picks up buzzing; the app filters most of it out, but if your words come out wrong, lower the hum first."));
         }
         s = section("fx_z", "Lightning", p.getBoolean("zap", true) ? "every " + p.getInt("zap_ms", 500) + " ms" : "off");
@@ -628,7 +642,24 @@ public class MainActivity extends Activity implements SharedPreferences.OnShared
         long t0 = android.os.SystemClock.uptimeMillis();
         hv.setLevel(() -> 0.25f + 0.25f * (float) Math.sin((android.os.SystemClock.uptimeMillis() - t0) / 260.0));
         Runnable end = () -> { hv.haptics.letGo(); hv.collapse(() -> { hv.haptics.stop(false); top.removeView(hv); }); };
-        hv.setOnClickListener(v -> end.run());
+        Grip grip = new Grip(hv);
+        hv.setOnTouchListener((v, e) -> {
+            switch (e.getActionMasked()) {
+                case android.view.MotionEvent.ACTION_DOWN:
+                    h.removeCallbacks(end);   // it stays for as long as you play with it
+                    grip.begin(e.getRawX(), e.getRawY());
+                    break;
+                case android.view.MotionEvent.ACTION_MOVE: grip.move(e); break;
+                case android.view.MotionEvent.ACTION_UP:
+                    float[] f = grip.end(e);
+                    if (f != null) hv.fling(f[0], f[1], () -> { hv.haptics.stop(false); top.removeView(hv); });
+                    else if (grip.slid()) h.postDelayed(end, 4000);
+                    else end.run();
+                    break;
+                default: h.postDelayed(end, 2000);
+            }
+            return true;
+        });
         if (p.getBoolean("pull", true) && root.getWidth() > 0) {
             android.graphics.Bitmap b = android.graphics.Bitmap.createBitmap(top.getWidth(), top.getHeight(), android.graphics.Bitmap.Config.ARGB_8888);
             android.graphics.Canvas c = new android.graphics.Canvas(b);
@@ -638,7 +669,7 @@ public class MainActivity extends Activity implements SharedPreferences.OnShared
         top.addView(hv, new FrameLayout.LayoutParams(-1, -1));
         hv.arm();
         hv.haptics.start(0);
-        h.postDelayed(end, 6000);
+        h.postDelayed(end, 8000);
     }
 
     // ---- Setup

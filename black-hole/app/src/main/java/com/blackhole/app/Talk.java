@@ -28,6 +28,7 @@ final class Talk extends FrameLayout {
     private Thread starter;
     private int loudest;
     private long started;
+    private final Grip grip;
     private String live = "";
     private boolean over;
 
@@ -42,10 +43,11 @@ final class Talk extends FrameLayout {
     Talk(Context c, boolean handsFree, Runnable closed) {
         super(c);
         this.closed = closed;
-        hint = (handsFree ? "Tap anywhere when you're done" : "Let go when you're done")
+        hint = (handsFree ? "Tap anywhere when you're done" : (Look.get(c).getBoolean("magnet", true) ? "Let go or fling it when you're done" : "Let go when you're done"))
                 + "\nSay urgent, today, soon or later";
         hole = new HoleView(c);
         addView(hole, new LayoutParams(-1, -1));
+        grip = new Grip(hole);
         words = new TextView(c);
         words.setTextColor(0xFFFFFFFF);
         words.setTextSize(16);
@@ -56,7 +58,15 @@ final class Talk extends FrameLayout {
         words.setText(hint);
         words.setAlpha(0);
         addView(words, new LayoutParams(-1, -2, Gravity.TOP));
-        if (handsFree) setOnClickListener(v -> finish(false));
+        if (handsFree) setOnTouchListener((v, e) -> {
+            switch (e.getActionMasked()) {
+                case android.view.MotionEvent.ACTION_DOWN: grip.begin(e.getRawX(), e.getRawY()); break;
+                case android.view.MotionEvent.ACTION_MOVE: grip.move(e); break;
+                case android.view.MotionEvent.ACTION_UP: release(e); break;
+                default: break;
+            }
+            return true;
+        });
     }
 
     @Override
@@ -108,8 +118,15 @@ final class Talk extends FrameLayout {
         });
     }
 
-    void armCancel(boolean on) {
-        words.setText(on ? "Let go to throw this one away" : live.isEmpty() ? hint : live);
+    /** The held finger is here; from now on sliding it moves the hole. */
+    void grab(float x, float y) { grip.begin(x, y); }
+
+    void slide(android.view.MotionEvent e) { if (!over) grip.move(e); }
+
+    /** The finger left: a quick flick flings the hole away, otherwise it closes where it is. */
+    void release(android.view.MotionEvent e) {
+        float[] v = grip.end(e);
+        finish(v != null && Look.get(getContext()).getInt("fling_act", 0) == 1, v);
     }
 
     /** It was only a tap: vanish at once and keep nothing. */
@@ -130,35 +147,54 @@ final class Talk extends FrameLayout {
         try { if (starter != null) starter.join(800); } catch (InterruptedException ignored) { }
     }
 
-    void finish(boolean cancel) {
+    void finish(boolean cancel) { finish(cancel, null); }
+
+    /** v = the fling's speed, or null. The picture goes first; saving happens behind it so nothing stutters. */
+    private void finish(boolean cancel, float[] v) {
         if (over) return;
         over = true;
-        boolean kept = false;
-        if (rec != null) {
+        LiveRecorder r = rec;
+        rec = null;
+        boolean tooShort = SystemClock.uptimeMillis() - started < 500;
+        Context app = getContext().getApplicationContext();
+        if (r != null) new Thread(() -> {
             waitForMic();
-            loudest = Math.max(loudest, rec.takeAmp());
-            boolean tooShort = SystemClock.uptimeMillis() - started < 500;
+            int loud = Math.max(loudest, r.takeAmp());
+            String say = null;
+            boolean kept = false;
             if (cancel) {
-                rec.stop(null);
-            } else if (tooShort || loudest < 400) {
-                rec.stop(null);
-                Toast.makeText(getContext(), tooShort ? "Hold a little longer while you talk" : "Didn't hear anything", Toast.LENGTH_SHORT).show();
+                r.stop(null);
+                if (v != null) say = "Thrown away";
+            } else if (tooShort || loud < 400) {
+                r.stop(null);
+                say = tooShort ? "Hold a little longer while you talk" : "Didn't hear anything";
             } else {
                 // written under another name first, so a half-written recording is never picked up
-                File dir = Inbox.dir(getContext()), part = new File(dir, "part.wav");
-                kept = rec.stop(part) && part.renameTo(new File(dir, "rec_" + System.currentTimeMillis() + ".wav"));
-                if (!kept) Toast.makeText(getContext(), "That recording couldn't be saved. Please try again.", Toast.LENGTH_LONG).show();
+                long id = System.currentTimeMillis();
+                File dir = Inbox.dir(app), part = new File(dir, "part_" + id + ".wav");
+                kept = r.stop(part) && part.renameTo(new File(dir, "rec_" + id + ".wav"));
+                if (!kept) say = "That recording couldn't be saved. Please try again.";
             }
-            rec = null;
-        }
-        MicService.stop(getContext());
-        if (kept) Inbox.run(getContext(), false);
+            String text = say;
+            boolean ok = kept;
+            h.post(() -> {
+                if (BtnService.instance == null || !BtnService.instance.talkingOther(this)) MicService.stop(app);
+                if (text != null) Toast.makeText(app, text, Toast.LENGTH_SHORT).show();
+                if (ok) Inbox.run(app, false);
+            });
+        }, "save").start();
+        else MicService.stop(app);
         words.animate().cancel();
         words.animate().alpha(0).setStartDelay(0).setDuration(150);
-        hole.haptics.letGo();
-        hole.collapse(() -> {
+        Runnable then = () -> {
             hole.haptics.stop(false);
             closed.run();
-        });
+        };
+        if (v != null) {
+            hole.fling(v[0], v[1], then);
+        } else {
+            hole.haptics.letGo();
+            hole.collapse(then);
+        }
     }
 }
