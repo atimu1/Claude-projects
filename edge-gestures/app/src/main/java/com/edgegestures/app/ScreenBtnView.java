@@ -316,7 +316,9 @@ final class ScreenBtnView extends View {
                                 withAlpha(mix(0xFFB0B8C0, b.c1, 0.1f), Math.round(alpha * 0.26f)),
                                 withAlpha(0xFF6E7781, Math.round(alpha * 0.34f))},
                         new float[]{0f, 0.55f, 1f}, Shader.TileMode.CLAMP)
-                : new LinearGradient(w, 0, 0, h,
+                // curves keep the voice bubble's diagonal blend; thin and boxy shapes blend end to end
+                // so both colors always show (a slim bar used to show only the first one)
+                : new LinearGradient(b.shape <= 1 ? w : 0, 0, 0, h,
                 new int[]{withAlpha(top, alpha), withAlpha(mix(top, bottom, 0.5f), alpha), withAlpha(bottom, alpha)},
                 new float[]{0f, 0.5f, 1f}, Shader.TileMode.CLAMP);
         if (rot != 0) {
