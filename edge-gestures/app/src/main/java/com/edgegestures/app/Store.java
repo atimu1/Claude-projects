@@ -612,6 +612,24 @@ final class Store {
     int swipeDp() { return p.getInt("swipe_dp", 28); }
     /** How long to stay still after a swipe for the "& hold" version. */
     int holdMs() { return p.getInt("hold_ms", 450); }
+
+    // ---- Universal settings for all left bars / all right bars (a bar changed by itself keeps its own)
+
+    static String uniKey(int side, String what) { return "u_" + (side == Zone.LEFT ? "l" : "r") + "_" + what; }
+    boolean uniOn(int side, String what) { return p.getBoolean(uniKey(side, what) + "_on", false); }
+    int uni(int side, String what, int def) { return p.getInt(uniKey(side, what), def); }
+
+    /** The bar as it really behaves: universal values filled in where the bar doesn't have its own. */
+    Zone resolve(Zone z) {
+        Zone r = z.copy();
+        if (uniOn(z.side, "width") && !z.ownWidth) r.widthDp = uni(z.side, "width", 18);
+        if (uniOn(z.side, "color") && !z.ownColor) r.color = uni(z.side, "color", 0xFF4FB3A9);
+        if (uniOn(z.side, "op") && !z.ownOpacity) r.opacity = uni(z.side, "op", 25);
+        if (z.ownHold && z.holdMs > 0) r.holdMs = z.holdMs;
+        else if (uniOn(z.side, "hold")) r.holdMs = uni(z.side, "hold", holdMs());
+        else r.holdMs = 0;   // the all-bars hold time
+        return r;
+    }
     /** Diagonal sensitivity, 0-100: higher = diagonals trigger more easily. */
     int diagSensitivity() { return p.getInt("diag_sens", 40); }
     /** The tilt (degrees) up to which a swipe still counts as straight Out: 60 at 0, 10 at 100. */

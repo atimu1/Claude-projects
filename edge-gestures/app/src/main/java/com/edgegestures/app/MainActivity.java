@@ -58,7 +58,7 @@ public class MainActivity extends Activity {
     static final int GESTURES = 0, PANELS = 1, BUTTONS = 2, SCREEN = 3, APP = 4, UPDATE = 5;
     static final String[] TAB_NAMES = {"Edge Gestures", "Panels", "Button Mapping", "Screen Buttons", "App", "Update"};
     static final int TAB_UPDATE = -2;
-    private static final int TAB_FEEL = -1, TAB_FX = -3, PTAB_LOOK = -10, PTAB_FX = -11;
+    private static final int TAB_FEEL = -1, TAB_FX = -3, TAB_UNI = -4, PTAB_LOOK = -10, PTAB_FX = -11;
     private static final int REQ_BIND = 71, REQ_CONFIG = 72, REQ_CLOUD_NEW = 73, REQ_CLOUD_OPEN = 74;
     private String cloudFor;
 
@@ -259,6 +259,7 @@ public class MainActivity extends Activity {
         } else if (tab >= 0) zoneTab(tab, zones.get(tab));
         else if (tab == TAB_FEEL) feelTab();
         else if (tab == TAB_FX) fxTab();
+        else if (tab == TAB_UNI) universalTab();
         else updateTab();
         paneScroll.post(() -> paneScroll.scrollTo(0, keepY));
         railScroll.post(() -> railScroll.scrollTo(0, railY));
@@ -386,6 +387,7 @@ public class MainActivity extends Activity {
         rail.addView(gap, new LinearLayout.LayoutParams(1, dp(10)));
         rail.addView(plainTab("FX", tab == TAB_FEEL, v -> select(TAB_FEEL)));
         rail.addView(plainTab("Animations", tab == TAB_FX, v -> select(TAB_FX)));
+        rail.addView(plainTab("Universal", tab == TAB_UNI, v -> select(TAB_UNI)));
     }
 
     private GradientDrawable tabBg(boolean selected, int stripe) {
@@ -407,13 +409,13 @@ public class MainActivity extends Activity {
         Zone z = zones.get(i);
         LinearLayout t = new LinearLayout(this);
         t.setOrientation(LinearLayout.HORIZONTAL);
-        t.setBackground(tabBg(tab == i, z.color));
+        t.setBackground(tabBg(tab == i, store.resolve(z).color));
         t.setLayoutParams(tabLp());
 
         View stripe = new View(this);
         GradientDrawable sg = new GradientDrawable();
         sg.setCornerRadius(dp(3));
-        sg.setColor(z.color | 0xFF000000);
+        sg.setColor(store.resolve(z).color | 0xFF000000);
         stripe.setBackground(sg);
         LinearLayout.LayoutParams slp = new LinearLayout.LayoutParams(dp(5), ViewGroup.LayoutParams.MATCH_PARENT);
         slp.width = dp(3);
@@ -509,7 +511,12 @@ public class MainActivity extends Activity {
         LinearLayout hold = section("hold", "Swipe & hold", z.count(Zone.DIRS, 2 * Zone.DIRS) + " set");
         if (hold != null) {
             for (int d = 0; d < Zone.DIRS; d++) actionRow(hold, z, d + Zone.DIRS, Zone.DIR_LABELS[d] + " & hold");
-            hold.addView(text("Swipe, then keep your finger still for the Hold time (FX tab).", 11, MUTED, false));
+            hold.addView(text("Swipe, then keep your finger still for the hold time.", 11, MUTED, false));
+            int effHold = store.resolve(z).holdMs > 0 ? store.resolve(z).holdMs : store.holdMs();
+            hold.addView(slider(z.ownHold ? "Hold time (this bar)" : "Hold time (universal)", 30, 1200, effHold,
+                    v -> v + " ms", v -> { z.holdMs = v; z.ownHold = true; save(); }));
+            if (z.ownHold)
+                hold.addView(button("Use the universal hold time again", v -> { z.ownHold = false; z.holdMs = 0; saveNow(); build(false); }, false));
         }
 
         // Position
@@ -523,8 +530,12 @@ public class MainActivity extends Activity {
             pos.addView(slider("Ends at", 0, 100, z.bottom, v -> v + "% down",
                     v -> { int old = z.bottom; z.bottom = v; moveNeighbor(z, old, v, true); save(); }));
             pos.addView(text("A bar touching this one on the same side moves with it, so the split between top and bottom stays clean.", 11, MUTED, false));
-            pos.addView(slider("Activation width", 2, 80, z.widthDp, v -> v + " dp",
-                    v -> { z.widthDp = v; save(); }));
+            boolean uW = store.uniOn(z.side, "width") && !z.ownWidth;
+            pos.addView(slider(uW ? "Activation width (universal)" : "Activation width", 2, 80,
+                    uW ? store.uni(z.side, "width", 18) : z.widthDp, v -> v + " dp",
+                    v -> { z.widthDp = v; if (store.uniOn(z.side, "width")) z.ownWidth = true; save(); }));
+            if (z.ownWidth && store.uniOn(z.side, "width"))
+                pos.addView(button("Use the universal width again", v -> { z.ownWidth = false; saveNow(); build(false); }, false));
             pos.addView(text("Taps pass through however wide it is.", 11, MUTED, false));
         }
 
@@ -662,21 +673,68 @@ public class MainActivity extends Activity {
 
     // ---------------------------------------------------------------- feel & colors tab
 
+    // ---------------------------------------------------------------- Universal tab
+
+    /** Settings for every bar, then for all left bars and all right bars. A bar changed by itself keeps its own. */
+    private void universalTab() {
+        pane.addView(text("Universal", 20, INK, true));
+        pane.addView(text("Set things once for many bars. If you then change one bar by itself, that bar keeps its own setting (it says so on the bar, with a button to go back to universal).", 12, MUTED, false));
+
+        if (!uniSeen) { uniSeen = true; open.add("uni_all"); }
+        LinearLayout all = section("uni_all", "All bars", store.holdMs() + " ms hold · " + store.swipeDp() + " dp swipe");
+        if (all != null) {
+            all.addView(slider("Hold time", 30, 1200, store.holdMs(),
+                    v -> v + " ms", v -> store.setInt("hold_ms", v)));
+            all.addView(text("How long to keep still after a swipe for the \"& hold\" gestures. Lower opens them faster; too low and a normal swipe that pauses for a moment may count as a hold.", 11, MUTED, false));
+            all.addView(slider("Swipe distance", 8, 90, store.swipeDp(),
+                    v -> v + " dp", v -> store.setInt("swipe_dp", v)));
+            all.addView(text("How far your finger travels before it counts as a swipe.", 11, MUTED, false));
+            all.addView(slider("Diagonal sensitivity", 0, 100, store.diagSensitivity(),
+                    v -> "Out allows " + Math.round(60 - v * 0.5) + "° of tilt", v -> store.setInt("diag_sens", v)));
+            all.addView(text("Lower = a slightly angled Out swipe stays Out (Back). Higher = diagonals trigger more easily.", 11, MUTED, false));
+        }
+        for (int side : new int[]{Zone.LEFT, Zone.RIGHT}) uniSide(side);
+    }
+
+    private boolean uniSeen;
+
+    private void uniSide(int side) {
+        String nm = side == Zone.LEFT ? "Left" : "Right";
+        int n = 0, own = 0;
+        for (Zone z : zones) if (z.side == side) { n++; if (z.ownWidth || z.ownHold || z.ownColor || z.ownOpacity) own++; }
+        LinearLayout sec = section("uni_" + nm, nm + " edge bars", n + " bar" + (n == 1 ? "" : "s")
+                + (own > 0 ? " · " + own + " with their own settings" : ""));
+        if (sec == null) return;
+        sec.addView(uniRow(side, "width", "Same activation width", 2, 80, 18, v -> v + " dp"));
+        sec.addView(uniRow(side, "hold", "Same hold time", 30, 1200, store.holdMs(), v -> v + " ms"));
+        sec.addView(uniRow(side, "op", "Same see-through", 0, 100, 25, v -> v == 0 ? "invisible" : v + "% solid"));
+        sec.addView(toggle("Same color", store.uniOn(side, "color"), c -> { store.setBool(Store.uniKey(side, "color") + "_on", c); build(false); }));
+        if (store.uniOn(side, "color"))
+            sec.addView(colorSlider(store.uni(side, "color", 0xFF4FB3A9), c -> store.setInt(Store.uniKey(side, "color"), c)));
+        if (own > 0) sec.addView(button("Make all " + nm.toLowerCase() + " bars use these again", v -> {
+            for (Zone z : zones) if (z.side == side) { z.ownWidth = z.ownHold = z.ownColor = z.ownOpacity = false; z.holdMs = 0; }
+            saveNow();
+            build(false);
+        }, false));
+    }
+
+    private View uniRow(int side, String what, String label, int min, int max, int def, Fmt fmt) {
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        boolean on = store.uniOn(side, what);
+        box.addView(toggle(label, on, c -> { store.setBool(Store.uniKey(side, what) + "_on", c); build(false); }));
+        if (on) box.addView(slider(label.replace("Same ", "").substring(0, 1).toUpperCase() + label.replace("Same ", "").substring(1),
+                min, max, store.uni(side, what, def), fmt, v -> store.setInt(Store.uniKey(side, what), v)));
+        return box;
+    }
+
     private void feelTab() {
         pane.addView(text("FX", 20, INK, true));
         pane.addView(text("Feel, bar colors and app colors.", 12, MUTED, false));
 
         LinearLayout feel = section("feel", "Feel", store.swipeDp() + " dp swipe · " + store.holdMs() + " ms hold");
         if (feel != null) {
-            feel.addView(slider("Swipe distance", 8, 90, store.swipeDp(),
-                    v -> v + " dp", v -> store.setInt("swipe_dp", v)));
-            feel.addView(text("How far your finger travels before it counts as a swipe.", 11, MUTED, false));
-            feel.addView(slider("Hold time", 150, 1200, store.holdMs(),
-                    v -> v + " ms", v -> store.setInt("hold_ms", v)));
-            feel.addView(text("How long to keep still after a swipe for the \"& hold\" gestures.", 11, MUTED, false));
-            feel.addView(slider("Diagonal sensitivity", 0, 100, store.diagSensitivity(),
-                    v -> "Out allows " + Math.round(60 - v * 0.5) + "° of tilt", v -> store.setInt("diag_sens", v)));
-            feel.addView(text("Lower = a slightly angled Out swipe stays Out (Back) instead of becoming Diagonal. Higher = diagonals trigger more easily. It used to be 75.", 11, MUTED, false));
+            feel.addView(text("Swipe distance, hold time and diagonal sensitivity are in the Universal tab.", 11, MUTED, false));
             feel.addView(toggle("Vibrate when a gesture fires", store.vibrate(), c -> store.setBool("vibrate", c)));
             feel.addView(toggle("Light up a bar while your finger is on it", store.highlight(), c -> store.setBool("highlight", c)));
             feel.addView(toggle("Turn off when the phone is sideways", store.offInLandscape(), c -> store.setBool("off_landscape", c)));
@@ -723,9 +781,11 @@ public class MainActivity extends Activity {
             bars.addView(text("Fade: brightest at the screen edge, fading inward. Neon edge: a bright line on the very edge with a soft glow. The color sliders below go through full-strength colors for vivid bars.", 11, MUTED, false));
             for (Zone z : zones) {
                 bars.addView(text(z.name, 14, INK, true));
-                bars.addView(colorSlider(z.color, c -> { z.color = c; save(); }));
-                bars.addView(slider("See-through", 0, 100, z.opacity,
-                        v -> v == 0 ? "invisible" : v + "% solid", v -> { z.opacity = v; save(); }));
+                Zone ez = store.resolve(z);
+                if (store.uniOn(z.side, "color") && !z.ownColor) bars.addView(text("Color: universal", 11, MUTED, false));
+                bars.addView(colorSlider(ez.color, c -> { z.color = c; if (store.uniOn(z.side, "color")) z.ownColor = true; save(); }));
+                bars.addView(slider(store.uniOn(z.side, "op") && !z.ownOpacity ? "See-through (universal)" : "See-through", 0, 100, ez.opacity,
+                        v -> v == 0 ? "invisible" : v + "% solid", v -> { z.opacity = v; if (store.uniOn(z.side, "op")) z.ownOpacity = true; save(); }));
             }
         }
 

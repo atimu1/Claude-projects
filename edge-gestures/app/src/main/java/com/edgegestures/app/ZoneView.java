@@ -214,7 +214,7 @@ final class ZoneView extends View {
                             ax = x;
                             ay = y;
                             removeCallbacks(holdCheck);
-                            postDelayed(holdCheck, svc.holdMs);
+                            postDelayed(holdCheck, zone.holdMs > 0 ? zone.holdMs : svc.holdMs);
                         }
                     }
                 } else if (dir >= 0) {
@@ -223,7 +223,7 @@ final class ZoneView extends View {
                         ax = x;
                         ay = y;
                         removeCallbacks(holdCheck);
-                        postDelayed(holdCheck, svc.holdMs);
+                        postDelayed(holdCheck, zone.holdMs > 0 ? zone.holdMs : svc.holdMs);
                     }
                 }
                 return true;

@@ -37,6 +37,10 @@ final class Zone {
     int opacity = 25;
     /** Off = the strip is gone until switched back on; its settings are kept. */
     boolean enabled = true;
+    /** This bar's own hold time in ms (0 = the universal one). */
+    int holdMs = 0;
+    /** Set on a bar that was changed by itself while a universal setting was on: it keeps its own. */
+    boolean ownWidth, ownHold, ownColor, ownOpacity;
     /** Action codes per gesture slot ("" = nothing; see Actions). */
     final String[] actions = {"", "", "", "", "", "", "", "", "", ""};
 
@@ -80,6 +84,8 @@ final class Zone {
         o.put("color", color);
         o.put("opacity", opacity);
         o.put("enabled", enabled);
+        o.put("hold", holdMs);
+        o.put("ownW", ownWidth); o.put("ownH", ownHold); o.put("ownC", ownColor); o.put("ownO", ownOpacity);
         JSONArray a = new JSONArray();
         for (String s : actions) a.put(s == null ? "" : s);
         o.put("acts", a);
@@ -100,6 +106,9 @@ final class Zone {
         z.color = o.optInt("color", 0xFF4FB3A9);
         z.opacity = o.optInt("opacity", 25);
         z.enabled = o.optBoolean("enabled", true);
+        z.holdMs = o.optInt("hold", 0);
+        z.ownWidth = o.optBoolean("ownW", false); z.ownHold = o.optBoolean("ownH", false);
+        z.ownColor = o.optBoolean("ownC", false); z.ownOpacity = o.optBoolean("ownO", false);
         JSONArray a = o.optJSONArray("acts");
         if (a != null) {
             for (int i = 0; i < z.actions.length && i < a.length(); i++) z.actions[i] = a.optString(i, "");

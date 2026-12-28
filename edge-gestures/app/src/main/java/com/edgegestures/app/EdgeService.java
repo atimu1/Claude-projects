@@ -138,7 +138,7 @@ public class EdgeService extends AccessibilityService
             return;
         }
         readSettings();
-        if (Store.K_ZONES.equals(key) || (key != null && key.startsWith("gap_") && key.endsWith("_on"))) rebuild();
+        if (Store.K_ZONES.equals(key) || (key != null && key.startsWith("u_")) || (key != null && key.startsWith("gap_") && key.endsWith("_on"))) rebuild();
         else {
             layoutAll();
             for (ZoneView v : views) v.invalidate();
@@ -219,7 +219,8 @@ public class EdgeService extends AccessibilityService
     private void rebuild() {
         removeAll();
         views.clear();
-        for (Zone z : store.zones()) {
+        for (Zone z0 : store.zones()) {
+            Zone z = store.resolve(z0);
             if (store.gapOn(z.side)) {
                 // two windows with a hole between them for the phone's own edge swipe
                 ZoneView a = new ZoneView(this, this, z);
