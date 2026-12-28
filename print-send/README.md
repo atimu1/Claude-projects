@@ -10,7 +10,9 @@ No Flashforge app, no account, no firmware changes.
 ## Printing
 - **Choose print file**, or share a `.gcode` / sliced `.3mf` to Print Send from any app (Claude, Files, Downloads).
 - **Send and print** uploads it and starts the print. **Send only** saves it on the printer.
-- Options: level the bed first; feed from the IFS 4-color box and pick the slot.
+- Several printers: tap a printer at the top to switch, **+ Add printer** to add another. Each keeps its own address, check code and spool choice.
+- Filament: the 4 spools of the IFS box show in their real colors and materials (read from the printer); tap one, or choose not to use the box. Printers without a box print from their own spool.
+- Light button turns the printer's built-in light on or off.
 - Status card shows progress, layer, time left and temperatures, with Pause / Resume / Cancel and the light.
 - Home Screen widget shows the printer status.
 

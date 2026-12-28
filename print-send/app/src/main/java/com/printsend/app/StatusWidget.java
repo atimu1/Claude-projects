@@ -34,7 +34,7 @@ public class StatusWidget extends AppWidgetProvider {
                     String big = Printer.statusLine(d);
                     String small = Printer.detailLines(d).replace('\n', ' ').trim();
                     pr.remember(big, small);
-                    draw(c, big, small);
+                    draw(c, big, pr.label() + " · " + small);
                 } else {
                     draw(c, "Offline", r.why());
                 }
@@ -47,7 +47,7 @@ public class StatusWidget extends AppWidgetProvider {
     /** Redraws from the last saved status (no network). */
     static void redraw(Context c) {
         Printer pr = new Printer(c);
-        draw(c, pr.ready() ? pr.lastBig() : "Print Send", pr.ready() ? pr.lastSmall() : "Open the app to set up");
+        draw(c, pr.ready() ? pr.lastBig() : "Print Send", pr.ready() ? pr.label() + " · " + pr.lastSmall() : "Open the app to set up");
     }
 
     static void draw(Context c, String big, String small) {

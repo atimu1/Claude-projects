@@ -81,11 +81,84 @@ final class Printer {
 
     private final SharedPreferences p;
     private final Context ctx;
+    /** Which saved printer this object talks to. */
+    final int idx;
 
-    Printer(Context c) {
+    /** The printer currently picked in the app. */
+    Printer(Context c) { this(c, active(c)); }
+
+    Printer(Context c, int index) {
         ctx = c.getApplicationContext();
         p = c.getSharedPreferences("printer", Context.MODE_PRIVATE);
+        migrate(p);
+        idx = Math.max(0, Math.min(index, Math.max(0, p.getInt("count", 1) - 1)));
     }
+
+    // ---- the list of printers
+
+    /** Version 1.0/1.1 kept one printer without a prefix; move it to slot 0. */
+    private static void migrate(SharedPreferences p) {
+        if (p.contains("count")) return;
+        SharedPreferences.Editor e = p.edit();
+        for (String k : new String[]{"ip", "serial", "code", "name", "material", "w_big", "w_small"}) {
+            if (p.contains(k)) e.putString("p0_" + k, p.getString(k, "")).remove(k);
+        }
+        if (p.contains("level")) e.putBoolean("p0_level", p.getBoolean("level", false)).remove("level");
+        int slot = p.getBoolean("ifs", true) ? p.getInt("slot", 1) : 0;
+        e.putInt("p0_slot", slot).remove("ifs").remove("slot");
+        e.putInt("count", 1).putInt("active", 0).apply();
+    }
+
+    private static SharedPreferences sp(Context c) {
+        SharedPreferences p = c.getSharedPreferences("printer", Context.MODE_PRIVATE);
+        migrate(p);
+        return p;
+    }
+    static int count(Context c) { return sp(c).getInt("count", 1); }
+    static int active(Context c) { return sp(c).getInt("active", 0); }
+    static void setActive(Context c, int i) { sp(c).edit().putInt("active", i).apply(); }
+
+    /** Adds an empty printer, makes it the active one and returns its index. */
+    static int add(Context c) {
+        SharedPreferences p = sp(c);
+        int n = p.getInt("count", 1);
+        p.edit().putInt("count", n + 1).putInt("active", n).apply();
+        return n;
+    }
+
+    /** Removes printer i (moving the later ones down). Keeps at least one, empty, printer. */
+    static void remove(Context c, int i) {
+        SharedPreferences p = sp(c);
+        int n = p.getInt("count", 1);
+        SharedPreferences.Editor e = p.edit();
+        java.util.Map<String, ?> all = p.getAll();
+        for (int j = i; j < n; j++) {
+            String from = "p" + (j + 1) + "_", to = "p" + j + "_";
+            for (String k : all.keySet()) if (k.startsWith(to)) e.remove(k);
+            if (j + 1 < n) {
+                for (java.util.Map.Entry<String, ?> en : all.entrySet()) {
+                    if (!en.getKey().startsWith(from)) continue;
+                    String nk = to + en.getKey().substring(from.length());
+                    Object v = en.getValue();
+                    if (v instanceof String) e.putString(nk, (String) v);
+                    else if (v instanceof Boolean) e.putBoolean(nk, (Boolean) v);
+                    else if (v instanceof Integer) e.putInt(nk, (Integer) v);
+                }
+            }
+        }
+        int nn = Math.max(1, n - 1);
+        e.putInt("count", nn).putInt("active", Math.min(p.getInt("active", 0), nn - 1)).apply();
+    }
+
+    /** Index of a saved printer with this serial number, or -1. */
+    static int indexOfSerial(Context c, String serial) {
+        for (int i = 0; i < count(c); i++) {
+            if (!serial.isEmpty() && serial.equalsIgnoreCase(new Printer(c, i).serial())) return i;
+        }
+        return -1;
+    }
+
+    private String k(String key) { return "p" + idx + "_" + key; }
 
     /** True when a failure means "nothing answered at that address". */
     static boolean unreachable(Reply r) { return r.code == -99 && r.message != null && r.message.startsWith(CANT_REACH); }
@@ -111,29 +184,86 @@ final class Printer {
     Reply reach() {
         Reply r = post("/detail", null);
         if (unreachable(r) && relocate()) r = post("/detail", null);
+        if (r.ok() && r.json != null) learn(r.json.optJSONObject("detail"));
         return r;
     }
 
-    String ip() { return p.getString("ip", ""); }
-    String serial() { return p.getString("serial", ""); }
-    String code() { return p.getString("code", ""); }
-    String name() { return p.getString("name", ""); }
-    boolean levelFirst() { return p.getBoolean("level", false); }
-    boolean useIfs() { return p.getBoolean("ifs", true); }
-    int slot() { return p.getInt("slot", 1); }
-    String material() { return p.getString("material", "PLA"); }
+    String ip() { return p.getString(k("ip"), ""); }
+    String serial() { return p.getString(k("serial"), ""); }
+    String code() { return p.getString(k("code"), ""); }
+    String name() { return p.getString(k("name"), ""); }
+    /** Name to show: the printer's own name, or "Printer 2" etc. */
+    String label() { return name().isEmpty() ? "Printer " + (idx + 1) : name(); }
+    boolean levelFirst() { return p.getBoolean(k("level"), false); }
+    /** 0 = no 4-color box (feed directly), 1-4 = that slot of the box. */
+    int slot() { return hasStation() ? p.getInt(k("slot"), 1) : 0; }
+    boolean useIfs() { return slot() > 0; }
+    /** Whether the printer reported a 4-color box last time we asked (assume yes until we know). */
+    boolean hasStation() { return p.getBoolean(k("station"), true); }
     boolean ready() { return !ip().isEmpty() && !serial().isEmpty() && !code().isEmpty(); }
 
-    void save(String key, String v) { p.edit().putString(key, v == null ? "" : v.trim()).apply(); }
-    void save(String key, boolean v) { p.edit().putBoolean(key, v).apply(); }
-    void save(String key, int v) { p.edit().putInt(key, v).apply(); }
+    void save(String key, String v) { p.edit().putString(k(key), v == null ? "" : v.trim()).apply(); }
+    void save(String key, boolean v) { p.edit().putBoolean(k(key), v).apply(); }
+    void save(String key, int v) { p.edit().putInt(k(key), v).apply(); }
 
     /** Last status, kept for the widget. */
     void remember(String big, String small) {
-        p.edit().putString("w_big", big).putString("w_small", small).apply();
+        p.edit().putString(k("w_big"), big).putString(k("w_small"), small).apply();
     }
-    String lastBig() { return p.getString("w_big", "Printer"); }
-    String lastSmall() { return p.getString("w_small", "Tap to refresh"); }
+    String lastBig() { return p.getString(k("w_big"), "Printer"); }
+    String lastSmall() { return p.getString(k("w_small"), "Tap to refresh"); }
+
+    // ---- the 4 spools of the box (from the last /detail)
+
+    /** One slot of the 4-color box. */
+    static final class Spool {
+        final int slot; final boolean loaded; final String material, color;
+        Spool(int slot, boolean loaded, String material, String color) {
+            this.slot = slot; this.loaded = loaded; this.material = material; this.color = color;
+        }
+        int argb() {
+            try { return 0xFF000000 | Integer.parseInt(color.replace("#", ""), 16); }
+            catch (RuntimeException e) { return 0xFF888888; }
+        }
+    }
+
+    /** Saves what the printer said about its box and light; call with each /detail. */
+    void learn(JSONObject d) {
+        if (d == null) return;
+        SharedPreferences.Editor e = p.edit();
+        boolean has = d.optBoolean("hasMatlStation", d.has("matlStationInfo"));
+        JSONObject st = d.optJSONObject("matlStationInfo");
+        if (st != null && st.optJSONArray("slotInfos") != null && st.optJSONArray("slotInfos").length() > 0) has = true;
+        e.putBoolean(k("station"), has);
+        if (st != null) e.putString(k("spools"), st.toString());
+        if (d.has("lightStatus")) e.putBoolean(k("light"), "open".equals(d.optString("lightStatus")));
+        String nm = d.optString("name", "");
+        if (!nm.isEmpty() && name().isEmpty()) e.putString(k("name"), nm);
+        e.apply();
+    }
+
+    boolean lightOn() { return p.getBoolean(k("light"), true); }
+    void setLight(boolean on) { p.edit().putBoolean(k("light"), on).apply(); }
+
+    /** The 4 slots as last reported (empty list if we don't know yet). */
+    List<Spool> spools() {
+        List<Spool> out = new ArrayList<>();
+        try {
+            JSONObject st = new JSONObject(p.getString(k("spools"), "{}"));
+            JSONArray a = st.optJSONArray("slotInfos");
+            for (int i = 0; a != null && i < a.length(); i++) {
+                JSONObject s = a.getJSONObject(i);
+                out.add(new Spool(s.optInt("slotId", i + 1), s.optBoolean("hasFilament", false),
+                        s.optString("materialName", ""), s.optString("materialColor", "")));
+            }
+        } catch (Exception ignored) { }
+        return out;
+    }
+
+    private Spool chosenSpool() {
+        for (Spool s : spools()) if (s.slot == slot()) return s;
+        return null;
+    }
 
     // ---------------------------------------------------------------- finding the printer
 
@@ -257,12 +387,15 @@ final class Printer {
     }
 
     private JSONArray mappings() throws Exception {
+        Spool s = chosenSpool();
+        String mat = s == null || s.material.isEmpty() || "?".equals(s.material) ? "PLA" : s.material;
+        String col = s == null || s.color.isEmpty() ? "#FFFFFF" : (s.color.startsWith("#") ? s.color : "#" + s.color);
         return new JSONArray().put(new JSONObject()
                 .put("toolId", 0)
                 .put("slotId", slot())
-                .put("materialName", material())
-                .put("toolMaterialColor", "#FFFFFF")
-                .put("slotMaterialColor", "#FFFFFF"));
+                .put("materialName", mat)
+                .put("toolMaterialColor", col)
+                .put("slotMaterialColor", col));
     }
 
     private Reply post(String path, JSONObject extra) {
@@ -328,6 +461,7 @@ final class Printer {
             } else {
                 h.setRequestProperty("useMatlStation", "false");
                 h.setRequestProperty("gcodeToolCnt", "0");
+                h.setRequestProperty("materialMappings", "W10="); // base64 of []
             }
             h.setFixedLengthStreamingMode(head.length + size + tail.length);
 

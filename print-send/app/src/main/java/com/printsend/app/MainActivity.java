@@ -61,7 +61,9 @@ public class MainActivity extends Activity {
     private Uri fileUri;
     private String fileName;
     private long fileSize = -1;
-    private boolean busy, updating, paused, lightOn = true;
+    private boolean busy, updating, paused;
+    private LinearLayout spoolBox;
+    private Button lightButton;
     private final Handler ui = new Handler(Looper.getMainLooper());
     private final Runnable poll = new Runnable() {
         @Override public void run() { refreshStatus(); ui.postDelayed(this, 5000); }
@@ -94,6 +96,7 @@ public class MainActivity extends Activity {
                 + "over Wi-Fi. No Flashforge app or account.", 14, muted, false);
         sub.setPadding(0, dp(6), 0, dp(14));
         col.addView(sub);
+        col.addView(printersRow());
 
         // ---- status
         LinearLayout statusCard = box();
@@ -112,7 +115,8 @@ public class MainActivity extends Activity {
         LinearLayout row2 = new LinearLayout(this);
         row2.setOrientation(LinearLayout.HORIZONTAL);
         row2.addView(small("Refresh", v -> refreshStatus()), weight());
-        row2.addView(small("Light", v -> toggleLight()), weight());
+        lightButton = small(pr.lightOn() ? "Light: on" : "Light: off", v -> toggleLight());
+        row2.addView(lightButton, weight());
         statusCard.addView(row2);
         col.addView(statusCard);
 
@@ -125,9 +129,11 @@ public class MainActivity extends Activity {
         col.addView(fileText);
         Switch level = toggle("Level the bed first (slower)", pr.levelFirst(), on -> pr.save("level", on));
         col.addView(level);
-        Switch ifs = toggle("Feed from the 4-color box (IFS)", pr.useIfs(), on -> { pr.save("ifs", on); });
-        col.addView(ifs);
-        col.addView(slotPicker());
+        col.addView(text("Filament", 14, ink, true));
+        spoolBox = new LinearLayout(this);
+        spoolBox.setOrientation(LinearLayout.VERTICAL);
+        col.addView(spoolBox);
+        drawSpools();
         sendButton = new Button(this);
         sendButton.setText("Send and print");
         sendButton.setAllCaps(false);
@@ -154,7 +160,7 @@ public class MainActivity extends Activity {
         col.addView(filesBox);
 
         // ---- setup
-        section("Printer setup");
+        section("Printer setup: " + pr.label());
         col.addView(text("1. On the printer screen: Settings (gear) → Network → turn on LAN mode "
                 + "and note the check code.\n2. Make sure your phone is on the same Wi-Fi.\n"
                 + "3. Tap Find my printer, then type the check code.", 14, muted, false));
@@ -171,9 +177,13 @@ public class MainActivity extends Activity {
         col.addView(button("Save and test connection", v -> saveAndTest()));
         col.addView(text("If the router gives the printer a new address, Print Send finds it again by itself "
                 + "using the serial number.", 13, muted, false));
-        setupNote = text(pr.name().isEmpty() ? "" : "Saved printer: " + pr.name(), 14, muted, false);
+        setupNote = text(pr.ready() ? "Saved: " + pr.label() : "", 14, muted, false);
         setupNote.setTextIsSelectable(true);
         col.addView(setupNote);
+        if (Printer.count(this) > 1) {
+            col.addView(button("Remove " + pr.label() + " from this app",
+                    v -> confirm("Remove " + pr.label() + "?", () -> { Printer.remove(this, pr.idx); recreate(); })));
+        }
 
         // ---- away from home
         section("Printing when you're out");
@@ -417,7 +427,9 @@ public class MainActivity extends Activity {
                     pauseButton.setText(paused ? "Resume" : "Pause");
                     jobRow.setVisibility("printing".equals(st) || paused ? View.VISIBLE : View.GONE);
                     pr.remember(big, small.replace('\n', ' '));
-                    StatusWidget.draw(this, big, small.replace('\n', ' '));
+                    StatusWidget.draw(this, big, pr.label() + " · " + small.replace('\n', ' '));
+                    drawSpools();
+                    lightButton.setText(pr.lightOn() ? "Light: on" : "Light: off");
                 } else {
                     statusBig.setText("Can't reach printer");
                     statusBig.setTextColor(RED);
@@ -437,11 +449,15 @@ public class MainActivity extends Activity {
         }).start();
     }
 
+    /** Turns the printer's built-in LED light on or off. */
     private void toggleLight() {
-        lightOn = !lightOn;
+        boolean on = !pr.lightOn();
         new Thread(() -> {
-            Printer.Reply r = pr.light(lightOn);
-            ui.post(() -> { if (!r.ok()) toast(r.why()); });
+            Printer.Reply r = pr.light(on);
+            ui.post(() -> {
+                if (r.ok()) { pr.setLight(on); lightButton.setText(on ? "Light: on" : "Light: off"); }
+                else toast(r.why());
+            });
         }).start();
     }
 
@@ -461,8 +477,11 @@ public class MainActivity extends Activity {
                     return;
                 }
                 for (Printer.Found f : list) {
-                    String label = (f.name.isEmpty() ? f.model() : f.name) + "  ·  " + f.ip;
+                    int saved = Printer.indexOfSerial(this, f.serial);
+                    String label = (f.name.isEmpty() ? f.model() : f.name) + "  ·  " + f.ip
+                            + (saved >= 0 && saved != pr.idx ? "  (saved: tap to switch)" : saved == pr.idx ? "  (this one)" : "");
                     foundBox.addView(button(label, v -> {
+                        if (saved >= 0 && saved != pr.idx) { Printer.setActive(this, saved); recreate(); return; }
                         ipEdit.setText(f.ip);
                         serialEdit.setText(f.serial);
                         pr.save("name", f.name.isEmpty() ? f.model() : f.name);
@@ -500,25 +519,71 @@ public class MainActivity extends Activity {
         }).start();
     }
 
-    private View slotPicker() {
-        LinearLayout b = new LinearLayout(this);
-        b.setOrientation(LinearLayout.VERTICAL);
-        b.setPadding(0, dp(6), 0, dp(4));
-        TextView t = text("Box slot: " + pr.slot(), 14, ink, false);
-        b.addView(t);
-        SeekBar sb = new SeekBar(this);
-        sb.setMax(3);
-        sb.setProgress(pr.slot() - 1);
-        sb.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
-            @Override public void onProgressChanged(SeekBar s, int v, boolean user) {
-                t.setText("Box slot: " + (v + 1));
-                if (user) pr.save("slot", v + 1);
-            }
-            @Override public void onStartTrackingTouch(SeekBar s) { }
-            @Override public void onStopTrackingTouch(SeekBar s) { }
-        });
-        b.addView(sb);
-        return b;
+    /** The 4 spools of the box as tap-to-pick buttons in their real colors, plus "No box". */
+    private void drawSpools() {
+        spoolBox.removeAllViews();
+        if (!pr.hasStation()) {
+            spoolBox.addView(text("This printer has no 4-color box, so it prints from the spool on the printer.",
+                    13, muted, false));
+            return;
+        }
+        List<Printer.Spool> list = pr.spools();
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        for (int i = 1; i <= 4; i++) {
+            Printer.Spool s = null;
+            for (Printer.Spool x : list) if (x.slot == i) s = x;
+            boolean loaded = s == null || s.loaded;
+            String mat = s == null ? "" : (s.material.isEmpty() || "?".equals(s.material) ? "" : s.material);
+            String lbl = i + (s == null ? "" : !loaded ? "\nempty" : mat.isEmpty() ? "" : "\n" + mat);
+            int fill = s != null && loaded && !s.color.isEmpty() ? s.argb() : card;
+            int slot = i;
+            Button b = new Button(this);
+            b.setText(lbl);
+            b.setAllCaps(false);
+            b.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
+            b.setTextColor(fill == card ? ink : Look.ink(fill));
+            GradientDrawable g = round(fill, 12);
+            if (pr.slot() == slot) g.setStroke(dp(3), accent);
+            b.setBackground(g);
+            b.setAlpha(loaded ? 1f : 0.5f);
+            b.setOnClickListener(v -> { pr.save("slot", slot); drawSpools(); });
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, dp(64), 1f);
+            lp.setMargins(dp(4), dp(6), dp(4), dp(4));
+            row.addView(b, lp);
+        }
+        spoolBox.addView(row);
+        String which = pr.slot() > 0 ? "Printing from slot " + pr.slot() : "Printing from the spool on the printer (not the box)";
+        spoolBox.addView(text(which + (list.isEmpty() ? "  ·  spool colors show after the printer answers" : ""),
+                13, muted, false));
+        Button direct = button(pr.slot() == 0 ? "✓ Not using the box" : "Don't use the box (spool on the printer)",
+                v -> { pr.save("slot", 0); drawSpools(); });
+        spoolBox.addView(direct);
+    }
+
+    /** One button per saved printer (tap to switch) and "+ Add printer". */
+    private View printersRow() {
+        android.widget.HorizontalScrollView hs = new android.widget.HorizontalScrollView(this);
+        hs.setHorizontalScrollBarEnabled(false);
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        for (int i = 0; i < Printer.count(this); i++) {
+            Printer x = new Printer(this, i);
+            int idx = i;
+            Button b = small(x.label(), v -> { Printer.setActive(this, idx); recreate(); });
+            GradientDrawable g = round(i == pr.idx ? accent : card, 18);
+            b.setBackground(g);
+            b.setTextColor(i == pr.idx ? Look.ink(accent) : ink);
+            b.setPadding(dp(16), 0, dp(16), 0);
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-2, dp(40));
+            lp.setMargins(0, 0, dp(8), dp(6));
+            row.addView(b, lp);
+        }
+        Button add = small("+ Add printer", v -> { Printer.add(this); recreate(); });
+        add.setPadding(dp(16), 0, dp(16), 0);
+        row.addView(add, new LinearLayout.LayoutParams(-2, dp(40)));
+        hs.addView(row);
+        return hs;
     }
 
     // ---------------------------------------------------------------- home screen
