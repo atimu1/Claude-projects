@@ -10,6 +10,7 @@ uniform float size;       // 0..1 how big the hole has grown
 uniform float amp;        // 0..1 voice loudness
 uniform float hasScr;     // 1 when scr is usable
 uniform float dim;        // 0..1 darkness of the screen around it
+uniform float4 galaxy;    // shaken: shift x, y (px), rotation, zoom
 uniform float3 hot;       // inner disc color
 uniform float3 cool;      // outer disc / vortex color
 
@@ -43,7 +44,10 @@ float4 disc(float2 q, float rr) {
 }
 
 half4 main(float2 xy) {
-    float2 p = (xy - mid) / R;
+    float gc = cos(galaxy.z);
+    float gs = sin(galaxy.z);
+    float2 gd = xy - mid - galaxy.xy;
+    float2 p = float2(gc * gd.x + gs * gd.y, -gs * gd.x + gc * gd.y) / (R * galaxy.w);
     float r = max(length(p), 0.0001);
     float2 dir = p / r;
     float far = length(res) / R;

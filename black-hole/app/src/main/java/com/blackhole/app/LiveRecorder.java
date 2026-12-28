@@ -45,6 +45,29 @@ final class LiveRecorder {
     private int gen;          // main thread only; bumps when stopped so late answers are ignored
     private int pieces;
     private final StringBuilder live = new StringBuilder();
+    /** Filter out the phone's own vibration, which sits below the voice. */
+    boolean steady;
+    private final double[] hp = new double[8];
+
+    private static final double F = Math.tan(Math.PI * 230 / RATE);
+
+    /** Two gentle low cuts in a row at 230 Hz; speech stays clear, the motor's hum goes. */
+    private void cutHum(byte[] b, int n) {
+        for (int i = 0; i + 1 < n; i += 2) {
+            double x = (short) ((b[i] & 0xFF) | (b[i + 1] << 8));
+            for (int k = 0; k < 2; k++) {
+                double qf = k == 0 ? 0.541 : 1.307, norm = 1 / (1 + F / qf + F * F);
+                int o = k * 4;
+                double y = norm * (x - 2 * hp[o] + hp[o + 1]) - 2 * (F * F - 1) * norm * hp[o + 2] - (1 - F / qf + F * F) * norm * hp[o + 3];
+                hp[o + 1] = hp[o]; hp[o] = x;
+                hp[o + 3] = hp[o + 2]; hp[o + 2] = y;
+                x = y;
+            }
+            int s = (int) Math.max(-32768, Math.min(32767, Math.round(x)));
+            b[i] = (byte) s;
+            b[i + 1] = (byte) (s >> 8);
+        }
+    }
 
     LiveRecorder(Handler main, File dir, String key, boolean english, String vocab, boolean showLive, Listener l) {
         this.main = main;
@@ -81,6 +104,7 @@ final class LiveRecorder {
             int n;
             try { n = ar.read(buf, 0, buf.length); } catch (RuntimeException e) { break; }
             if (n <= 0) continue;
+            if (steady) cutHum(buf, n);
             int pk = 0;
             for (int i = 0; i + 1 < n; i += 2) {
                 int s = Math.abs((short) ((buf[i] & 0xFF) | (buf[i + 1] << 8)));

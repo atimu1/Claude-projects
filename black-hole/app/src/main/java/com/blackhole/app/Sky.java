@@ -20,7 +20,7 @@ final class Sky extends View {
     private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final List<Bolt> bolts = new ArrayList<>();
     private final List<float[]> rings = new ArrayList<>();   // {start, strength}
-    private final boolean zap, voiceRings, hum;
+    private final boolean zap, voiceRings;
     private final int every, tiny, bigShare, color, flashPct, hot, third;
     private final float glow, boltSize;
     private final float[] ember;      // {angle, phase, speed, size}
@@ -42,7 +42,6 @@ final class Sky extends View {
         glow = s.getInt("zap_glow", 85) / 100f;
         boltSize = s.getInt("zap_size", 100) / 100f;
         voiceRings = s.getBoolean("rings", true);
-        hum = s.getBoolean("hum", false);
         hot = s.getInt("hot", Look.HOT);
         third = s.getInt("third", HoleView.THIRD);
         int n = s.getInt("embers", 40) * 2, m = Math.round(s.getInt("meteors", 30) / 12f);
@@ -53,6 +52,7 @@ final class Sky extends View {
         for (int i = 0; i < 3; i++) pts[i] = new float[(n / 3 + 1) * 2];
         p.setStyle(Paint.Style.STROKE);
         p.setStrokeCap(Paint.Cap.ROUND);
+        p.setStrokeJoin(Paint.Join.ROUND);
         p.setBlendMode(BlendMode.PLUS);
     }
 
@@ -67,10 +67,17 @@ final class Sky extends View {
         int w = getWidth(), h = getHeight();
         if (w == 0 || on <= 0.01f) return;
         float R = HoleView.radiusPx(getContext(), w, h), px = HoleView.dpi(getContext());
+        // it all shakes with the galaxy
+        float[] g = hole.galaxy();
+        c.save();
+        c.translate(g[0] / hole.scale(), g[1] / hole.scale());
+        c.rotate((float) Math.toDegrees(g[2]), w / 2f, h / 2f);
+        c.scale(g[3], g[3], w / 2f, h / 2f);
         embers(c, t, on, w, h, R, px);
         meteors(c, t, on, w, h, R, px);
         rings(c, t, on, w, h, R, px);
         if (zap) lightning(c, t, on, w, h, R, px);
+        c.restore();
     }
 
     private void lightning(Canvas c, float t, float on, int w, int h, float R, float px) {
@@ -81,8 +88,8 @@ final class Sky extends View {
                 bolts.add(Bolt.make(rnd, true, t, w, h, px, boltSize, R));
                 // whole-screen flashes are kept under three a second, however fast the bolts come
                 if (t - lastFlash > 0.36f) { lastFlash = t; flashAt = t; }
-                if (hum) HoleView.vibrate(getContext(), 45, 200);
             }
+            hole.haptics.lightning(big);
             int n = tiny == 0 ? (big ? 0 : 1) : 1 + rnd.nextInt(tiny);
             for (int i = 0; i < n; i++) bolts.add(Bolt.make(rnd, false, t + 0.12f * rnd.nextFloat(), w, h, px, boltSize, R));
         }
@@ -93,17 +100,28 @@ final class Sky extends View {
             if (t > b.t0 + b.life) { bolts.remove(i); continue; }
             float g = b.glow(t) * Math.min(1, on * 1.5f);
             if (g <= 0) continue;
-            for (int pass = 0; pass < 3; pass++) {
-                float fat = pass == 0 ? 8f : pass == 1 ? 3.4f : 1f;
+            for (int pass = 0; pass < 4; pass++) {
+                float fat = pass == 0 ? 11f : pass == 1 ? 6f : pass == 2 ? 2.8f : 1f;
                 for (int l = 0; l < 3; l++) {
                     if (b.seg[l].length == 0) continue;
+                    if (b.path[l] == null) b.path[l] = line(b.seg[l]);
                     float thin = l == 0 ? 1 : l == 1 ? 0.55f : 0.3f;
                     p.setStrokeWidth(Math.max(1.2f, b.width * fat * thin));
-                    p.setColor(pass == 2 ? a(0xFFF3F8FF, g) : a(color, g * glow * (pass == 0 ? 0.13f : 0.36f)));
-                    c.drawLines(b.seg[l], p);
+                    p.setColor(pass == 3 ? a(0xFFF3F8FF, g) : a(color, g * glow * (pass == 0 ? 0.07f : pass == 1 ? 0.13f : 0.36f)));
+                    c.drawPath((android.graphics.Path) b.path[l], p);
                 }
             }
         }
+    }
+
+    /** One unbroken stroke, so the glow doesn't pile up into dots at every bend. */
+    private static android.graphics.Path line(float[] s) {
+        android.graphics.Path q = new android.graphics.Path();
+        for (int i = 0; i + 3 < s.length; i += 4) {
+            if (i == 0 || s[i] != s[i - 2] || s[i + 1] != s[i - 1]) q.moveTo(s[i], s[i + 1]);
+            q.lineTo(s[i + 2], s[i + 3]);
+        }
+        return q;
     }
 
     /** Glowing dust spiralling into the hole. */
@@ -125,9 +143,11 @@ final class Sky extends View {
         for (int b = 0; b < 3; b++) {
             float size = px * (0.012f + 0.008f * b);
             int col = b == 0 ? 0xFFFFF1DC : b == 1 ? hot : third;
-            p.setStrokeWidth(size * 3.2f);
-            p.setColor(a(col, 0.16f * on));
-            c.drawPoints(pts[b], 0, at[b], p);
+            for (int k = 0; k < 4; k++) {   // a soft halo instead of a flat disc
+                p.setStrokeWidth(size * (4.4f - k * 0.85f));
+                p.setColor(a(col, 0.055f * on));
+                c.drawPoints(pts[b], 0, at[b], p);
+            }
             p.setStrokeWidth(size);
             p.setColor(a(col, 0.9f * on));
             c.drawPoints(pts[b], 0, at[b], p);

@@ -11,6 +11,8 @@ final class Bolt {
     /** Segments by level: 0 = trunk, 1 = branches, 2 = twigs. */
     final float[][] seg = new float[3][];
     final float width;
+    /** The drawable lines, made by whoever draws them. */
+    final Object[] path = new Object[3];
 
     private Bolt(boolean huge, float t0, float life, float width) {
         this.huge = huge; this.t0 = t0; this.life = life; this.width = width;

@@ -177,13 +177,11 @@ final class ScreenButtons {
         final float[] down = {0, 0};
         final List<float[]> pts = new ArrayList<>();
         final int slop = android.view.ViewConfiguration.get(svc).getScaledTouchSlop();
-        Runnable shot = () -> { svc.grab(); svc.prepare(); };   // a picture of the screen, and the animation ready to go
-        Runnable buzz = svc::buzz;
+        Runnable shot = () -> { svc.prepare(); svc.grab(); };   // a picture of the screen, and the animation ready to go
         Runnable hold = () -> {
             held[0] = true;
             ScreenBtnView pv = pics.get(id);
             if (pv != null) pv.pressed();
-            h.postDelayed(buzz, Math.max(0, TAP - svc.prefs.getInt("hold_ms", 250)));   // no buzzing at every key
             svc.startTalk(false);
         };
         t.setOnTouchListener((v, e) -> {
@@ -192,6 +190,7 @@ final class ScreenButtons {
             float x = e.getRawX(), y = e.getRawY();
             switch (e.getActionMasked()) {
                 case MotionEvent.ACTION_DOWN: {
+                    svc.fingerDown(e.getEventTime());
                     held[0] = moved[0] = drag[0] = away[0] = false;
                     ours[0] = svc.passer.isOurs(e);   // our own passed-on tap came back: never pass it on again
                     if (ours[0] || svc.talking()) return true;
@@ -203,7 +202,7 @@ final class ScreenButtons {
                     int ms = svc.prefs.getInt("hold_ms", 250);
                     svc.passer.open();
                     if (ms <= 140) shot.run(); else h.postDelayed(shot, ms - 140);
-                    h.postDelayed(hold, ms);
+                    h.postAtTime(hold, e.getEventTime() + ms);   // counted from the touch itself
                     return true;
                 }
                 case MotionEvent.ACTION_MOVE: {
@@ -212,7 +211,6 @@ final class ScreenButtons {
                     if (held[0] && far > slop && e.getEventTime() - e.getDownTime() < TAP) {
                         // already moving: a swipe or scroll that only looked like a hold
                         held[0] = false;
-                        h.removeCallbacks(buzz);
                         svc.dropTap();
                     }
                     if (held[0]) {   // slide well away to throw the recording out
@@ -243,7 +241,6 @@ final class ScreenButtons {
                     svc.unprepare();
                     if (held[0] && up && e.getEventTime() - e.getDownTime() < TAP) {
                         held[0] = false;   // let go this fast, it was a tap: hand it to what's underneath
-                        h.removeCallbacks(buzz);
                         svc.dropTap();
                     }
                     if (held[0]) { svc.passer.close(); svc.endTalk(up && away[0]); return true; }

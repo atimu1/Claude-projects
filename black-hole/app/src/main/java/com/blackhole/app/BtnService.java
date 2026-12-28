@@ -12,8 +12,6 @@ import android.hardware.HardwareBuffer;
 import android.hardware.display.DisplayManager;
 import android.os.Handler;
 import android.os.Looper;
-import android.os.VibrationEffect;
-import android.os.Vibrator;
 import android.provider.Settings;
 import android.util.DisplayMetrics;
 import android.view.Display;
@@ -45,6 +43,8 @@ public class BtnService extends AccessibilityService implements SharedPreference
     private View card;
     private final Runnable hideCard = this::dropCard;
     private final Runnable kbCheck = this::checkKeyboard;
+    private final Runnable poke = () -> { if (ready != null) ready.poke(); };
+    private final java.util.concurrent.ExecutorService shots = java.util.concurrent.Executors.newSingleThreadExecutor();
     private final Runnable redo = () -> { redoSoon = false; if (btn != null) btn.refresh(); };
 
     @Override
@@ -56,12 +56,12 @@ public class BtnService extends AccessibilityService implements SharedPreference
         prefs.registerOnSharedPreferenceChangeListener(this);
         btn = new ScreenButtons(this, wm);
         instance = this;
-        h.postDelayed(this::warmUp, 400);
+        later(300);
         Inbox.run(this, true);
     }
 
     @Override public void onSharedPreferenceChanged(SharedPreferences p, String key) {
-        if ("style".equals(key)) h.postDelayed(this::warmUp, 200);
+        if (key == null || !(key.equals(ScreenBtn.KEY) || key.startsWith("pass_") || key.equals("tap2"))) later(500);
         if (key == null || key.equals(ScreenBtn.KEY)) {
             if (redoSoon) return;   // keeps up with a slider while it's still moving
             redoSoon = true;
@@ -72,6 +72,10 @@ public class BtnService extends AccessibilityService implements SharedPreference
     @Override public void onAccessibilityEvent(AccessibilityEvent e) {
         h.removeCallbacks(kbCheck);
         h.postDelayed(kbCheck, 60);
+        if (e.getEventType() == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) {   // the phone may have cleared our graphics
+            h.removeCallbacks(poke);
+            h.postDelayed(poke, 600);
+        }
     }
 
     @Override public void onInterrupt() { }
@@ -79,6 +83,7 @@ public class BtnService extends AccessibilityService implements SharedPreference
     @Override public void onConfigurationChanged(android.content.res.Configuration c) {
         super.onConfigurationChanged(c);
         h.postDelayed(redo, 150);   // unfolded, folded or turned
+        later(300);
     }
 
     @Override public boolean onUnbind(Intent i) { shutdown(); return super.onUnbind(i); }
@@ -87,7 +92,7 @@ public class BtnService extends AccessibilityService implements SharedPreference
     private void shutdown() {
         instance = null;
         if (prefs != null) prefs.unregisterOnSharedPreferenceChangeListener(this);
-        unprepare();
+        discard();
         if (talk != null) { talk.finish(false); dropTalk(); }
         dropCard();
         h.removeCallbacksAndMessages(null);
@@ -142,11 +147,7 @@ public class BtnService extends AccessibilityService implements SharedPreference
         return lp;
     }
 
-    void buzz() {
-        if (!prefs.getBoolean("buzz", true)) return;
-        try { getSystemService(Vibrator.class).vibrate(VibrationEffect.createOneShot(18, 120)); }
-        catch (RuntimeException ignored) { }
-    }
+    void buzz() { Haptics.once(this, 18, 0.5f); }
 
     void openApp(String page) {
         try {
@@ -164,7 +165,7 @@ public class BtnService extends AccessibilityService implements SharedPreference
         pic = null;
         int mine = ++grabNo;
         if (!prefs.getBoolean("pull", true)) return;
-        try {
+        shots.execute(() -> { try {
             takeScreenshot(Display.DEFAULT_DISPLAY, getMainExecutor(), new TakeScreenshotCallback() {
                 @Override public void onSuccess(ScreenshotResult r) {
                     try (HardwareBuffer hb = r.getHardwareBuffer()) {
@@ -176,38 +177,74 @@ public class BtnService extends AccessibilityService implements SharedPreference
                 }
                 @Override public void onFailure(int code) { }   // the vortex still runs, just without the screen in it
             });
-        } catch (RuntimeException ignored) { }
+        } catch (RuntimeException ignored) { } });
     }
 
-    /** Runs the animation once in a window too small to see, so the first real launch isn't the slow one. */
-    private void warmUp() {
-        if (wm == null || talk != null) return;
-        HoleView v = new HoleView(this);
-        WindowManager.LayoutParams lp = params(0, 0, 4, 4);
-        lp.flags |= WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE;
-        try { wm.addView(v, lp); } catch (RuntimeException e) { return; }
-        h.postDelayed(() -> { try { wm.removeViewImmediate(v); } catch (RuntimeException ignored) { } }, 900);
-    }
-
-    private boolean put(Talk t, boolean touchable) {
+    private WindowManager.LayoutParams full(boolean touchable, boolean shown) {
         Rect s = screen();
         WindowManager.LayoutParams lp = params(0, 0, s.width(), s.height());
         if (!touchable) lp.flags |= WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE;   // your finger stays on the button
-        lp.flags |= WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON;
+        lp.alpha = shown ? 1f : 0f;
+        return lp;
+    }
+
+    private boolean put(Talk t, boolean touchable, boolean shown) {
+        WindowManager.LayoutParams lp = full(touchable, shown);
+        if (shown && touchable) lp.flags |= WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON;
         try { wm.addView(t, lp); return true; } catch (RuntimeException e) { return false; }
     }
 
-    /** Your finger is down: have everything in place, invisible, for the moment it counts as a hold. */
-    void prepare() {
-        if (talk != null || ready != null || Talk.missing(this) != null) return;
-        Talk t = new Talk(this, false, this::dropTalk);
-        if (put(t, false)) ready = t;
+    private void show(Talk t, boolean shown, boolean awake) {
+        WindowManager.LayoutParams lp = full(false, shown);
+        if (awake) lp.flags |= WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON;
+        try { wm.updateViewLayout(t, lp); } catch (RuntimeException ignored) { }
     }
 
-    void unprepare() {
+    /**
+     * The next black hole, fully loaded and waiting, invisible and touching nothing, so a hold only
+     * has to switch it on. Rebuilt after each use and whenever a setting or the screen's shape changes.
+     */
+    private final Runnable load = this::load;
+
+    private void load() {
+        if (wm == null || instance != this) return;
+        if (talk != null) { later(800); return; }
+        discard();
+        if (Talk.missing(this) != null) return;
+        Talk t = new Talk(this, false, this::dropTalk);
+        if (put(t, false, false)) ready = t;
+    }
+
+    private void later(long ms) {
+        h.removeCallbacks(load);
+        h.postDelayed(load, ms);
+    }
+
+    private void discard() {
         Talk t = ready;
         ready = null;
         if (t != null) try { wm.removeViewImmediate(t); } catch (RuntimeException ignored) { }
+    }
+
+    private long downAt;
+    /** Milliseconds from the touch: until this app heard of it, until the hold counted, until it was on screen. */
+    static volatile int msHeard, msHold, msShown;
+
+    /** Your finger landed. */
+    void fingerDown(long eventTime) {
+        downAt = eventTime;
+        msHeard = (int) (android.os.SystemClock.uptimeMillis() - eventTime);
+    }
+
+    /** It may turn into a hold: let the waiting one be seen (it draws nothing yet). */
+    void prepare() {
+        if (talk != null) return;
+        if (ready == null) load();
+        if (ready != null) show(ready, true, false);
+    }
+
+    void unprepare() {
+        if (ready != null) show(ready, false, false);
     }
 
     void startTalk(boolean handsFree) {
@@ -218,16 +255,20 @@ public class BtnService extends AccessibilityService implements SharedPreference
             return;
         }
         dropCard();
-        if (handsFree) unprepare();
-        Talk t = ready;
-        ready = null;
+        long now = android.os.SystemClock.uptimeMillis(), down = handsFree ? now : downAt;
+        msHold = (int) (now - down);
+        Talk t = handsFree ? null : ready;
         if (t == null) {
             t = new Talk(this, handsFree, this::dropTalk);
-            if (!put(t, handsFree)) return;
+            if (!put(t, handsFree, true)) return;
+        } else {
+            ready = null;
+            show(t, true, true);
         }
         talk = t;
         if (pic != null) t.setScreen(pic);
-        t.begin();
+        t.getViewTreeObserver().registerFrameCommitCallback(() -> msShown = (int) (android.os.SystemClock.uptimeMillis() - down));
+        t.begin(now - down);
     }
 
     /** From the Home screen widget: no finger to hold, so a tap ends it. */
@@ -247,7 +288,6 @@ public class BtnService extends AccessibilityService implements SharedPreference
 
     void endTalk(boolean cancel) {
         if (talk == null) return;
-        buzz();
         talk.finish(cancel);
     }
 
@@ -257,6 +297,7 @@ public class BtnService extends AccessibilityService implements SharedPreference
         pic = null;
         grabNo++;
         if (t != null) try { wm.removeViewImmediate(t); } catch (RuntimeException ignored) { }
+        if (instance == this) later(250);
     }
 
     // ---- what was just added

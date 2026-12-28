@@ -73,11 +73,20 @@ final class Talk extends FrameLayout {
 
     /** Call once this view is on screen. */
     void begin() {
+        begin(0);
+    }
+
+    void poke() { hole.poke(); }
+
+    /** sinceDown = how long the finger has been down already. */
+    void begin(long sinceDown) {
         hole.arm();
+        hole.haptics.start(Math.max(0, 110 - sinceDown));
         words.animate().alpha(1).setStartDelay(1100).setDuration(400);
         SharedPreferences p = Look.get(getContext());
         rec = new LiveRecorder(h, getContext().getCacheDir(), Look.key(getContext()), p.getBoolean("english", true),
                 p.getString("vocab", ""), p.getBoolean("live", true), t -> { live = t; if (!over) words.setText(t); });
+        rec.steady = Haptics.enabled(getContext());
         started = SystemClock.uptimeMillis();
         LiveRecorder r = rec;
         MicService.start(getContext());
@@ -107,6 +116,7 @@ final class Talk extends FrameLayout {
     void drop() {
         if (over) return;
         over = true;
+        hole.haptics.stop(true);
         LiveRecorder r = rec;
         rec = null;
         if (r != null) new Thread(() -> { waitForMic(); r.stop(null); h.post(() -> {
@@ -145,7 +155,9 @@ final class Talk extends FrameLayout {
         if (kept) Inbox.run(getContext(), false);
         words.animate().cancel();
         words.animate().alpha(0).setStartDelay(0).setDuration(150);
+        hole.haptics.letGo();
         hole.collapse(() -> {
+            hole.haptics.stop(false);
             closed.run();
         });
     }

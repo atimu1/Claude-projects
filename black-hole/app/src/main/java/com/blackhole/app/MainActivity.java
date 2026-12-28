@@ -375,7 +375,6 @@ public class MainActivity extends Activity implements SharedPreferences.OnShared
         if (s != null) {
             s.addView(note("Hold it, talk, let go. To throw a recording out, slide your finger well away from the button before letting go."));
             s.addView(note("Taps always go through to what's underneath, even on the button."));
-            s.addView(flag("Vibrate", "buzz", true));
             s.addView(flag("Show what was added, with edit and delete", "card", true));
             s.addView(num("How long it stays", "card_s", 8, 3, 30, v -> v + " seconds"));
         }
@@ -505,14 +504,29 @@ public class MainActivity extends Activity implements SharedPreferences.OnShared
         if (nova) s.addView(num("Explosion fills the screen in", "boom_ms", 450, 60, 2000, v -> v + " ms"));
         s.addView(num("How fast the hole forms", "form_speed", 100, 40, 500, v -> v + "%"));
         s.addView(num("Spin speed", "spin_speed", 35, 5, 200, v -> v < 25 ? "very slow" : v < 60 ? "slow" : v < 120 ? "medium" : "fast"));
-        s.addView(num("Darkness over your screen", "dim", 65, 0, 100, v -> v == 0 ? "clear" : v == 100 ? "black" : v + "%"));
+        s.addView(num("Darkness over your screen", "veil", 25, 0, 100, v -> v == 0 ? "clear" : v == 100 ? "black" : v + "%"));
+        if (nova) {
+            s.addView(num("How strongly your screen shines through", "glow_through", 130, 50, 300, v -> v + "%"));
+            s.addView(num("Stars and space clouds", "dust", 60, 0, 100, v -> v == 0 ? "off" : v + "%"));
+            s.addView(num("See through the hole itself", "window", 0, 0, 100, v -> v == 0 ? "solid black" : v + "%"));
+        }
         if (nova) s.addView(num("Sharpness (lower runs smoother and cooler)", "sharp", 65, 30, 100, v -> v + "%"));
+        if (nova) s.addView(flag("Soften by itself when the phone can't keep up", "auto_sharp", true));
         s.addView(flag(nova ? "Blast away what's on my screen" : "Pull what's on my screen into the vortex", "pull", true));
         s.addView(note("Uses a picture of the screen that stays in memory for as long as you hold the button. It's never saved or sent."));
         color(s, "Inner glow", "hot", Look.HOT);
         color(s, nova ? "Middle color" : "Outer glow & vortex", "cool", Look.COOL);
         if (nova) color(s, "Rim & jets", "third", HoleView.THIRD);
         effects(nova);
+        LinearLayout sp = section("speed", "Speed check", BtnService.msShown == 0 ? "Hold the button once, then look here" : "Last launch: " + BtnService.msShown + " ms after you touched");
+        if (sp != null) {
+            sp.addView(text(BtnService.msShown == 0 ? "Hold the floating button once, then come back here."
+                    : "The phone passed on your touch after " + BtnService.msHeard + " ms\nThe hold counted after " + BtnService.msHold
+                    + " ms (set to " + p.getInt("hold_ms", 250) + ")\nOn screen after " + BtnService.msShown + " ms"
+                    + (HoleView.lastFps > 0 ? "\nOpening ran at " + HoleView.lastFps + " frames a second" : "")
+                    + (nova ? "\nDrawn at " + HoleView.sharpness(p) + "% sharpness" : ""), 14, INK, false));
+            sp.addView(note("If it still feels slow, send me a screenshot of this."));
+        }
         LinearLayout v = card();
         v.addView(flag("Show my words while I talk", "live", true));
         v.addView(flag("I'm speaking English (more accurate)", "english", true));
@@ -535,9 +549,10 @@ public class MainActivity extends Activity implements SharedPreferences.OnShared
         col.addView(t);
         col.addView(note("Start from a mix, then adjust anything below."));
         col.addView(choices(new String[]{"Calm", "Storm", "Chaos"}, -1, 3, k -> {
-            int[][] m = {{8, 20, 10, 1500, 20, 1, 8, 20, 10}, {40, 70, 35, 500, 45, 4, 22, 40, 30}, {60, 100, 90, 220, 60, 8, 35, 100, 100}};
-            String[] key = {"quake_in", "shards", "rumble", "zap_ms", "zap_big", "zap_tiny", "zap_flash", "embers", "meteors"};
-            SharedPreferences.Editor e = p.edit().putBoolean("zap", true);
+            int[][] m = {{8, 20, 10, 1500, 20, 1, 8, 20, 10, 15, 2500, 10, 5}, {40, 70, 35, 500, 45, 4, 22, 40, 30, 60, 1000, 35, 20},
+                    {60, 100, 90, 220, 60, 8, 35, 100, 100, 100, 600, 60, 40}};
+            String[] key = {"quake_in", "shards", "rumble", "zap_ms", "zap_big", "zap_tiny", "zap_flash", "embers", "meteors", "galaxy", "shock_ms", "shock_big", "shock_in"};
+            SharedPreferences.Editor e = p.edit().putBoolean("zap", true).putBoolean("shocks", true);
             for (int i = 0; i < key.length; i++) e.putInt(key[i], m[k][i]);
             e.apply();
             build(true);
@@ -551,8 +566,29 @@ public class MainActivity extends Activity implements SharedPreferences.OnShared
                 s.addView(num("Break the screen into pieces", "shards", 70, 0, 100, v -> v == 0 ? "stays whole" : v + "%"));
                 s.addView(num("Quake speed", "quake_speed", 100, 30, 250, v -> v + "%"));
                 s.addView(num("Rumble while the hole is there", "rumble", 35, 0, 100, v -> v == 0 ? "off" : v + "%"));
-                s.addView(note("Needs “Blast away what's on my screen” switched on above. Rumbling grows with your voice."));
+                s.addView(note("These move your screen, so “Blast away what's on my screen” has to be on above. Rumbling grows with your voice."));
             }
+        }
+        s = section("fx_g", "Galaxy shake & random quakes", p.getBoolean("shocks", true) ? "about every " + p.getInt("shock_ms", 1000) + " ms" : "random quakes off");
+        if (s != null) {
+            s.addView(num("How hard the galaxy itself shakes", "galaxy", 60, 0, 150, v -> v == 0 ? "off" : v + "%"));
+            s.addView(flag("Random quakes while the hole is there", "shocks", true));
+            s.addView(num("One about every", "shock_ms", 1000, 250, 5000, v -> v + " ms"));
+            s.addView(num("Big ones", "shock_big", 35, 0, 100, v -> v + "% of them"));
+            if (nova) s.addView(num("How far big ones throw your screen", "shock_in", 20, 0, 60, v -> v == 0 ? "off" : v / 10f + " inches"));
+            if (nova) s.addView(note("Big random quakes also crack the screen apart, as much as “Break the screen into pieces” is set to."));
+        }
+        s = section("fx_v", "Vibration", Haptics.enabled(this) ? p.getInt("hp_all", 100) + "% strength" : "off");
+        if (s != null) {
+            s.addView(flag("Vibration", "buzz", true));
+            s.addView(num("Overall strength", "hp_all", 100, 10, 200, v -> v + "%"));
+            feel(s, "When it opens", "hp_open", 90, 38);
+            feel(s, "When you let go", "hp_close", 70, 60);
+            feel(s, "Steady hum the whole time", "hp_hum", 15, 700);
+            feel(s, "Opening earthquake", "hp_great", 100, 700);
+            feel(s, "Random quakes (small ones buzz less)", "hp_shock", 90, 500);
+            feel(s, "Lightning", "hp_bolt", 60, 34);
+            s.addView(note("Let go of a slider to feel it. The microphone also picks up buzzing; the app filters most of it out, but if your words come out wrong, lower the hum first."));
         }
         s = section("fx_z", "Lightning", p.getBoolean("zap", true) ? "every " + p.getInt("zap_ms", 500) + " ms" : "off");
         if (s != null) {
@@ -572,9 +608,16 @@ public class MainActivity extends Activity implements SharedPreferences.OnShared
             s.addView(num("Meteors", "meteors", 30, 0, 100, v -> v == 0 ? "off" : v + "%"));
             s.addView(flag("Rings of light when I speak up", "rings", true));
             s.addView(num("Colors drift through the rainbow", "drift", 0, 0, 100, v -> v == 0 ? "off" : v + "%"));
-            s.addView(flag("Phone rumbles with the quake and lightning", "hum", false));
-            s.addView(note("The microphone can hear the phone rumble, so your words may come out less accurate with it on."));
         }
+    }
+
+    private void feel(LinearLayout to, String name, String key, int def, int ms) {
+        LinearLayout l = slider(name, 0, 100, p.getInt(key, def), v -> v == 0 ? "off" : v + "%", v -> {
+            p.edit().putInt(key, v).apply();
+            h.removeCallbacksAndMessages("feel");
+            h.postDelayed(() -> Haptics.once(this, ms, v / 100f), "feel", 180);
+        });
+        to.addView(l);
     }
 
     /** Just the animation: no microphone. */
@@ -583,7 +626,7 @@ public class MainActivity extends Activity implements SharedPreferences.OnShared
         HoleView hv = new HoleView(this);
         long t0 = android.os.SystemClock.uptimeMillis();
         hv.setLevel(() -> 0.25f + 0.25f * (float) Math.sin((android.os.SystemClock.uptimeMillis() - t0) / 260.0));
-        Runnable end = () -> hv.collapse(() -> top.removeView(hv));
+        Runnable end = () -> { hv.haptics.letGo(); hv.collapse(() -> { hv.haptics.stop(false); top.removeView(hv); }); };
         hv.setOnClickListener(v -> end.run());
         if (p.getBoolean("pull", true) && root.getWidth() > 0) {
             android.graphics.Bitmap b = android.graphics.Bitmap.createBitmap(top.getWidth(), top.getHeight(), android.graphics.Bitmap.Config.ARGB_8888);
@@ -593,6 +636,7 @@ public class MainActivity extends Activity implements SharedPreferences.OnShared
         }
         top.addView(hv, new FrameLayout.LayoutParams(-1, -1));
         hv.arm();
+        hv.haptics.start(0);
         h.postDelayed(end, 6000);
     }
 
@@ -858,7 +902,10 @@ public class MainActivity extends Activity implements SharedPreferences.OnShared
         s.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
             public void onProgressChanged(SeekBar b, int x, boolean user) { v.setText(fmt.apply(x + min)); on.accept(x + min); }
             public void onStartTrackingTouch(SeekBar b) { }
-            public void onStopTrackingTouch(SeekBar b) { ListWidget.refresh(MainActivity.this); }
+            public void onStopTrackingTouch(SeekBar b) {
+                if (name.startsWith("Sharpness")) p.edit().remove("auto_q").apply();
+                ListWidget.refresh(MainActivity.this);
+            }
         });
         holdStill(s);
         v.setOnClickListener(k -> {
