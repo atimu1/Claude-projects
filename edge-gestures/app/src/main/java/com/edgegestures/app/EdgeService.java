@@ -70,6 +70,14 @@ public class EdgeService extends AccessibilityService
         vib = (Vibrator) getSystemService(VIBRATOR_SERVICE);
         store = new Store(this);
         store.upgradeLayout();
+        if (!store.p.contains("pass_v2")) {   // the wait used to creep up to 300 ms and never came down
+            store.p.edit().putInt("pass_delay", 40).putInt("pass_v2", 1).apply();
+        }
+        try {
+            android.accessibilityservice.AccessibilityServiceInfo info = getServiceInfo();
+            info.eventTypes |= AccessibilityEvent.TYPE_VIEW_TEXT_CHANGED;   // only to know THAT you're typing
+            setServiceInfo(info);
+        } catch (RuntimeException ignored) { }
         PanelOverlay.warmUp(this);
         store.p.registerOnSharedPreferenceChangeListener(this);
         readSettings();
@@ -151,7 +159,7 @@ public class EdgeService extends AccessibilityService
         outAngle = store.outAngle();
         highlight = store.highlight();
         vibrate = store.vibrate();
-        passDelay = store.p.getInt("pass_delay", 60);
+        passDelay = store.p.getInt("pass_delay", 40);
         testMode = store.p.getBoolean("test_mode", false);
         testOpacity = store.p.getInt("test_opacity", 35);
         barStyle = store.barStyle();
@@ -161,6 +169,7 @@ public class EdgeService extends AccessibilityService
     public void onAccessibilityEvent(AccessibilityEvent e) {
         if (e == null) return;
         int type = e.getEventType();
+        if (type == AccessibilityEvent.TYPE_VIEW_TEXT_CHANGED) { typed(); return; }
         if (type == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED && e.getPackageName() != null) {
             String pkg = e.getPackageName().toString();
             boolean other = !pkg.equals("com.android.systemui") && !pkg.equals(imePackage());
@@ -210,6 +219,7 @@ public class EdgeService extends AccessibilityService
                 || (found != null && !found.equals(keyboard));
         if (changed) {
             keyboard = found;
+            if (found == null) typing = false;
             layoutAll();
         }
     }
@@ -314,6 +324,7 @@ public class EdgeService extends AccessibilityService
 
     private void attach(ZoneView v, int x, int y, int w, int hgt) {
         WindowManager.LayoutParams lp = params(x, y, w, hgt);
+        if (v == opened || overKeys(y, hgt)) lp.flags |= WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE;
         try {
             if (v.attached) wm.updateViewLayout(v, lp);
             else {
@@ -339,12 +350,54 @@ public class EdgeService extends AccessibilityService
         for (android.view.View v : all) {
             WindowManager.LayoutParams lp = (WindowManager.LayoutParams) v.getLayoutParams();
             if (lp == null) continue;
-            if (on) lp.flags &= ~WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE;
+            if (on && !(v instanceof ZoneView && overKeys(lp.y, lp.height))) lp.flags &= ~WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE;
             else lp.flags |= WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE;
             try {
                 wm.updateViewLayout(v, lp);
             } catch (RuntimeException ignored) { }
         }
+    }
+
+    // ---- typing: bars lying over the keyboard step aside while you type, so keys react at once
+
+    private boolean typing;
+    private final Runnable typingOver = () -> {
+        typing = false;
+        if (replaying == 0 && opened == null) setTouchable(true);
+    };
+
+    private void typed() {
+        int pause = store == null ? 0 : store.p.getInt("type_pause", 900);
+        if (pause <= 0 || keyboard == null) return;
+        h.removeCallbacks(typingOver);
+        h.postDelayed(typingOver, pause);
+        if (typing) return;
+        typing = true;
+        if (replaying == 0 && opened == null) setTouchable(true);   // applies it to the bars over the keys
+    }
+
+    private boolean overKeys(int top, int height) {
+        return typing && keyboard != null && top + height > keyboard.top;
+    }
+
+    private ZoneView opened;      // the bar under your finger, already letting the next touch through
+    private long openedAt;
+
+    /** Called as a finger lands: the bar keeps this touch, but a tap can then be passed on without waiting. */
+    void openEarly(ZoneView v) {
+        if (testMode || replaying > 0 || !v.attached) return;
+        opened = v;
+        openedAt = android.os.SystemClock.uptimeMillis();
+        WindowManager.LayoutParams lp = (WindowManager.LayoutParams) v.getLayoutParams();
+        lp.flags |= WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE;
+        try { wm.updateViewLayout(v, lp); } catch (RuntimeException ignored) { }
+    }
+
+    /** The finger left and nothing is being passed on: catch touches again. */
+    void closeEarly() {
+        if (opened == null) return;
+        opened = null;
+        if (replaying == 0) setTouchable(true);
     }
 
     // ---- called by the strips
@@ -553,7 +606,7 @@ public class EdgeService extends AccessibilityService
     private GestureDescription pending;   // the touch being played back
     private boolean bounced;              // it landed on a strip instead of going through
     private int tries;
-    private int passDelay = 60;
+    private int passDelay = 40;
     private float sendX, sendY;           // ms to wait for strips to stop catching touches; learns upward
 
     boolean isReplaying() { return replaying > 0; }
@@ -568,7 +621,7 @@ public class EdgeService extends AccessibilityService
         if (Math.hypot(x - sendX, y - sendY) > dp(6)) return;   // a real finger, not our playback
         bounced = true;
         if (passDelay < 300) {
-            passDelay = Math.min(300, passDelay + 30);
+            passDelay = Math.min(300, passDelay + 15);
             store.setInt("pass_delay", passDelay);
         }
         bump("bounced");
@@ -594,7 +647,7 @@ public class EdgeService extends AccessibilityService
         sendY = Math.max(0, first[1]);
         long dur;
         if (tap) {
-            dur = Math.max(1, Math.min(duration, 50));
+            dur = Math.max(1, Math.min(duration, 20));
         } else {
             int step = Math.max(1, pts.size() / 60);
             float[] last = first;
@@ -618,7 +671,10 @@ public class EdgeService extends AccessibilityService
         setTouchable(false);
         h.removeCallbacks(restoreTouch);
         h.postDelayed(restoreTouch, dur + 3000);   // safety net
-        h.postDelayed(this::send, passDelay);
+        // the time your finger was down already counts toward the wait, so a normal tap goes out at once
+        long waited = opened != null ? android.os.SystemClock.uptimeMillis() - openedAt : 0;
+        opened = null;
+        h.postDelayed(this::send, Math.max(0, passDelay - waited));
     }
 
     private void send() {
@@ -651,7 +707,7 @@ public class EdgeService extends AccessibilityService
             replaying = 0;
             h.removeCallbacks(restoreTouch);
             setTouchable(true);
-        }, 40);
+        }, keyboard != null ? 250 : 40);   // the next keys then go straight through
     }
 
     private int dp(float v) {

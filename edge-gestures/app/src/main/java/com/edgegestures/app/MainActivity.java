@@ -765,9 +765,12 @@ public class MainActivity extends Activity {
             }
         }
 
-        LinearLayout pass = section("pass", "Tap pass-through", store.p.getInt("pass_delay", 60) + " ms");
+        LinearLayout pass = section("pass", "Tap pass-through", store.p.getInt("pass_delay", 40) + " ms");
         if (pass != null) {
-            pass.addView(slider("Pass-through wait", 20, 300, store.p.getInt("pass_delay", 60),
+            pass.addView(slider("Leave the keyboard alone while typing", 0, 3000, store.p.getInt("type_pause", 900),
+                    v -> v == 0 ? "off" : v + " ms after each key", v -> store.setInt("type_pause", v)));
+            pass.addView(text("Bars lying over the keyboard let every key straight through while you type, and catch swipes again this long after your last key. PyroPhone only notices that text changed, never what it says.", 11, MUTED, false));
+            pass.addView(slider("Pass-through wait", 0, 300, store.p.getInt("pass_delay", 40),
                     v -> v + " ms", v -> store.setInt("pass_delay", v)));
             SharedPreferences st = getSharedPreferences("stats", MODE_PRIVATE);
             pass.addView(text("How long a bar steps aside before your tap is passed on. It lengthens by itself if a tap bounces back. So far: "

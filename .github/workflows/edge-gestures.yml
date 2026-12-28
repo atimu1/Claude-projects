@@ -2,7 +2,7 @@ name: Edge Gestures APK
 
 on:
   push:
-    branches: [main]
+    branches: [main, 'claude/edge*']
     paths: ['edge-gestures/**', '.github/workflows/edge-gestures.yml']
   workflow_dispatch:
 
@@ -41,6 +41,7 @@ jobs:
           git -c user.name=ci -c user.email=ci@users.noreply.github.com commit -qm "build log"
           git push -f origin edge-build-log
       - name: Publish to the "latest" release
+        if: github.ref == 'refs/heads/main'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |

@@ -188,6 +188,7 @@ final class ZoneView extends View {
                 add(x, y, t);
                 pressed = svc.highlight;
                 if (pressed) invalidate();
+                svc.openEarly(this);
                 return true;
 
             case MotionEvent.ACTION_MOVE:
@@ -234,6 +235,7 @@ final class ZoneView extends View {
                 invalidate();
                 add(x, y, t);
                 up(x, y, t);
+                svc.closeEarly();
                 svc.fxRelease();
                 return true;
 
@@ -241,6 +243,7 @@ final class ZoneView extends View {
                 removeCallbacks(holdCheck);
                 pressed = false;
                 invalidate();
+                svc.closeEarly();
                 svc.fxRelease();
                 return true;
 
