@@ -173,8 +173,8 @@ final class ScreenButtons {
     @SuppressLint("ClickableViewAccessibility")
     private View touchView(String id) {
         View t = new View(svc);
-        final boolean[] held = {false}, moved = {false}, drag = {false}, away = {false}, ours = {false}, onBtn = {false};
-        final float[] down = {0, 0};
+        final boolean[] held = {false}, moved = {false}, drag = {false}, ours = {false}, onBtn = {false};
+        final float[] down = {0, 0}, now = {0, 0};
         final List<float[]> pts = new ArrayList<>();
         final int slop = android.view.ViewConfiguration.get(svc).getScaledTouchSlop();
         Runnable shot = () -> { svc.prepare(); svc.grab(); };   // a picture of the screen, and the animation ready to go
@@ -183,15 +183,18 @@ final class ScreenButtons {
             ScreenBtnView pv = pics.get(id);
             if (pv != null) pv.pressed();
             svc.startTalk(false);
+            svc.grabHole(now[0], now[1]);
         };
         t.setOnTouchListener((v, e) -> {
             ScreenBtn b = byId(id);
             if (b == null) return false;
             float x = e.getRawX(), y = e.getRawY();
+            now[0] = x;
+            now[1] = y;
             switch (e.getActionMasked()) {
                 case MotionEvent.ACTION_DOWN: {
                     svc.fingerDown(e.getEventTime());
-                    held[0] = moved[0] = drag[0] = away[0] = false;
+                    held[0] = moved[0] = drag[0] = false;
                     ours[0] = svc.passer.isOurs(e);   // our own passed-on tap came back: never pass it on again
                     if (ours[0] || svc.talking()) return true;
                     down[0] = x;
@@ -213,9 +216,8 @@ final class ScreenButtons {
                         held[0] = false;
                         svc.dropTap();
                     }
-                    if (held[0]) {   // slide well away to throw the recording out
-                        boolean a = far > dp(170);
-                        if (a != away[0]) { away[0] = a; svc.cancelArmed(a); }
+                    if (held[0]) {   // the hole follows your finger
+                        svc.slide(e);
                         return true;
                     }
                     if (svc.talking()) return true;
@@ -243,7 +245,7 @@ final class ScreenButtons {
                         held[0] = false;   // let go this fast, it was a tap: hand it to what's underneath
                         svc.dropTap();
                     }
-                    if (held[0]) { svc.passer.close(); svc.endTalk(up && away[0]); return true; }
+                    if (held[0]) { svc.passer.close(); svc.release(e); return true; }
                     if (drag[0]) { svc.passer.close(); dragTo(b, x, y, true); return true; }
                     if (!up || svc.talking() || pts.isEmpty()) { svc.passer.close(); return true; }
                     pts.add(new float[]{x, y});

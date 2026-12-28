@@ -54,6 +54,72 @@ final class Debris {
         }
     }
 
+    private float[] start;
+
+    /** Remembers where every piece is as the hole is flung: mid-flight, or in its place in the screen. */
+    void capture(boolean flying) {
+        start = new float[count * 2];
+        for (int i = 0; i < count; i++) {
+            if (flying) {
+                float[] f = at[i / BATCH];
+                int o = (i % BATCH) * 8;
+                start[i * 2] = (f[o] + f[o + 4]) / 2;
+                start[i * 2 + 1] = (f[o + 1] + f[o + 5]) / 2;
+            } else {
+                start[i * 2] = (i % cols + 0.5f) * cw;
+                start[i * 2 + 1] = (i / cols + 0.5f) * ch;
+            }
+        }
+    }
+
+    /**
+     * Everything is dragged into the tiny hole at (ex, ey): slowly at first, then faster and faster, spiralling
+     * and stretching. x = 0..1, (hx, hy) = where the big hole was flung from: what's near it goes first.
+     */
+    void suck(float x, float ex, float ey, float hx, float hy, float w, float h, float light, float sign) {
+        if (start == null) capture(false);
+        float most = (float) Math.hypot(w, h);
+        for (int i = 0; i < count; i++) {
+            int e = i * 5;
+            float a = seed[e], b = seed[e + 1], c = seed[e + 2];
+            float sx = start[i * 2], sy = start[i * 2 + 1];
+            float dx = sx - ex, dy = sy - ey;
+            float near = Math.min((float) Math.hypot(dx, dy), (float) Math.hypot(sx - hx, sy - hy));
+            float wait = Math.min(0.42f, 0.42f * near / (most * 0.7f)) + 0.08f * a;
+            float tt = Math.max(0, Math.min(1, (x - wait) / (0.88f - wait)));
+            float in = tt * tt * (0.35f + 0.65f * tt);
+            float turn = sign * (0.16f + 0.34f * b) * in;
+            float tc = cos(turn) * (1 - in), ts = sin(turn) * (1 - in);
+            float rx = dx * tc - dy * ts, ry = dx * ts + dy * tc;
+            float px = ex + rx, py = ey + ry;
+            // long and thin toward the hole, turning by the shortest way so it never jumps
+            float quarter = (float) (Math.atan2(ry, rx) / (Math.PI / 2));
+            int side = Math.round(quarter);
+            float lean = (quarter - side) * 0.25f, hold = Math.min(1, in * 7);
+            float ang = lean * hold + (1 - hold) * hold * (c - 0.5f);
+            float small = 1 - 0.88f * in, stretch = 1 + 2.4f * hold * (1 - in);
+            boolean wide = (side & 1) == 0;
+            float hw = tt >= 1 ? 0 : cw * 0.5f * small * (wide ? stretch : 1 / (1 + 0.5f * hold));
+            float hh = tt >= 1 ? 0 : ch * 0.5f * small * (wide ? 1 / (1 + 0.5f * hold) : stretch);
+            float ca = cos(ang), sa = sin(ang);
+            put(i, px, py, ca * hw, sa * hw, -sa * hh, ca * hh, light);
+        }
+    }
+
+    private void put(int i, float px, float py, float ux, float uy, float vx, float vy, float light) {
+        int ba = i / BATCH, k = i - ba * BATCH, o = k * 8;
+        float[] f = at[ba];
+        f[o] = px - ux - vx; f[o + 1] = py - uy - vy;
+        f[o + 2] = px + ux - vx; f[o + 3] = py + uy - vy;
+        f[o + 4] = px + ux + vx; f[o + 5] = py + uy + vy;
+        f[o + 6] = px - ux + vx; f[o + 7] = py - uy + vy;
+        int g = Math.max(0, Math.min(255, Math.round(255 * light)));
+        int col = 0xFF000000 | g << 16 | g << 8 | g;
+        int[] tn = tint[ba];
+        k *= 4;
+        tn[k] = col; tn[k + 1] = col; tn[k + 2] = col; tn[k + 3] = col;
+    }
+
     /**
      * s = 0 (all in place) .. 1 (blown apart), reach = how far they fly (px), whole = the quake moving
      * everything, hx, hy, R = the hole, pull = 0..1 how much the hole bends what's near, light = brightness.
@@ -96,19 +162,8 @@ final class Debris {
             float ca = cos(ang), sa = sin(ang);
             float hw = cw * 0.5f * zoom * flat, hh = ch * 0.5f * zoom;
             float ux = ca * hw, uy = sa * hw, vx = -sa * hh, vy = ca * hh;
-            int ba = i / BATCH, k = i - ba * BATCH, o = k * 8;
-            float[] f = at[ba];
-            f[o] = px - ux - vx; f[o + 1] = py - uy - vy;
-            f[o + 2] = px + ux - vx; f[o + 3] = py + uy - vy;
-            f[o + 4] = px + ux + vx; f[o + 5] = py + uy + vy;
-            f[o + 6] = px - ux + vx; f[o + 7] = py - uy + vy;
-            // a tipped piece catches less light, a near one more
-            float sh = light * (1 - s1 * 0.45f * (1 - Math.abs(flat)));
-            int g = Math.max(0, Math.min(255, Math.round(255 * sh)));
-            int col = 0xFF000000 | g << 16 | g << 8 | g;
-            int[] tn = tint[ba];
-            k *= 4;
-            tn[k] = col; tn[k + 1] = col; tn[k + 2] = col; tn[k + 3] = col;
+            // a tipped piece catches less light
+            put(i, px, py, ux, uy, vx, vy, light * (1 - s1 * 0.45f * (1 - Math.abs(flat))));
         }
     }
 }

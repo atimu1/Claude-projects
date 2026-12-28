@@ -160,6 +160,9 @@ public class BtnService extends AccessibilityService implements SharedPreference
 
     boolean talking() { return talk != null; }
 
+    /** Is a newer recording than this one running? */
+    boolean talkingOther(Talk t) { return talk != null && talk != t; }
+
     /** Takes a picture of the screen for the vortex. It stays in memory and is dropped when the hole closes. */
     void grab() {
         pic = null;
@@ -278,18 +281,14 @@ public class BtnService extends AccessibilityService implements SharedPreference
         h.postDelayed(() -> startTalk(true), 260);
     }
 
-    void cancelArmed(boolean on) {
-        if (talk != null) talk.armCancel(on);
-        buzz();
-    }
+    void grabHole(float x, float y) { if (talk != null) talk.grab(x, y); }
+
+    void slide(android.view.MotionEvent e) { if (talk != null) talk.slide(e); }
+
+    void release(android.view.MotionEvent e) { if (talk != null) talk.release(e); }
 
     /** The touch turned out to be a tap or a swipe, not a hold. */
     void dropTap() { if (talk != null) talk.drop(); }
-
-    void endTalk(boolean cancel) {
-        if (talk == null) return;
-        talk.finish(cancel);
-    }
 
     private void dropTalk() {
         Talk t = talk;

@@ -135,7 +135,9 @@ half4 main(float2 xy) {
     if (size <= 0.01) near = 0.0;
     float show = hasScr * clamp(max(smoothstep(0.0, 0.12, vort), near), 0.0, 1.0);
     float shade = clamp(dim * (0.55 + 0.45 * exp(-r * 0.5)) + vort * 0.28 + vort * 0.3 * exp(-r * 0.8), 0.0, 0.94);
-    float3 bg = scr.eval(mid + sp * R).rgb * (1.0 - shade);
+    // back from the galaxy's frame to the screen's, so the picture stays put while the hole moves
+    float2 v = sp * R * galaxy.w;
+    float3 bg = scr.eval(mid + galaxy.xy + float2(gc * v.x - gs * v.y, gs * v.x + gc * v.y)).rgb * (1.0 - shade);
     float cover = mix(shade, 1.0, show);
     a = 1.0 - trans * (1.0 - cover);
     col += trans * show * bg;

@@ -65,7 +65,9 @@ final class Sky extends View {
         if (!hole.armed()) return;
         float t = hole.time(), on = hole.presence();
         int w = getWidth(), h = getHeight();
-        if (w == 0 || on <= 0.01f) return;
+        if (w == 0) return;
+        if (hole.flung()) tiny(c, t);
+        if (on <= 0.01f) return;
         float R = HoleView.radiusPx(getContext(), w, h), px = HoleView.dpi(getContext());
         // it all shakes with the galaxy
         float[] g = hole.galaxy();
@@ -76,8 +78,73 @@ final class Sky extends View {
         embers(c, t, on, w, h, R, px);
         meteors(c, t, on, w, h, R, px);
         rings(c, t, on, w, h, R, px);
-        if (zap) lightning(c, t, on, w, h, R, px);
         c.restore();
+        // lightning keeps striking the whole screen, wherever the hole has been dragged
+        float[] j = hole.jolt();
+        c.save();
+        c.translate(j[0] / hole.scale(), j[1] / hole.scale());
+        if (zap) lightning(c, t, on, w, h, R * hole.zoom(), px);
+        c.restore();
+    }
+
+    private final Paint g = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private boolean caught;
+
+    /** The tiny black hole at the edge that swallows everything you flung at it. */
+    private void tiny(Canvas c, float t) {
+        float x = hole.gone(), r = hole.portal;
+        float open = ease(x / 0.12f) * (1 - ease((x - 0.86f) / 0.13f));
+        if (x >= HoleView.CAUGHT && !caught) { caught = true; hole.haptics.gulp(); }
+        float since = (x - HoleView.CAUGHT) / 0.2f;   // it gulps and swells as the big one goes in
+        float gulp = since > 0 && since < 1 ? (float) Math.sin(since * Math.PI) : 0;
+        r *= open * (1 + 0.45f * gulp + 0.06f * (float) Math.sin(t * 31));
+        if (r < 0.5f) return;
+        float cx = hole.exit()[0], cy = hole.exit()[1];
+        int cool = hole.cool;
+        g.setStyle(Paint.Style.FILL);
+        g.setBlendMode(BlendMode.PLUS);
+        g.setShader(new android.graphics.RadialGradient(cx, cy, r * 3.6f,
+                new int[]{a(hot, 0.75f), a(hot, 0.5f), a(cool, 0.34f), a(cool, 0)}, new float[]{0, 0.22f, 0.5f, 1}, android.graphics.Shader.TileMode.CLAMP));
+        c.drawCircle(cx, cy, r * 3.6f, g);
+        c.save();
+        c.translate(cx, cy);
+        c.rotate(-24);
+        c.scale(1, 0.42f);
+        c.rotate(t * 620 % 360);
+        android.graphics.SweepGradient spin = new android.graphics.SweepGradient(0, 0,
+                new int[]{a(third, 0.1f), a(cool, 0.9f), a(hot, 1), 0xFFFFFFFF, a(hot, 0.3f), a(cool, 0.8f), a(third, 1), a(third, 0.1f)}, null);
+        g.setStyle(Paint.Style.STROKE);
+        g.setShader(spin);
+        for (int k = 0; k < 4; k++) {
+            g.setStrokeWidth(r * (0.34f - 0.05f * k));
+            g.setAlpha(255 - 50 * k);
+            c.drawCircle(0, 0, r * (0.86f + 0.27f * k), g);
+        }
+        g.setAlpha(255);
+        c.restore();
+        g.setShader(null);
+        g.setStyle(Paint.Style.FILL);
+        g.setBlendMode(BlendMode.SRC_OVER);
+        g.setColor(0xFF000000);
+        c.drawCircle(cx, cy, r * 0.62f, g);
+        g.setStyle(Paint.Style.STROKE);
+        g.setStrokeWidth(Math.max(1.5f, r * 0.09f));
+        g.setColor(0xFFFFF1DC);
+        c.drawCircle(cx, cy, r * 0.64f, g);
+        if (since > 0 && since < 1.6f) {   // a ring bursts out where it went in
+            float k = since / 1.6f;
+            p.setStrokeWidth(r * 0.9f * (1 - k));
+            p.setColor(a(third, 0.35f * (1 - k)));
+            c.drawCircle(cx, cy, r * (1 + 7 * k), p);
+            p.setStrokeWidth(Math.max(1, r * 0.12f * (1 - k)));
+            p.setColor(a(0xFFFFFFFF, 0.9f * (1 - k)));
+            c.drawCircle(cx, cy, r * (1 + 7 * k), p);
+        }
+    }
+
+    private static float ease(float x) {
+        x = Math.max(0, Math.min(1, x));
+        return x * x * (3 - 2 * x);
     }
 
     private void lightning(Canvas c, float t, float on, int w, int h, float R, float px) {
@@ -85,13 +152,13 @@ final class Sky extends View {
             nextZap = t + every / 1000f * (0.75f + 0.5f * rnd.nextFloat());
             boolean big = rnd.nextInt(100) < bigShare;
             if (big) {
-                bolts.add(Bolt.make(rnd, true, t, w, h, px, boltSize, R));
+                bolts.add(Bolt.make(rnd, true, t, w, h, px, boltSize, R, hole.centerX(), hole.centerY()));
                 // whole-screen flashes are kept under three a second, however fast the bolts come
                 if (t - lastFlash > 0.36f) { lastFlash = t; flashAt = t; }
             }
             hole.haptics.lightning(big);
             int n = tiny == 0 ? (big ? 0 : 1) : 1 + rnd.nextInt(tiny);
-            for (int i = 0; i < n; i++) bolts.add(Bolt.make(rnd, false, t + 0.12f * rnd.nextFloat(), w, h, px, boltSize, R));
+            for (int i = 0; i < n; i++) bolts.add(Bolt.make(rnd, false, t + 0.12f * rnd.nextFloat(), w, h, px, boltSize, R, 0, 0));
         }
         float f = 1 - (t - flashAt) / 0.16f;
         if (f > 0 && f <= 1) c.drawColor(a(color, f * flashPct / 100f), BlendMode.PLUS);

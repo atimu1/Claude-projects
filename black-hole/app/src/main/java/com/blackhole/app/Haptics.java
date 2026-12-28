@@ -15,7 +15,7 @@ final class Haptics {
 
     private final Vibrator v;
     private final boolean on, fine;
-    private final float power, hum, great, shock, bolt, open, close;
+    private final float power, hum, great, shock, bolt, open, close, drag;
     private final HoleView hole;
     private volatile boolean running;
     private volatile long kickUntil;
@@ -44,6 +44,7 @@ final class Haptics {
         bolt = p.getInt("hp_bolt", 60) / 100f;
         open = p.getInt("hp_open", 90) / 100f;
         close = p.getInt("hp_close", 70) / 100f;
+        drag = p.getInt("hp_drag", 80) / 100f;
     }
 
     private void play(int ms, float strength) {
@@ -75,7 +76,7 @@ final class Haptics {
         @Override public void run() {
             if (!running) return;
             if (android.os.SystemClock.uptimeMillis() >= kickUntil) {
-                float q = Math.max(hole.great() * great, Math.min(1, hole.shock() * 1.15f) * shock);
+                float q = Math.max(hole.great() * great, Math.max(Math.min(1, hole.shock() * 1.15f) * shock, hole.tug() * drag));
                 // quakes growl rather than drone
                 float rough = q > 0.02f ? 0.72f + 0.28f * (float) Math.random() : 1f;
                 float s = Math.max(hum * (hole.closing() ? 0 : 1), q * rough);
@@ -86,6 +87,9 @@ final class Haptics {
     };
 
     void lightning(boolean huge) { if (running) kick(huge ? 34 : 9, huge ? bolt : bolt * 0.45f); }
+
+    /** The big hole vanishes into the tiny one. */
+    void gulp() { if (running) kick(70, Math.min(1, drag * 1.25f)); }
 
     void letGo() { if (running) kick(60, close); }
 
