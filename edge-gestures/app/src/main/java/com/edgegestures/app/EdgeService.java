@@ -11,6 +11,7 @@ import android.graphics.Rect;
 import android.hardware.display.DisplayManager;
 import android.os.Build;
 import android.os.Handler;
+import android.os.SystemClock;
 import android.os.Looper;
 import android.os.VibrationEffect;
 import android.os.Vibrator;
@@ -174,7 +175,10 @@ public class EdgeService extends AccessibilityService
             String pkg = e.getPackageName().toString();
             boolean other = !pkg.equals("com.android.systemui") && !pkg.equals(imePackage());
             // An app opened (e.g. from a widget in a panel): put the panel away.
+            // The app that was already on screen doesn't count: opening the panel takes its focus (and its
+            // keyboard), and some apps report their screen again when that happens, which closed the panel at once.
             if (other && panel != null && panel.shown && !pkg.equals(getPackageName())
+                    && !pkg.equals(panelOver) && SystemClock.uptimeMillis() - panelAt > 700
                     && keyboard == null && !panel.typing() && isAppWindow(e)) panel.flyAway();
             if (pkg.equals(expectedApp)) expectedApp = null;
             if (other && !pkg.equals(foreground)) {
@@ -443,12 +447,16 @@ public class EdgeService extends AccessibilityService
     // ---- edge panels
 
     private PanelOverlay panel;
+    private String panelOver;
+    private long panelAt;
     private int lastSide = Zone.RIGHT;
 
     /** Opens the edge panels at this panel, on the side of the bar that was swiped (or the panel's own side). */
     void openPanel(String id) {
         if (wm == null) return;
         if (panel == null) panel = new PanelOverlay(this, wm, store);
+        panelOver = foreground;
+        panelAt = SystemClock.uptimeMillis();
         panel.open(id, lastSide);
     }
 
