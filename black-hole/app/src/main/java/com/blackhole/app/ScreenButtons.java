@@ -165,6 +165,9 @@ final class ScreenButtons {
 
     private int dp(float v) { return Math.round(v * svc.getResources().getDisplayMetrics().density); }
 
+    /** Let go sooner than this and it was a tap, even if the hold time is set shorter. */
+    static final int TAP = 180;
+
     // ---- touches: only a hold belongs to the black hole; everything else goes to whatever is underneath
 
     @SuppressLint("ClickableViewAccessibility")
@@ -175,9 +178,12 @@ final class ScreenButtons {
         final List<float[]> pts = new ArrayList<>();
         final int slop = android.view.ViewConfiguration.get(svc).getScaledTouchSlop();
         Runnable shot = svc::grab;   // a picture of the screen for the vortex to pull in
+        Runnable buzz = svc::buzz;
         Runnable hold = () -> {
             held[0] = true;
-            press(id);
+            ScreenBtnView pv = pics.get(id);
+            if (pv != null) pv.pressed();
+            h.postDelayed(buzz, Math.max(0, TAP - svc.prefs.getInt("hold_ms", 250)));   // no buzzing at every key
             svc.startTalk(false);
         };
         t.setOnTouchListener((v, e) -> {
@@ -195,13 +201,19 @@ final class ScreenButtons {
                     pts.add(new float[]{x, y});
                     onBtn[0] = visible(b).contains(Math.round(x), Math.round(y));
                     int ms = svc.prefs.getInt("hold_ms", 250);
-                    h.postDelayed(shot, Math.max(30, ms - 140));
+                    h.postDelayed(shot, Math.max(0, ms - 140));
                     h.postDelayed(hold, ms);
                     return true;
                 }
                 case MotionEvent.ACTION_MOVE: {
                     if (ours[0]) return true;
                     double far = Math.hypot(x - down[0], y - down[1]);
+                    if (held[0] && far > slop && e.getEventTime() - e.getDownTime() < TAP) {
+                        // already moving: a swipe or scroll that only looked like a hold
+                        held[0] = false;
+                        h.removeCallbacks(buzz);
+                        svc.dropTap();
+                    }
                     if (held[0]) {   // slide well away to throw the recording out
                         boolean a = far > dp(170);
                         if (a != away[0]) { away[0] = a; svc.cancelArmed(a); }
@@ -226,16 +238,14 @@ final class ScreenButtons {
                     boolean up = e.getActionMasked() == MotionEvent.ACTION_UP;
                     h.removeCallbacks(shot);
                     h.removeCallbacks(hold);
+                    if (held[0] && up && e.getEventTime() - e.getDownTime() < TAP) {
+                        held[0] = false;   // let go this fast, it was a tap: hand it to what's underneath
+                        h.removeCallbacks(buzz);
+                        svc.dropTap();
+                    }
                     if (held[0]) { svc.endTalk(up && away[0]); return true; }
                     if (drag[0]) { dragTo(b, x, y, true); return true; }
                     if (!up || svc.talking() || pts.isEmpty()) return true;
-                    int tap = svc.prefs.getInt("tap2", 0);
-                    if (!moved[0] && onBtn[0] && tap != 0) {
-                        press(id);
-                        if (tap == 1) svc.openApp(null);
-                        else if (tap == 2) svc.startTalk(true);
-                        return true;
-                    }
                     pts.add(new float[]{x, y});
                     svc.passer.pass(new ArrayList<>(pts), e.getEventTime() - e.getDownTime(), !moved[0]);
                     return true;
@@ -272,12 +282,6 @@ final class ScreenButtons {
             case ScreenBtn.RIGHT: return new Rect(lp.x + lp.width - out, cy - along / 2, lp.x + lp.width, cy + along / 2);
             default: return new Rect(cx - along / 2, lp.y + lp.height - out, cx + along / 2, lp.y + lp.height);
         }
-    }
-
-    private void press(String id) {
-        ScreenBtnView v = pics.get(id);
-        if (v != null) v.pressed();
-        svc.buzz();
     }
 
     /** Follows the finger along the edge; a side button let go on the other half of the screen jumps to that side. */

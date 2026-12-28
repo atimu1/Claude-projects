@@ -3,7 +3,7 @@
 Hold a floating button, talk, and a black hole swallows what you say and leaves short points on a list sorted by urgency.
 
 - Floating button (Accessibility service) with the same settings as PyroPhone's screen buttons: edge, size, activation area, shape, symbol, colors, animations.
-- Hold: the screen twists into a full-screen vortex, then a ray-traced black hole (`assets/hole.agsl`, 3 inches by default) spins while you talk. Let go to finish; slide well away first to cancel.
+- Hold: the screen twists into a full-screen vortex, then a ray-traced black hole (3 inches by default; two animations: Supernova `assets/nova.agsl` and Classic `assets/hole.agsl`) spins while you talk. Let go to finish; slide well away first to cancel.
 - Only a hold belongs to the button: taps and swipes in the activation area are handed to whatever is underneath, so the area can cover keyboard keys.
 - Speech → text with Groq Whisper; text → points with Groq gpt-oss. Say "urgent", "today", "soon" or "later" to set the level. Recordings are kept and retried if there's no connection.
 - Widget: the list, urgency pills you tap to change, ✓ to finish, and Talk. Works in PyroPhone's side panels.

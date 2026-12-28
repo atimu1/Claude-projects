@@ -17,7 +17,10 @@ import android.os.IBinder;
 public class MicService extends Service {
     private static final String CHANNEL = "mic";
 
+    private static volatile boolean wanted, up;
+
     static void start(Context c) {
+        wanted = true;
         try {
             c.startForegroundService(new Intent(c, MicService.class));
         } catch (RuntimeException ignored) {
@@ -26,6 +29,8 @@ public class MicService extends Service {
     }
 
     static void stop(Context c) {
+        wanted = false;
+        if (!up) return;   // still starting: it stops itself as soon as it has
         try {
             c.stopService(new Intent(c, MicService.class));
         } catch (RuntimeException ignored) { }
@@ -53,8 +58,17 @@ public class MicService extends Service {
             }
         } catch (RuntimeException e) {
             stopSelf();
+            return START_NOT_STICKY;
         }
+        up = true;
+        if (!wanted) stopSelf();
         return START_NOT_STICKY;
+    }
+
+    @Override
+    public void onDestroy() {
+        up = false;
+        super.onDestroy();
     }
 
     @Override

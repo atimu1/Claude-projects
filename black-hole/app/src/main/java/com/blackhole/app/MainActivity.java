@@ -126,6 +126,10 @@ public class MainActivity extends Activity implements SharedPreferences.OnShared
             return WindowInsets.CONSUMED;
         });
         TextView title = text("Black Hole", 24, INK, true);
+        android.text.SpannableString ver = new android.text.SpannableString("Black Hole  " + Updater.versionName(this));
+        ver.setSpan(new android.text.style.RelativeSizeSpan(0.5f), 10, ver.length(), 0);
+        ver.setSpan(new android.text.style.ForegroundColorSpan(MUTED), 10, ver.length(), 0);
+        title.setText(ver);
         title.setPadding(dp(20), dp(12), dp(20), 0);
         root.addView(title);
         LinearLayout tabs = new LinearLayout(this);
@@ -345,11 +349,10 @@ public class MainActivity extends Activity implements SharedPreferences.OnShared
         stage.addView(preview, new FrameLayout.LayoutParams(dp(flat ? b.len : b.depth), dp(flat ? b.depth : b.len), g));
         col.addView(stage, new LinearLayout.LayoutParams(-1, dp(150)));
 
-        LinearLayout s = section("b_act", "Press", "Hold to talk · tap: " + new String[]{"goes through", "open my list", "talk hands-free", "nothing"}[p.getInt("tap2", 0)]);
+        LinearLayout s = section("b_act", "Press", "Hold to talk · taps go through");
         if (s != null) {
             s.addView(note("Hold it, talk, let go. To throw a recording out, slide your finger well away from the button before letting go."));
-            s.addView(label("A quick tap on the button itself"));
-            s.addView(choices(new String[]{"Goes through", "Open my list", "Talk hands-free", "Nothing"}, p.getInt("tap2", 0), 2, v -> { p.edit().putInt("tap2", v).apply(); build(true); }));
+            s.addView(note("Taps always go through to what's underneath, even on the button."));
             s.addView(flag("Vibrate", "buzz", true));
             s.addView(flag("Show what was added at the top of the screen", "card", true));
         }
@@ -366,8 +369,8 @@ public class MainActivity extends Activity implements SharedPreferences.OnShared
         if (s != null) {
             s.addView(slider("Button width", 12, 360, flat ? b.len : b.depth, v -> v + " dp", v -> { if (flat) b.len = v; else b.depth = v; b.store(p); fitPreview(b); }));
             s.addView(slider("Button height", 12, 360, flat ? b.depth : b.len, v -> v + " dp", v -> { if (flat) b.depth = v; else b.len = v; b.store(p); fitPreview(b); }));
-            s.addView(num("Hold this long to open the black hole", "hold_ms", 250, 50, 2000, v -> v + " ms"));
-            s.addView(note("Anything shorter goes straight through to the keyboard or app underneath. A normal tap can last around 100 ms, so if it opens while you type, raise this."));
+            s.addView(num("Hold this long to open the black hole", "hold_ms", 250, 30, 2000, v -> v + " ms"));
+            s.addView(note("Anything shorter goes straight through to the keyboard or app underneath. Below 180 ms the black hole appears early, but if you let go before 180 ms it still counts as a tap and goes through, so you may see it flicker while typing."));
             int[] scr = {Math.round(getResources().getDisplayMetrics().widthPixels / getResources().getDisplayMetrics().density),
                     Math.round(getResources().getDisplayMetrics().heightPixels / getResources().getDisplayMetrics().density)};
             s.addView(slider("Activation width", 8, scr[0], flat ? b.touchLen : b.touchDepth, v -> v + " dp", v -> { if (flat) b.touchLen = v; else b.touchDepth = v; b.store(p); }));
@@ -467,16 +470,24 @@ public class MainActivity extends Activity implements SharedPreferences.OnShared
 
     private void hole() {
         col.addView(btn("Preview it", true, v -> previewHole()));
+        boolean nova = p.getInt("style", 0) == 0;
+        LinearLayout st = card();
+        st.addView(text("Animation", 15, ACCENT, true));
+        st.addView(choices(HoleView.STYLES, p.getInt("style", 0), 2, v -> { p.edit().putInt("style", v).apply(); build(true); }));
+        st.addView(note(nova ? "An explosion blows your screen away into deep space, then glossy gas falls into a 3D black hole. Your voice drives its jets."
+                : "The first one: your screen twists into a vortex around the black hole."));
         LinearLayout s = card();
         s.addView(num("Size", "hole_in", 30, 10, 45, v -> v / 10f + " inches across"));
         s.addView(note("It never gets wider than the screen, so on the folded cover screen it stops at the edges; unfolded you get the full size."));
         s.addView(num("How fast it forms", "form_speed", 100, 40, 250, v -> v + "%"));
         s.addView(num("Spin speed", "spin_speed", 35, 5, 200, v -> v < 25 ? "very slow" : v < 60 ? "slow" : v < 120 ? "medium" : "fast"));
         s.addView(num("Darkness around it", "dim", 65, 0, 95, v -> v == 0 ? "see-through" : v + "%"));
-        s.addView(flag("Pull what's on my screen into the vortex", "pull", true));
+        if (nova) s.addView(num("Sharpness (lower runs smoother and cooler)", "sharp", 65, 30, 100, v -> v + "%"));
+        s.addView(flag(nova ? "Blast away what's on my screen" : "Pull what's on my screen into the vortex", "pull", true));
         s.addView(note("Uses a picture of the screen that stays in memory for as long as you hold the button. It's never saved or sent."));
         color(s, "Inner glow", "hot", Look.HOT);
-        color(s, "Outer glow & vortex", "cool", Look.COOL);
+        color(s, nova ? "Middle color" : "Outer glow & vortex", "cool", Look.COOL);
+        if (nova) color(s, "Rim & jets", "third", HoleView.THIRD);
         LinearLayout v = card();
         v.addView(flag("Show my words while I talk", "live", true));
         v.addView(flag("I'm speaking English (more accurate)", "english", true));

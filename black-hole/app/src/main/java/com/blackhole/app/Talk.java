@@ -32,9 +32,9 @@ final class Talk extends FrameLayout {
 
     /** Null when ready; otherwise what's missing. */
     static String missing(Context c) {
-        if (Look.key(c).isEmpty()) return "Add your free Groq key in Black Hole › Setup first";
+        if (Look.key(c).isEmpty()) return "Black Hole needs your Groq key: open the app › Setup";
         if (c.checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED)
-            return "Allow the microphone in Black Hole › Setup first";
+            return "Black Hole needs the microphone: open the app › Setup";
         return null;
     }
 
@@ -94,6 +94,16 @@ final class Talk extends FrameLayout {
 
     void armCancel(boolean on) {
         words.setText(on ? "Let go to throw this one away" : live.isEmpty() ? hint : live);
+    }
+
+    /** It was only a tap: vanish at once and keep nothing. */
+    void drop() {
+        if (over) return;
+        over = true;
+        if (rec != null) rec.stop(null);
+        rec = null;
+        MicService.stop(getContext());
+        closed.run();
     }
 
     void finish(boolean cancel) {

@@ -179,8 +179,7 @@ public class BtnService extends AccessibilityService implements SharedPreference
         if (talk != null) return;
         String need = Talk.missing(this);
         if (need != null) {
-            Toast.makeText(this, need, Toast.LENGTH_LONG).show();
-            openApp("setup");
+            Toast.makeText(this, need, Toast.LENGTH_LONG).show();   // never opens the app: you may just be typing
             return;
         }
         dropCard();
@@ -206,6 +205,9 @@ public class BtnService extends AccessibilityService implements SharedPreference
         if (talk != null) talk.armCancel(on);
         buzz();
     }
+
+    /** The touch turned out to be a tap or a swipe, not a hold. */
+    void dropTap() { if (talk != null) talk.drop(); }
 
     void endTalk(boolean cancel) {
         if (talk == null) return;

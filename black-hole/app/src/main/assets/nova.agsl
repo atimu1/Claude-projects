@@ -1,0 +1,223 @@
+// Supernova: the screen is blown away by an explosion, leaving deep space and a volumetric black hole.
+uniform shader scr;       // a picture of what was on the screen
+uniform float2 res;       // canvas size, px
+uniform float2 mid;       // center, px
+uniform float R;          // radius of the hole with its disc, px
+uniform float t;          // seconds
+uniform float spin;       // disc rotation, radians
+uniform float size;       // 0..1 how big the hole has grown
+uniform float amp;        // 0..1 voice loudness
+uniform float hasScr;     // 1 when scr is usable
+uniform float wave;       // radius of the shock wave, in R; space is inside it
+uniform float force;      // 0..1 how strong the shock wave is
+uniform float fire;       // 0..1 burning gas thrown out by the blast
+uniform float flash;      // 0..1 white-hot core
+uniform float dark;       // 0..1 how much space hides the screen
+uniform float3 hot;
+uniform float3 cool;
+uniform float3 third;
+
+float hash(float3 p) {
+    p = fract(p * float3(0.1031, 0.1030, 0.0973));
+    p += dot(p, p.yzx + 33.33);
+    return fract((p.x + p.y) * p.z);
+}
+float noise(float3 x) {
+    float3 i = floor(x);
+    float3 f = x - i;
+    f = f * f * (3.0 - 2.0 * f);
+    return mix(mix(mix(hash(i), hash(i + float3(1,0,0)), f.x),
+                   mix(hash(i + float3(0,1,0)), hash(i + float3(1,1,0)), f.x), f.y),
+               mix(mix(hash(i + float3(0,0,1)), hash(i + float3(1,0,1)), f.x),
+                   mix(hash(i + float3(0,1,1)), hash(i + float3(1,1,1)), f.x), f.y), f.z);
+}
+
+// One sheet of stars; s = cells per unit.
+float3 stars(float2 p, float s, float seed) {
+    float2 g = p * s;
+    float2 c = floor(g);
+    float h = hash(float3(c, seed));
+    float2 o = float2(hash(float3(c, seed + 1.0)), hash(float3(c, seed + 2.0))) * 0.7 + 0.15;
+    float d = length(g - c - o);
+    float b = step(0.72, h) * (h - 0.72) * 3.6;
+    float tw = 0.75 + 0.25 * sin(t * (1.0 + h * 3.0) + h * 40.0);
+    return mix(float3(1.0, 0.85, 0.7), float3(0.7, 0.85, 1.0), fract(h * 57.0)) * b * tw * (exp(-d * d * 260.0) + 0.12 * exp(-d * d * 30.0));
+}
+
+// Deep space seen in direction p.
+float3 space(float2 p) {
+    float2 d = float2(t * 0.012, t * -0.007);
+    float3 q = float3(p * 0.62 + d, 3.0 + t * 0.015);
+    float n = noise(q) * 0.55 + noise(q * 2.3 + 7.0) * 0.3 + noise(q * 5.1 + 3.0) * 0.15;
+    float m = noise(q * 0.8 + 21.0);
+    float cloud = smoothstep(0.42, 0.80, n);
+    float3 c = mix(cool, mix(hot, third, smoothstep(0.35, 0.65, m)), smoothstep(0.3, 0.75, noise(q * 1.1 + 40.0)));
+    float3 col = float3(0.004, 0.004, 0.012) + c * cloud * (0.10 + 0.55 * noise(q * 9.0)) * 0.55;
+    col += stars(p + d * 2.0, 7.0, 1.0) + stars(p + d * 4.0, 3.4, 5.0) * 1.5;
+    return col;
+}
+
+half4 main(float2 xy) {
+    float2 p = (xy - mid) / R;
+    float r = max(length(p), 0.0001);
+    float2 dir = p / r;
+
+    float3 col = float3(0.0);
+    float trans = 1.0;
+    float2 sky = p;
+    float sc = max(size, 0.001);
+    float2 ph = p / sc;
+    float rh = length(ph);
+
+    // ---- the black hole: light rays marched through glowing, turning gas
+    if (rh < 1.75 && size > 0.01) {
+        float roll = -0.42 + 0.16 * sin(t * 0.31);
+        float2 q = float2(cos(roll) * ph.x - sin(roll) * ph.y, sin(roll) * ph.x + cos(roll) * ph.y);
+        // the camera sweeps down from above as it forms, then drifts
+        float tilt = 1.27 + 0.11 * sin(t * 0.4) - 0.9 * (1.0 - smoothstep(0.1, 1.0, size));
+        float3 nrm = float3(0.0, sin(tilt), -cos(tilt));
+        float3 ax = float3(1.0, 0.0, 0.0);
+        float3 ay = cross(nrm, ax);
+        float3 pos = float3(q * 6.6, -9.5);
+        float3 vel = float3(0.0, 0.0, 1.0);
+        float h2 = dot(q, q) * 43.56;
+        float eaten = 0.0;
+        float jet = 0.10 + 1.1 * amp;
+        pos += vel * hash(float3(xy, 1.0)) * 0.3;          // hides the steps
+        for (int i = 0; i < 72; i++) {
+            float d2 = dot(pos, pos);
+            float d = sqrt(d2);
+            if (d < 1.03) { eaten = 1.0; break; }
+            if (pos.z > 9.5 || d2 > 200.0) { break; }
+            float hg = dot(pos, nrm);
+            float2 dq = float2(dot(pos, ax), dot(pos, ay));
+            float rr = length(dq);
+            float thick = 0.10 + 0.055 * rr;
+            float dt = clamp((d - 0.8) * 0.2, 0.05, 0.95);
+            if (rr < 7.0 && rr > 2.0) dt = min(dt, max(0.13, (abs(hg) - thick * 1.6) * 0.6));
+
+            float lay = hg / thick;
+            float lay2 = lay * lay;
+            if (rr > 2.25 && rr < 6.6 && lay2 < 5.0) {
+                float a = atan(dq.y, dq.x);
+                float w = a + 3.4 * log(rr) - spin;
+                float2 u = float2(cos(w), sin(w));
+                float n = noise(float3(u * 2.1, rr * 2.3 + hg)) * 0.55
+                        + noise(float3(u * 6.0, rr * 5.8 + hg * 3.0 + 9.0)) * 0.45;
+                float edge = smoothstep(2.3, 2.95, rr) * (1.0 - smoothstep(4.3, 6.6, rr));
+                float dens = edge * exp(-lay2) * smoothstep(0.34, 0.70, n);
+                if (dens > 0.003) {
+                    float k = clamp((rr - 2.6) / 3.7, 0.0, 1.0);
+                    float3 c = mix(float3(1.0, 0.96, 0.9), hot, smoothstep(0.0, 0.10, k));
+                    c = mix(c, mix(hot, cool, 0.6) * float3(1.25, 0.7, 1.05), smoothstep(0.26, 0.48, k));
+                    c = mix(c, cool, smoothstep(0.46, 0.70, k));
+                    c = mix(c, third, smoothstep(0.70, 0.98, k));
+                    // ridges facing the core catch its light: this is what makes it look wet and solid
+                    float ridge = noise(float3(u * 6.0, (rr - 0.16) * 5.8 + hg * 3.0 + 9.0));
+                    float gloss = pow(clamp((n - ridge) * 1.6 + 0.35, 0.0, 1.0), 3.0);
+                    float dop = 1.0 - 0.62 * dq.x / rr * sin(tilt);
+                    float glow = mix(2.3, 0.75, sqrt(k)) * dop * dop * (1.0 + 0.8 * amp);
+                    float body = smoothstep(0.38, 0.72, n);
+                    float3 e = c * c * glow * (0.10 + 0.75 * body * body + 1.5 * gloss) + mix(c, float3(1.0), 0.6) * gloss * gloss * 0.9 * dop;
+                    float op = 1.0 - exp(-dens * dt * 6.5);
+                    col += trans * e * op;
+                    trans *= 1.0 - op * 0.9;
+                }
+            }
+            // jets along the axis, surging with your voice
+            float along = abs(hg);
+            if (rr < 1.4 && along > 1.0) {
+                float wd = 0.16 + 0.075 * along;
+                float j = exp(-rr * rr / (wd * wd)) * smoothstep(1.0, 2.2, along) * exp(-along * 0.27) * (1.0 - smoothstep(4.5, 9.0, along));
+                j *= 0.55 + 0.9 * noise(float3(dq * 3.0, along * 1.5 - t * 7.0));
+                col += trans * mix(third, float3(1.0), 0.35 * exp(-rr * 6.0)) * j * jet * dt * 1.5;
+            }
+            vel += -1.5 * h2 * pos / (d2 * d2 * d) * dt;
+            pos += vel * dt;
+            if (trans < 0.02) { break; }
+        }
+        if (eaten > 0.5) {
+            trans = 0.0;
+        } else {
+            float2 e = pos.xy / 6.6;
+            float2 bent = float2(cos(roll) * e.x + sin(roll) * e.y, -sin(roll) * e.x + cos(roll) * e.y);
+            sky += (bent * sc - p) * (1.0 - smoothstep(1.0, 1.7, rh)) * (vel.z > 0.05 ? 1.0 : 0.0);
+        }
+        // the thin, sharp ring of trapped light
+        float ring = abs(rh - 0.405);
+        col += mix(hot, float3(1.0), 0.6) * (exp(-ring * 150.0) * 1.0 + exp(-ring * 26.0) * 0.14) * (0.8 + amp) * step(0.398, rh) * smoothstep(0.3, 0.9, size);
+    }
+    // light spilling into the dark around it
+    float grown = smoothstep(0.05, 0.8, size);
+    float2 fl = float2(cos(0.35) * p.x - sin(0.35) * p.y, sin(0.35) * p.x + cos(0.35) * p.y);
+    float outside = smoothstep(0.36, 0.52, rh);
+    col += (mix(hot, cool, clamp(r * 0.75, 0.0, 1.0)) * exp(-r * 2.6) * 0.20 + cool * exp(-r * 1.2) * 0.035)
+            * grown * (0.75 + 0.9 * amp) * outside;
+
+    // ---- the blast
+    float inside = 1.0 - smoothstep(wave * 0.86, wave * 1.0 + 0.001, r);
+    float x = (r - wave) / (0.07 + 0.09 * wave);
+    float front = exp(-x * x) * force;
+    float3 burn = float3(0.0);
+    if (fire > 0.004) {
+        float a = atan(p.y, p.x) + (1.0 - fire) * 1.6 / (0.35 + r);
+        float2 u = float2(cos(a), sin(a));
+        float go = log(r + 0.05) * 2.2 - t * 2.8;
+        float3 b = float3(u * 1.7, go);
+        float w1 = noise(b), w2 = noise(b + 17.0);
+        float3 b2 = float3(u * 4.2, go * 1.7) + float3(w1, w2, w1) * 2.6;
+        float n = 1.0 - abs(noise(b2) * 2.0 - 1.0);
+        float n2 = 1.0 - abs(noise(b2 * 2.6 + 5.0) * 2.0 - 1.0);
+        float lit = 1.0 - abs(noise(b2 + float3(0.0, 0.0, 0.22)) * 2.0 - 1.0);
+        float fil = n * 0.62 + n2 * 0.38;
+        float cut = smoothstep(0.05, 0.75, r / max(wave, 0.05));
+        float puff = smoothstep(0.42 + 0.10 * cut, 0.92, fil) * inside * smoothstep(0.25, 0.6, w1 + 0.12);
+        float hue = clamp(w2 * 1.5 - 0.3 + (0.5 - cut) * 0.55, 0.0, 1.0);
+        float3 c = mix(third, cool, smoothstep(0.08, 0.32, hue));
+        c = mix(c, mix(hot, cool, 0.4) * float3(1.2, 0.45, 0.8), smoothstep(0.34, 0.54, hue));
+        c = mix(c, hot, smoothstep(0.56, 0.78, hue));
+        float gl = pow(clamp((n - lit) * 1.8 + 0.42, 0.0, 1.0), 2.5);
+        float core = exp(-r * 2.2);
+        burn = c * c * puff * (0.30 + 1.9 * gl + 1.2 * core) * 1.5 + mix(c, float3(1.0), 0.7) * puff * puff * gl * gl * 0.9;
+        burn *= smoothstep(0.44, 0.75, rh);
+        // sparks flung outward
+        float ang = atan(p.y, p.x) * 22.0;
+        float id = floor(ang);
+        float h = hash(float3(id, 3.0, 9.0));
+        float sr = wave * (0.45 + 0.62 * h);
+        float across = (fract(ang) - 0.5) * r * 0.29;
+        float tail = (sr - r) / (0.10 + 0.4 * wave * h);
+        burn += mix(hot, float3(1.0), 0.5) * exp(-across * across * 9000.0) * step(0.0, tail) * exp(-tail * 4.0) * step(0.35, h) * 1.3 * smoothstep(0.1, 0.5, r);
+        burn *= fire;
+    }
+    float thru = mix(trans, 1.0, 0.25 * fire);
+    col += thru * burn;
+    float rim = exp(-x * x * 14.0) * force;
+    col += third * front * 0.10 + mix(cool, hot, noise(float3(dir * 2.0, 2.0))) * front * front * 0.24 + mix(third, float3(1.0), 0.6) * rim * 0.5;
+    col += mix(hot, float3(1.0), 0.75) * flash * (exp(-r * 4.5) * 2.2 + 0.05 / (r + 0.05)
+            + 0.7 * exp(-abs(fl.y) * 34.0) * exp(-abs(fl.x) * 1.1));
+
+    // ---- what's behind: space inside the wave, your screen outside, bent and split where it passes
+    float3 bg = float3(0.0);
+    if (inside > 0.001) bg = space(sky) * inside;
+    float edgeAmt = hasScr * smoothstep(0.02, 0.2, front) * (1.0 - inside);
+    float3 seen = float3(0.0);
+    if (edgeAmt > 0.001) {
+        float2 push = -dir * front * 0.30;
+        seen = float3(scr.eval(mid + (p + push * 0.8) * R).r, scr.eval(mid + (p + push) * R).g, scr.eval(mid + (p + push * 1.2) * R).b);
+    }
+    float gas = clamp(1.0 - trans, 0.0, 1.0);
+    float hush = 0.62 * dark * max(force, smoothstep(0.0, 0.3, wave)) * (1.0 - inside);
+    seen *= (1.0 - hush) * (1.0 - 0.55 * min(1.0, front));
+    float cover = max(max(max(inside * dark, edgeAmt), gas), hush);
+    float vig = 1.0 - 0.35 * smoothstep(1.0, 3.2, r) * inside;
+
+    float3 lightOut = col + trans * bg * dark * vig;
+    // filmic curve: deep blacks, rich mids, highlights that roll to white
+    lightOut = lightOut * (2.51 * lightOut + 0.03) / (lightOut * (2.43 * lightOut + 0.59) + 0.14);
+    lightOut = clamp(lightOut, 0.0, 1.0) + trans * seen * edgeAmt;
+    lightOut += (hash(float3(xy, t)) - 0.5) * 0.012 * inside;
+    lightOut = clamp(lightOut, 0.0, 1.0);
+    float a = clamp(max(cover, max(lightOut.r, max(lightOut.g, lightOut.b))), 0.0, 1.0);
+    return half4(half3(lightOut), half(a));
+}
