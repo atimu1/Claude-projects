@@ -154,6 +154,7 @@ final class ScreenBtnTab {
                     : b.colorSrc == 1 ? "Picks up the main colors on the screen every couple of seconds and fades to them. The two colors below are used in the preview."
                     : b.colorSrc == 2 ? "Picks up the keyboard's colors while it's open. The two colors below are used until then."
                     : "Frosted, see-through glass with a bright rim. Gradient color 1 adds a faint tint.", 11, a.MUTED, false));
+            if (b.colorSrc == 1 || b.colorSrc == 2) fx.addView(matchStatusView());
             fx.addView(a.text("Gradient color 1", 13, a.MUTED, false));
             fx.addView(a.colorSlider(b.c1, c -> { b.c1 = c; save(); }));
             fx.addView(a.text("Gradient color 2", 13, a.MUTED, false));
@@ -193,6 +194,42 @@ final class ScreenBtnTab {
                 .setPositiveButton("Delete", (d, w) -> { list.remove(b); sel = Math.max(0, sel - 1); save(); a.build(true); })
                 .setNegativeButton("Cancel", null).show(), false), MainActivity.weight(1));
         pane.addView(row);
+    }
+
+    /** A live line: what the last screen match picked, or why it couldn't. */
+    private View matchStatusView() {
+        LinearLayout row = new LinearLayout(a);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setPadding(0, a.dp(6), 0, a.dp(6));
+        View s1 = new View(a), s2 = new View(a);
+        TextView t = a.text("", 12, a.INK, false);
+        row.addView(s1, new LinearLayout.LayoutParams(a.dp(18), a.dp(18)));
+        row.addView(s2, new LinearLayout.LayoutParams(a.dp(18), a.dp(18)));
+        LinearLayout.LayoutParams tl = MainActivity.weight(1);
+        tl.setMargins(a.dp(8), 0, 0, 0);
+        row.addView(t, tl);
+        Runnable tick = new Runnable() {
+            @Override public void run() {
+                if (!row.isAttachedToWindow() && row.getParent() != null) return;
+                String st = ScreenButtons.matchStatus;
+                long ago = (System.currentTimeMillis() - ScreenButtons.matchAt) / 1000;
+                if (st == null) {
+                    t.setText("Matching: nothing yet. Is PyroPhone turned on in Accessibility settings, and this button switched on?");
+                    s1.setVisibility(View.GONE); s2.setVisibility(View.GONE);
+                } else if (ScreenButtons.matchOk) {
+                    t.setText("Matching: last colors picked " + ago + " s ago");
+                    s1.setVisibility(View.VISIBLE); s2.setVisibility(View.VISIBLE);
+                    s1.setBackgroundColor(ScreenButtons.matchTop);
+                    s2.setBackgroundColor(ScreenButtons.matchBottom);
+                } else {
+                    t.setText("Matching isn't working: " + st + " (" + ago + " s ago)");
+                    s1.setVisibility(View.GONE); s2.setVisibility(View.GONE);
+                }
+                row.postDelayed(this, 1000);
+            }
+        };
+        row.post(tick);
+        return row;
     }
 
     private String label(String code) {

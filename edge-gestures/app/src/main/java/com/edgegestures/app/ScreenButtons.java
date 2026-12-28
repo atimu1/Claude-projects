@@ -31,6 +31,20 @@ final class ScreenButtons {
     private final ExecutorService work = Executors.newSingleThreadExecutor();
     private boolean sampling, sampleBusy;
 
+    /** What matching last did, shown in the Screen Buttons tab so problems can be seen. */
+    static volatile String matchStatus = null;
+    static volatile long matchAt = 0;
+    static volatile int matchTop, matchBottom;
+    static volatile boolean matchOk;
+
+    private static void report(boolean ok, String msg, int top, int bottom) {
+        matchOk = ok;
+        matchStatus = msg;
+        matchAt = System.currentTimeMillis();
+        matchTop = top;
+        matchBottom = bottom;
+    }
+
     ScreenButtons(EdgeService svc, WindowManager wm) {
         this.svc = svc;
         this.wm = wm;
@@ -299,7 +313,8 @@ final class ScreenButtons {
                                 int[] c = colors;
                                 h.post(() -> {
                                     sampleBusy = false;
-                                    if (c == null) return;
+                                    if (c == null) { report(false, "Got a screenshot but couldn't read its colors", 0, 0); return; }
+                                    report(true, "Matched", c[0], c[1]);
                                     for (ScreenBtn b : list) {
                                         if (b.colorSrc != src) continue;
                                         ScreenBtnView v = pics.get(b.id);
@@ -309,10 +324,22 @@ final class ScreenButtons {
                             });
                         }
 
-                        @Override public void onFailure(int errorCode) { sampleBusy = false; }
+                        @Override public void onFailure(int errorCode) {
+                            sampleBusy = false;
+                            String why;
+                            switch (errorCode) {
+                                case 1: why = "The phone hasn't given PyroPhone screenshot access yet. Turn PyroPhone off and back on in Accessibility settings."; break;
+                                case 3: why = "Screenshots asked too often (will retry)"; break;
+                                case 4: why = "The screen can't be captured right now (will retry)"; break;
+                                case 2: why = "The phone's screenshot service had an error (will retry)"; break;
+                                default: why = "Screenshot refused (code " + errorCode + ")";
+                            }
+                            report(false, why, 0, 0);
+                        }
                     });
         } catch (RuntimeException e) {
             sampleBusy = false;
+            report(false, "Screenshot failed: " + e.getClass().getSimpleName(), 0, 0);
         }
     }
 
