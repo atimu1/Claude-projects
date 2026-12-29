@@ -10,6 +10,7 @@
     {"tag": "overlay-switch", "apk": "OverlaySwitch.apk", "package": "com.overlayswitch.app", "name": "Overlay Switch"},
     {"tag": "five-g-switch",  "apk": "FiveGSwitch.apk",   "package": "com.fivegswitch.app",   "name": "5G Switch"},
     {"tag": "fan-switch",     "apk": "FanSwitch.apk",     "package": "com.fanswitch.app",     "name": "Fan Switch"},
+    {"tag": "tuesday-saver",  "apk": "TuesdaySaver.apk",  "package": "com.tuesdaysaver.app",  "name": "Tuesday Saver"},
     {"tag": "update-all",     "apk": "UpdateAll.apk",     "package": "com.updateall.app",     "name": "Update All"}
   ]
 }

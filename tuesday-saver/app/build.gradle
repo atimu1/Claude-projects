@@ -1,0 +1,39 @@
+plugins {
+    id 'com.android.application'
+}
+
+android {
+    namespace 'com.tuesdaysaver.app'
+    compileSdk 35
+
+    defaultConfig {
+        applicationId 'com.tuesdaysaver.app'
+        minSdk 31
+        targetSdk 35
+        versionCode((project.findProperty('vc') ?: '1') as Integer)
+        versionName '1.0'
+    }
+
+    // Fixed key so each new build installs over the previous one.
+    signingConfigs {
+        debug {
+            storeFile file('tuesdaysaver.keystore')
+            storePassword 'tuesdaysaver'
+            keyAlias 'tuesdaysaver'
+            keyPassword 'tuesdaysaver'
+        }
+    }
+
+    buildTypes {
+        // This app reads another app's screen, so nothing may attach to it and read it.
+        debug { debuggable false }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}
+
+dependencies {
+}

@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Tuesday Saver</string>
+    <string name="widget_name">T-Mobile Tuesdays</string>
+    <string name="widget_desc">Perks saved this week and what\'s coming next Tuesday</string>
+    <string name="service_desc">Opens T-Life on Tuesdays and taps Save on each perk. It reads the screen only while a run is going, and only T-Life\'s. Nothing leaves your phone.</string>
+</resources>
