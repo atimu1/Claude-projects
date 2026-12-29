@@ -232,17 +232,43 @@ public class EdgeService extends AccessibilityService
                 if (w.getType() == AccessibilityWindowInfo.TYPE_INPUT_METHOD) {
                     Rect r = new Rect();
                     w.getBoundsInScreen(r);
-                    if (r.height() > dp(60)) found = r;
+                    // the biggest one is the keyboard; key previews and popups are their own small windows
+                    if (r.height() > dp(60) && (found == null || r.width() * r.height() > found.width() * found.height())) found = r;
                 }
             }
         } catch (RuntimeException ignored) { }
         boolean changed = (found == null) != (keyboard == null)
                 || (found != null && !found.equals(keyboard));
-        if (changed) {
-            keyboard = found;
-            if (found == null) typing = false;
-            layoutAll();
+        if (!changed) { h.removeCallbacks(applyKb); pendingKb = null; return; }
+        // While typing, the keyboard's top edge can bob for a moment (a key preview or the suggestion
+        // strip changing). Small moves of the top only count once they last, so things above the
+        // keyboard don't jump with every key press. Opening, closing and big changes apply at once.
+        boolean small = found != null && keyboard != null && found.bottom == keyboard.bottom
+                && Math.abs(found.top - keyboard.top) < dp(120);
+        if (small) {
+            if (pendingKb == null || !pendingKb.equals(found)) {
+                pendingKb = found;
+                h.removeCallbacks(applyKb);
+                h.postDelayed(applyKb, 600);
+            }
+            return;
         }
+        h.removeCallbacks(applyKb);
+        pendingKb = null;
+        setKeyboard(found);
+    }
+
+    private Rect pendingKb;
+    private final Runnable applyKb = () -> {
+        Rect r = pendingKb;
+        pendingKb = null;
+        if (r != null) setKeyboard(r);
+    };
+
+    private void setKeyboard(Rect found) {
+        keyboard = found;
+        if (found == null) typing = false;
+        layoutAll();
     }
 
     // ---- strips
