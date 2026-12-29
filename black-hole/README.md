@@ -8,4 +8,5 @@ Hold a floating button, talk, and a black hole swallows what you say and leaves 
 - Effects, all adjustable: earthquake that breaks the screen into flying pieces, rumble, lightning, embers, meteors, voice rings, color drift.
 - Speech → text with Groq Whisper; text → points with Groq gpt-oss. Say "urgent", "today", "soon" or "later" to set the level. Recordings are kept and retried if there's no connection.
 - Widget: the list, urgency pills you tap to change, ✓ to finish, and Talk. Works in PyroPhone's side panels.
+- Notes: named sections of ideas in the Update tab, with notes you can cross off.
 - Needs Android 13+. Install from the `black-hole` release; later updates: Update tab.

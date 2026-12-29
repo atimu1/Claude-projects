@@ -62,7 +62,9 @@ public class MainActivity extends Activity implements SharedPreferences.OnShared
     private boolean updateReady, busy;
     private ScreenBtnView preview;
     private final Runnable rebuild = () -> build(true);
-    private Tasks.Task undo;
+    private Runnable undo;
+    /** Half-typed notes, so nothing is lost when the page redraws. */
+    private final java.util.HashMap<String, String> drafts = new java.util.HashMap<>();
     private final Runnable forget = () -> { undo = null; if (!busy) status.setVisibility(View.GONE); };
 
     @Override
@@ -70,14 +72,18 @@ public class MainActivity extends Activity implements SharedPreferences.OnShared
         super.onCreate(b);
         p = Look.get(this);
         newLevel = p.getInt("def_level", 2);
-        if (b != null) tab = b.getInt("tab");
+        if (b != null) {
+            tab = b.getInt("tab");
+            Bundle d = b.getBundle("drafts");
+            if (d != null) for (String k : d.keySet()) drafts.put(k, d.getString(k));
+        }
         getWindow().setDecorFitsSystemWindows(false);
         route(getIntent());
         build(false);
         Tasks.prefs(this).registerOnSharedPreferenceChangeListener(this);
         new Thread(() -> {
             boolean r = Updater.latestVersion() > Updater.currentVersion(this);
-            runOnUiThread(() -> { if (r) { updateReady = true; build(true); } });
+            runOnUiThread(() -> { if (r) { updateReady = true; if (!typing()) build(true); } });
         }).start();
     }
 
@@ -87,7 +93,13 @@ public class MainActivity extends Activity implements SharedPreferences.OnShared
         else if ("list".equals(page)) tab = 0;
     }
 
-    @Override protected void onSaveInstanceState(Bundle o) { super.onSaveInstanceState(o); o.putInt("tab", tab); }
+    @Override protected void onSaveInstanceState(Bundle o) { 
+        super.onSaveInstanceState(o);
+        o.putInt("tab", tab);
+        Bundle d = new Bundle();
+        for (java.util.Map.Entry<String, String> e : drafts.entrySet()) d.putString(e.getKey(), e.getValue());
+        o.putBundle("drafts", d);
+    }
 
     @Override
     protected void onResume() {
@@ -149,8 +161,8 @@ public class MainActivity extends Activity implements SharedPreferences.OnShared
             line.setBackground(round(i == tab ? ACCENT : 0, 2));
             t.addView(line, new LinearLayout.LayoutParams(dp(28), dp(3)));
             t.setOnClickListener(v -> {
-                if (n == 4) update();
-                else { tab = n; build(false); }
+                tab = n;
+                build(false);
             });
             tabs.addView(t, new LinearLayout.LayoutParams(0, -2, i == 2 ? 1.4f : 1));
         }
@@ -162,9 +174,9 @@ public class MainActivity extends Activity implements SharedPreferences.OnShared
         status.setVisibility(msg == null ? View.GONE : View.VISIBLE);
         status.setOnClickListener(v -> {
             if (undo == null) return;
-            Tasks.Task t = undo;
+            Runnable back = undo;
             forget.run();
-            Tasks.add(this, List.of(t));
+            back.run();
         });
         root.addView(status);
         scroll = new ScrollView(this);
@@ -176,6 +188,7 @@ public class MainActivity extends Activity implements SharedPreferences.OnShared
         if (tab == 1) button();
         else if (tab == 2) hole();
         else if (tab == 3) setup();
+        else if (tab == 4) updatePage();
         else list();
         setContentView(root);
         if (getWindow().getInsetsController() != null) getWindow().getInsetsController().setSystemBarsAppearance(bars, android.view.WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS);
@@ -302,7 +315,8 @@ public class MainActivity extends Activity implements SharedPreferences.OnShared
         del.setContentDescription("Delete " + t.text);
         ed.setOnClickListener(v -> editTask(t));
         del.setOnClickListener(v -> {
-            undo = Tasks.delete(this, t.id);
+            Tasks.Task gone = Tasks.delete(this, t.id);
+            undo = () -> { if (gone != null) Tasks.add(this, List.of(gone)); };
             say("Deleted · tap to undo");
             h.removeCallbacks(forget);
             h.postDelayed(forget, 6000);
@@ -749,6 +763,141 @@ public class MainActivity extends Activity implements SharedPreferences.OnShared
     }
 
     // ---- Update
+
+    private void updatePage() {
+        LinearLayout u = card();
+        Button go = btn(updateReady ? "Update now" : "Check for update", updateReady, v -> update());
+        u.addView(go);
+        u.addView(note("You have version " + Updater.versionName(this) + "."));
+        if (!updateReady && !busy) new Thread(() -> {   // look quietly while you're here
+            boolean newer = Updater.latestVersion() > Updater.currentVersion(this);
+            runOnUiThread(() -> {
+                if (!newer) return;
+                updateReady = true;
+                go.setText("Update now");
+                go.setBackground(round(ACCENT, 12));
+                go.setTextColor(Look.ink(ACCENT));
+            });
+        }).start();
+
+        TextView t = text("Notes", 18, INK, true);
+        t.setPadding(dp(2), dp(18), 0, 0);
+        col.addView(t);
+        col.addView(note("Tap the box to cross a note off. Tap a note to change or delete it."));
+        for (Notes.Section s : Notes.all(this)) notes(s);
+        col.addView(btn("＋ New section", false, v -> ask("New section", "Name, e.g. Watch ideas", "", false, name -> {
+            Notes.change(this, l -> l.add(Notes.section(name)));
+            build(true);
+        }, null)));
+    }
+
+    private void notes(Notes.Section s) {
+        LinearLayout c = card();
+        LinearLayout head = row();
+        int left = 0;
+        for (Notes.Note n : s.notes) if (!n.done) left++;
+        head.addView(text(s.name + (left > 0 ? " · " + left : ""), 16, ACCENT, true), w(1));
+        TextView ed = text("✎", 19, MUTED, false);
+        ed.setGravity(Gravity.CENTER);
+        ed.setContentDescription("Rename or delete " + s.name);
+        ed.setOnClickListener(v -> ask("Section", "Name", s.name, false, name -> {
+            Notes.in(this, s.id, x -> x.name = name);
+            build(true);
+        }, () -> {
+            int[] at = {0};
+            Notes.change(this, l -> {
+                for (int i = 0; i < l.size(); i++) if (l.get(i).id.equals(s.id)) { at[0] = i; l.remove(i); break; }
+            });
+            build(true);
+            undoable(() -> Notes.change(this, l -> l.add(Math.min(at[0], l.size()), s)));
+        }));
+        head.addView(ed, new LinearLayout.LayoutParams(dp(44), dp(44)));
+        c.addView(head);
+
+        for (int pass = 0; pass < 2; pass++) for (Notes.Note n : s.notes) if (n.done == (pass == 1)) c.addView(noteRow(s, n));   // crossed off ones sink
+
+        LinearLayout add = row();
+        EditText in = field("Add a note", drafts.getOrDefault(s.id, ""));
+        in.setSingleLine(false);
+        in.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_SENTENCES | InputType.TYPE_TEXT_FLAG_MULTI_LINE);
+        in.setMaxLines(6);
+        in.addTextChangedListener(new TextWatcher() {
+            public void beforeTextChanged(CharSequence q, int a, int b, int d) { }
+            public void onTextChanged(CharSequence q, int a, int b, int d) { }
+            public void afterTextChanged(Editable q) { drafts.put(s.id, q.toString()); }
+        });
+        add.addView(in, w(1));
+        Button ok = btn("Submit", true, v -> {
+            String x = in.getText().toString().trim();
+            if (x.isEmpty()) return;
+            drafts.remove(s.id);
+            Notes.in(this, s.id, k -> k.notes.add(Notes.note(x)));
+            build(true);
+        });
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(dp(92), -2);
+        lp.leftMargin = dp(8);
+        add.addView(ok, lp);
+        c.addView(add);
+    }
+
+    private View noteRow(Notes.Section s, Notes.Note n) {
+        LinearLayout r = row();
+        r.setGravity(Gravity.TOP);
+        android.widget.CheckBox box = new android.widget.CheckBox(this);
+        box.setChecked(n.done);
+        box.setButtonTintList(android.content.res.ColorStateList.valueOf(n.done ? ACCENT : MUTED));
+        box.setContentDescription((n.done ? "Bring back: " : "Cross off: ") + n.text);
+        box.setOnCheckedChangeListener((b, on) -> {
+            Notes.in(this, s.id, x -> { for (Notes.Note k : x.notes) if (k.id.equals(n.id)) k.done = on; });
+            h.post(rebuild);
+        });
+        r.addView(box, new LinearLayout.LayoutParams(dp(44), dp(44)));
+        TextView t = text(n.text, 15, n.done ? MUTED : INK, false);
+        if (n.done) t.setPaintFlags(t.getPaintFlags() | Paint.STRIKE_THRU_TEXT_FLAG);
+        t.setPadding(dp(2), dp(11), dp(4), dp(11));
+        t.setOnClickListener(v -> ask("Note", "", n.text, true, x -> {
+            Notes.in(this, s.id, q -> { for (Notes.Note k : q.notes) if (k.id.equals(n.id)) k.text = x; });
+            build(true);
+        }, () -> {
+            int[] at = {0};
+            Notes.in(this, s.id, q -> {
+                for (int i = 0; i < q.notes.size(); i++) if (q.notes.get(i).id.equals(n.id)) { at[0] = i; q.notes.remove(i); break; }
+            });
+            build(true);
+            undoable(() -> Notes.in(this, s.id, q -> q.notes.add(Math.min(at[0], q.notes.size()), n)));
+        }));
+        r.addView(t, w(1));
+        return r;
+    }
+
+    private void undoable(Runnable back) {
+        undo = () -> { back.run(); build(true); };
+        say("Deleted · tap to undo");
+        h.removeCallbacks(forget);
+        h.postDelayed(forget, 6000);
+    }
+
+    /** A small box to type in. delete = null leaves that button out. */
+    private void ask(String title, String hint, String now, boolean lines, Consumer<String> save, Runnable delete) {
+        EditText e = new EditText(this);
+        e.setHint(hint);
+        e.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_SENTENCES | (lines ? InputType.TYPE_TEXT_FLAG_MULTI_LINE : 0));
+        e.setText(now);
+        e.setSelection(now.length());
+        FrameLayout f = new FrameLayout(this);
+        f.setPadding(dp(20), dp(8), dp(20), 0);
+        f.addView(e);
+        AlertDialog.Builder b = new AlertDialog.Builder(this).setTitle(title).setView(f)
+                .setPositiveButton("Save", (d, i) -> {
+                    String x = e.getText().toString().trim();
+                    if (!x.isEmpty()) save.accept(x);
+                }).setNegativeButton("Cancel", null);
+        if (delete != null) b.setNeutralButton("Delete", (d, i) -> delete.run());
+        AlertDialog d = b.create();
+        d.getWindow().setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_VISIBLE);
+        d.show();
+        e.requestFocus();
+    }
 
     private void say(String s) {
         if (!s.startsWith("Deleted")) undo = null;
