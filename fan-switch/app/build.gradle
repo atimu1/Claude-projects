@@ -1,0 +1,41 @@
+plugins {
+    id 'com.android.application'
+}
+
+android {
+    namespace 'com.fanswitch.app'
+    compileSdk 35
+
+    defaultConfig {
+        applicationId 'com.fanswitch.app'
+        minSdk 31
+        targetSdk 35
+        versionCode((project.findProperty('vc') ?: '1') as Integer)
+        versionName '1.0'
+    }
+
+    // Fixed key so each new build installs over the previous one.
+    signingConfigs {
+        debug {
+            storeFile file('fanswitch.keystore')
+            storePassword 'fanswitch'
+            keyAlias 'fanswitch'
+            keyPassword 'fanswitch'
+        }
+    }
+
+    buildTypes {
+        // This app holds a thermostat login, so nothing may attach to it and read it.
+        debug { debuggable false }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}
+
+dependencies {
+    // Lets the sign-in page's script run before the page's own.
+    implementation 'androidx.webkit:webkit:1.12.1'
+}

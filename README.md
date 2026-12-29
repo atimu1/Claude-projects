@@ -9,4 +9,5 @@
 - [five-g-switch](five-g-switch): Quick Settings tile + widget that switches mobile data between 5G and 4G (via Shizuku). APK: Releases → five-g-switch.
 - [Enigmanifesicate](edge-gestures) (was Edge Gestures): button mapping with the screen on or off (flashlight and more, via Shizuku), edge panels, and custom edge-swipe gestures (Back, open apps, notifications…) in strips you size and color yourself; taps in a strip pass through to the keyboard or app underneath, and strips can hide or move above the keyboard. APK: Releases → edge-gestures.
 - [print-send](print-send): send a sliced print file from your phone straight to a Flashforge AD5X over Wi-Fi (LAN mode, no Flashforge app or account), with status, pause/cancel and a widget. APK: Releases → print-send.
+- [fan-switch](fan-switch): turns each Sensi thermostat's furnace fan on or off, from the app or a widget with one switch per thermostat. APK: Releases → fan-switch.
 - [update-all](update-all): updates every app in this repo with one tap or by itself, with a widget (silent via Shizuku). The apps it covers are listed in [apps.json](apps.json). APK: Releases → update-all.
