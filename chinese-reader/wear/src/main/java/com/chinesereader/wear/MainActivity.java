@@ -31,6 +31,7 @@ public class MainActivity extends Base {
     @Override
     protected void onCreate(Bundle b) {
         super.onCreate(b);
+        if (!getPackageManager().hasSystemFeature(PackageManager.FEATURE_WATCH)) { phoneWarning(); return; }
         build();
         if (Build.VERSION.SDK_INT >= 33
                 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
@@ -53,6 +54,26 @@ public class MainActivity extends Base {
         super.onNewIntent(i);
         setIntent(i);
         render();
+    }
+
+    /** The watch app was installed on a phone by mistake: point to the phone version. */
+    private void phoneWarning() {
+        LinearLayout col = new LinearLayout(this);
+        col.setOrientation(LinearLayout.VERTICAL);
+        col.setGravity(Gravity.CENTER);
+        int pad = Ui.dp(this, 28);
+        col.setPadding(pad, pad, pad, pad);
+        col.setBackgroundColor(0xFF000000);
+        col.addView(Ui.text(this, "This is the watch version", 22, Ui.INK, true));
+        col.addView(Ui.text(this, "It belongs on your Galaxy Watch. Install the phone version here instead; "
+                + "it replaces this one and keeps your settings.", 15, Ui.MUT, false), Ui.wrap(this, 10));
+        Button get = Ui.button(this, "Get the phone version", st.accent(), 16);
+        get.setOnClickListener(v -> {
+            try { startActivity(new Intent(Intent.ACTION_VIEW, android.net.Uri.parse(Updater.BASE + "ChineseReader.apk"))); }
+            catch (Exception ignored) { }
+        });
+        col.addView(get, Ui.wrap(this, 18));
+        setContentView(col);
     }
 
     private void build() {

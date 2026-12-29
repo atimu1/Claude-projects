@@ -220,7 +220,7 @@ public class MainActivity extends Activity {
         get.setOnClickListener(v -> {
             try { startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(Updater.BASE + "ChineseReaderWatch.apk"))); }
             catch (ActivityNotFoundException e) { watchStatus.setText("No browser found."); }
-            watchStatus.setText("First install: use the free Wear Installer 2 app (Play Store) with Wireless debugging turned on "
+            watchStatus.setText("Don't tap the downloaded file on your phone: it's for the watch. First install: use the free Wear Installer 2 app (Play Store) with Wireless debugging turned on "
                     + "in the watch's Developer options, and pick the downloaded ChineseReaderWatch.apk. After that, "
                     + "the watch app updates itself from its Settings screen.");
         });
