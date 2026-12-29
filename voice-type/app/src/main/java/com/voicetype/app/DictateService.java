@@ -86,6 +86,9 @@ public class DictateService extends AccessibilityService implements Panel.Listen
     private final SharedPreferences.OnSharedPreferenceChangeListener lookChanged = (sp, key) -> applyLook();
     private final Runnable reposition = this::reposition;
     private final SharedPreferences.OnSharedPreferenceChangeListener prefsChanged = (sp, key) -> {
+        if ("locked".equals(key) && prefs.locked() && !prefs.bubbleBottom() && prefs.bubbleY() == -1 && shown) {
+            prefs.setBubblePlace(lp.y, prefs.bubbleLeft());   // freeze it where it is right now
+        }
         if ("bubble_left".equals(key) || "bubble_y".equals(key) || "bubble_bottom".equals(key)
                 || "bottom_x".equals(key) || key == null) {
             if (!dragging) applySide();
@@ -577,7 +580,9 @@ public class DictateService extends AccessibilityService implements Panel.Listen
                         dragging = true;
                         main.removeCallbacks(hold);
                     }
-                    if (moved && prefs.bubbleBottom()) {     // bottom: slides left and right
+                    if (moved && prefs.locked()) {
+                        // locked: ignore the drag
+                    } else if (moved && prefs.bubbleBottom()) {     // bottom: slides left and right
                         int half = (screenW() - lp.width) / 2;
                         lp.x = Math.max(-half, Math.min(half, startX + Math.round(dx)));
                         update(bubble, lp);
@@ -596,7 +601,9 @@ public class DictateService extends AccessibilityService implements Panel.Listen
                 case MotionEvent.ACTION_UP:
                 case MotionEvent.ACTION_CANCEL:
                     main.removeCallbacks(hold);
-                    if (moved && prefs.bubbleBottom()) {
+                    if (moved && prefs.locked()) {
+                        dragging = false;               // a swipe on a locked bubble does nothing
+                    } else if (moved && prefs.bubbleBottom()) {
                         dragging = false;
                         prefs.setBottomX(lp.x);
                     } else if (moved) {
@@ -641,7 +648,7 @@ public class DictateService extends AccessibilityService implements Panel.Listen
     /** Hold the bubble: choose the mode for next time without recording. */
     private void onHold() {
         if (recording || bubble.state() != BubbleView.IDLE) return;
-        panel.showPicker(prefs.mode(), true);
+        panel.showPicker(prefs.mode(), !prefs.locked());
         showPanel(true);
     }
 
@@ -698,6 +705,7 @@ public class DictateService extends AccessibilityService implements Panel.Listen
     /** Sliding the recording pill moves the whole bubble along its edge. */
     @Override
     public void onPanelDrag(float dx, float dy, boolean done) {
+        if (prefs.locked()) return;
         if (panelDragX == Integer.MIN_VALUE) { panelDragX = lp.x; panelDragY = lp.y; }
         dragging = !done;
         if (prefs.bubbleBottom()) {

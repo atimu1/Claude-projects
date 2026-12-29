@@ -282,6 +282,8 @@ public class MainActivity extends Activity {
                     Toast.LENGTH_LONG).show();
             showPage(PAGE_MAIN);
         }));
+        col.addView(toggle("🔒 Lock the bubble's position (no dragging or moving; it stays exactly where it is now)",
+                prefs.locked(), prefs::setLocked));
         sub("Snap to the middle");
         LinearLayout snap = row();
         snap.addView(button("◧ Left", false, v -> snapTo(0)), weight());

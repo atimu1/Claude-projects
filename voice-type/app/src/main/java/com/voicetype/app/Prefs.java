@@ -49,6 +49,10 @@ final class Prefs {
     int bottomX() { return p.getInt("bottom_x", 0); }
     void setBottomX(int x) { p.edit().putInt("bottom_x", x).apply(); }
 
+    /** Position locked: no dragging, no ✥ Move, and it stops following the text box. */
+    boolean locked() { return p.getBoolean("locked", false); }
+    void setLocked(boolean b) { p.edit().putBoolean("locked", b).apply(); }
+
     boolean alwaysShow() { return p.getBoolean("always", false); }
     void setAlwaysShow(boolean b) { p.edit().putBoolean("always", b).apply(); }
 
