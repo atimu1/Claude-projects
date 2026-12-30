@@ -1,0 +1,115 @@
+package com.edgegestures.app;
+
+import android.annotation.SuppressLint;
+import android.appwidget.AppWidgetHostView;
+import android.appwidget.AppWidgetProviderInfo;
+import android.content.Context;
+import android.graphics.Rect;
+import android.os.Handler;
+import android.os.Looper;
+import android.view.HapticFeedbackConstants;
+import android.view.MotionEvent;
+import android.view.View;
+import android.view.ViewConfiguration;
+import android.view.ViewGroup;
+import android.widget.FrameLayout;
+
+/**
+ * Holds a widget inside a panel and makes sure taps reach it: a tap is handed straight to the
+ * widget's tappable part (the normal route from an accessibility overlay was being lost), a press
+ * shows a little bounce, and a long press opens the widget app's info page.
+ */
+@SuppressLint("ViewConstructor")
+final class WidgetBox extends FrameLayout {
+    interface Info { void open(String pkg); }
+
+    private final View widget;
+    private final Info info;
+    private final Handler h = new Handler(Looper.getMainLooper());
+    private final int slop;
+    private float sx, sy;
+    private boolean moved, longDone;
+
+    WidgetBox(Context c, View widget, Info info) {
+        super(c);
+        this.widget = widget;
+        this.info = info;
+        slop = ViewConfiguration.get(c).getScaledTouchSlop();
+        addView(widget, new LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+    }
+
+    private String pkg() {
+        if (widget instanceof AppWidgetHostView) {
+            AppWidgetProviderInfo i = ((AppWidgetHostView) widget).getAppWidgetInfo();
+            if (i != null && i.provider != null) return i.provider.getPackageName();
+        }
+        return null;
+    }
+
+    private final Runnable longPress = () -> {
+        String p = pkg();
+        if (p == null || info == null) return;
+        longDone = true;
+        bounce(1f);
+        performHapticFeedback(HapticFeedbackConstants.LONG_PRESS);
+        info.open(p);
+    };
+
+    private void bounce(float to) {
+        animate().scaleX(to).scaleY(to).setDuration(110).start();
+    }
+
+    @Override
+    public boolean onInterceptTouchEvent(MotionEvent e) {
+        switch (e.getActionMasked()) {
+            case MotionEvent.ACTION_DOWN:
+                sx = e.getRawX();
+                sy = e.getRawY();
+                moved = false;
+                longDone = false;
+                bounce(0.97f);
+                h.postDelayed(longPress, 550);
+                return false;
+            case MotionEvent.ACTION_MOVE:
+                if (!moved && Math.hypot(e.getRawX() - sx, e.getRawY() - sy) > slop) {
+                    moved = true;
+                    h.removeCallbacks(longPress);
+                    bounce(1f);
+                }
+                return false;
+            case MotionEvent.ACTION_UP: {
+                h.removeCallbacks(longPress);
+                bounce(1f);
+                if (moved) return false;
+                if (longDone) return true;
+                View t = clickableAt(widget, Math.round(e.getRawX()), Math.round(e.getRawY()));
+                if (t == null) return false;   // lists and the like handle their own taps: let it through
+                t.performClick();
+                return true;   // handled here; the widget itself gets a cancel, so it isn't tapped twice
+            }
+            case MotionEvent.ACTION_CANCEL:
+                h.removeCallbacks(longPress);
+                bounce(1f);
+                return false;
+            default:
+                return false;
+        }
+    }
+
+    /** The deepest view under the point that has a tap action, or null. */
+    private static View clickableAt(View v, int rx, int ry) {
+        if (v.getVisibility() != VISIBLE) return null;
+        int[] loc = new int[2];
+        v.getLocationOnScreen(loc);
+        Rect r = new Rect(loc[0], loc[1], loc[0] + v.getWidth(), loc[1] + v.getHeight());
+        if (!r.contains(rx, ry)) return null;
+        if (v instanceof ViewGroup) {
+            ViewGroup g = (ViewGroup) v;
+            for (int i = g.getChildCount() - 1; i >= 0; i--) {
+                View found = clickableAt(g.getChildAt(i), rx, ry);
+                if (found != null) return found;
+            }
+        }
+        return v.hasOnClickListeners() && v.isEnabled() ? v : null;
+    }
+}

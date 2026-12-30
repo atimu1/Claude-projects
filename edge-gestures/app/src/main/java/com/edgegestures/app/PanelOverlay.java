@@ -622,7 +622,7 @@ final class PanelOverlay {
                     v.updateAppWidgetSize(null, (int) wDp, (int) hDp, (int) wDp, (int) hDp);
                 }
                 ResizeFrame rf = new ResizeFrame(svc, wd, this::saveSoon);
-                rf.addView(v, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+                rf.addView(new WidgetBox(svc, v, null), new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
                 LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
                         ViewGroup.LayoutParams.MATCH_PARENT, dp(wd[1]));
                 lp.setMargins(0, dp(4), 0, dp(6));
