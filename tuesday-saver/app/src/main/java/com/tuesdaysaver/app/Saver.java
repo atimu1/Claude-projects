@@ -303,22 +303,35 @@ public class Saver extends AccessibilityService implements Brain.Phone {
         sleep(500);
     }
 
+    /** Eases in and out, and rests before lifting so the page stops where it's put. */
     @Override
     public void drag(int fromY, int toY) {
         float x = getSystemService(android.view.WindowManager.class).getCurrentWindowMetrics().getBounds().width() / 2f;
-        Path a = new Path(), b = new Path();
-        a.moveTo(x, fromY);
-        a.lineTo(x, toY);
-        b.moveTo(x, toY);
-        b.lineTo(x, toY - 1);
-        GestureDescription.StrokeDescription go = new GestureDescription.StrokeDescription(a, 0, 600, true);
-        // Rest the finger before lifting, or the page would fly on by itself.
-        dispatchGesture(new GestureDescription.Builder().addStroke(go).build(), new GestureResultCallback() {
-            @Override public void onCompleted(GestureDescription g) {
-                dispatchGesture(new GestureDescription.Builder().addStroke(go.continueStroke(b, 0, 250, false)).build(), null, null);
-            }
+        int far = Math.abs(toY - fromY), steps = 8;
+        long each = Math.max(60, Math.min(130, 45 + far / 12));
+        java.util.concurrent.CountDownLatch done = new java.util.concurrent.CountDownLatch(1);
+        ui.post(() -> part(x, fromY, toY, 0, steps, each, null, done));
+        try { done.await(each * steps + 2500, java.util.concurrent.TimeUnit.MILLISECONDS); } catch (InterruptedException ignored) { }
+        sleep(350);
+    }
+
+    private void part(float x, int from, int to, int n, int steps, long each, GestureDescription.StrokeDescription last, java.util.concurrent.CountDownLatch done) {
+        boolean rest = n == steps;
+        Path p = new Path();
+        p.moveTo(x, ease(from, to, n, steps));
+        p.lineTo(x, rest ? to + 1 : ease(from, to, n + 1, steps));
+        long ms = rest ? 200 : each;
+        GestureDescription.StrokeDescription s = last == null ? new GestureDescription.StrokeDescription(p, 0, ms, true) : last.continueStroke(p, 0, ms, !rest);
+        boolean ok = dispatchGesture(new GestureDescription.Builder().addStroke(s).build(), new GestureResultCallback() {
+            @Override public void onCompleted(GestureDescription g) { if (rest) done.countDown(); else part(x, from, to, n + 1, steps, each, s, done); }
+            @Override public void onCancelled(GestureDescription g) { done.countDown(); }
         }, ui);
-        sleep(1200);
+        if (!ok) done.countDown();
+    }
+
+    private static float ease(int from, int to, int n, int steps) {
+        float t = n / (float) steps;
+        return from + (to - from) * t * t * (3 - 2 * t);
     }
 
     private boolean gesture(Path p, long ms) {

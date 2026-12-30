@@ -21,7 +21,7 @@ final class Brain {
         boolean tap(Item i);
         /** Down or up the page, or along a row. i may be null for the whole page. */
         void scroll(Item i, boolean sideways, boolean forward);
-        /** Drags the page up by exactly this much, with no fling. */
+        /** Drags the page by exactly this much, easing to a stop. */
         void drag(int fromY, int toY);
         void back();
         /** The Shell app's screen while it's in front, else null. */
@@ -354,8 +354,55 @@ final class Brain {
         return big;
     }
 
+    private static final int READY = 0, MOVED = 1, NEVER = 2;
+    private final Map<String, Integer> moves = new java.util.HashMap<>();
+
+    /**
+     * Only things that are completely on the screen, clear of the bars, get pressed. Anything else is scrolled to
+     * the middle first (MOVED: read the screen again). What's cut off reports a wrong size, so it can take a few goes.
+     */
+    private int focus(Item i, Item s, String id) {
+        int room = bottom - top, pad = Math.round(room * 0.015f);
+        for (Item up = i.parent; up != null; up = up.parent) if (row(up, s)) {
+            // Cut off at the side of a row: its turn comes when the row slides along.
+            int wide = i.w();
+            for (Item x : up.all()) if (x != i && x.click && x.h() > i.h() * 0.7f && x.h() < i.h() * 1.4f) wide = Math.max(wide, x.w());
+            if ((i.l <= up.l || i.r >= up.r) && i.w() < wide * 0.95f) return NEVER;
+        }
+        Item page = null;
+        for (Item up = i.parent; up != null && page == null; up = up.parent) if (up.scroll && up.h() > s.h() * 0.4f) page = up;
+        boolean low = i.b > bottom || (page != null && i.b >= page.b), high = i.t < top;
+        boolean fills = i.h() >= room - 2 * pad || (low && high);
+        if (!low && !high || fills && i.t <= top + pad && i.b >= bottom - pad) return READY;
+        int n = moves.merge(id, 1, Integer::sum);
+        if (n == 6) { log("never fully on screen: " + Rules.hide(id)); p.shot("SNAG could not bring a perk fully into view"); }
+        if (n > 5) return NEVER;
+        int by;
+        boolean cut = i.b >= s.b || (page != null && i.b >= page.b) || i.t <= s.t;
+        if (low) by = Math.min(cut ? Integer.MAX_VALUE : (i.t + i.b) / 2 - (top + bottom) / 2, i.t - top - Math.round(room * 0.06f));
+        else by = cut ? -Math.round(room * 0.4f) : Math.max((i.t + i.b) / 2 - (top + bottom) / 2, i.b - bottom + pad);
+        if (low && by < room * 0.04f) by = Math.max(pad, i.t - top);
+        by = Math.max(-Math.round(room * 0.6f), Math.min(Math.round(room * 0.6f), by));
+        if (by == 0) return READY;
+        int from = by > 0 ? Math.round(bottom - room * 0.15f) : Math.round(top + room * 0.15f);
+        p.drag(from, from - by);
+        p.sleep(500);
+        return MOVED;
+    }
+
     /** T-Life can reopen halfway down, or with a row halfway along. */
     private void rewind(int row) {
+        if (row < 0) {
+            // The Tuesdays button on top goes straight to the start of the section.
+            Item s = settle(3000);
+            if (s == null) return;
+            frame(s);
+            if (!sections.isEmpty()) for (Item i : s.all()) if (Rules.norm(i.text).equals("tuesdays") && i.b <= top) {
+                p.tap(i);
+                p.sleep(1200);
+                return;
+            }
+        }
         for (int n = 0; n < 15; n++) {
             Item s = settle(3000);
             if (s == null) return;
@@ -376,7 +423,7 @@ final class Brain {
 
     /** Handles everything on this part of the page. */
     private void visible() {
-        for (int guard = 0; guard < 40; guard++) {
+        for (int guard = 0; guard < 120; guard++) {
             Item s = settle(4000);
             if (s == null) s = recover(null);
             frame(s);
@@ -453,7 +500,13 @@ final class Brain {
             if (i.parent != null && Rules.norm(i.parent.text).equals(Rules.norm(i.text))) continue;
             Perk k = describe(i, s);
             if (k.name.isEmpty() && !sv) continue;
-            if (!seen.add("b:" + key(k))) continue;
+            if (seen.contains("b:" + key(k))) continue;
+            if (sv && !known.have.contains(key(k)) && !notWanted(all(k)) && !Rules.drawing(k.name + " " + k.detail)) {
+                int f = focus(i, s, "b:" + key(k));
+                if (f == MOVED) return true;
+                if (f == NEVER) continue;
+            }
+            seen.add("b:" + key(k));
             if (known.have.contains(key(k))) { skip(k); continue; }
             if (notWanted(all(k))) { other = k; otherSeen = "b:" + key(k); continue; }
             if (Rules.enter(i) || (!Rules.saved(i) && Rules.drawing(k.name + " " + k.detail))) { keep(k, Perk.DRAWING); return true; }
@@ -872,14 +925,27 @@ final class Brain {
     /** Opens a perk that shows no button on the list. */
     private boolean openOne(Item s) {
         if (cards >= MAX_CARDS) return false;
-        for (Item i : s.all()) {
-            if (!card(i, s)) continue;
+        // Top to bottom, so scrolling to one never carries an earlier one away.
+        List<Item> found = new ArrayList<>();
+        for (Item i : s.all()) if (card(i, s)) found.add(i);
+        found.sort((x, y) -> x.t - y.t);
+        for (Item i : found) {
+            if (i.texts().isEmpty()) {
+                if (banner(i, s)) return true;
+                continue;
+            }
             List<String> t = new ArrayList<>();
             for (String x : i.texts()) if (!Rules.nav(x) && !Rules.clock(x)) t.add(x);
             Perk k = perk(t, i.texts());
             String words = String.join(" ", t);
-            if (words.length() < 8 || k.name.isEmpty() || !seen.add("c:" + key(k))) continue;
+            if (words.length() < 8 || k.name.isEmpty() || seen.contains("c:" + key(k))) continue;
             if (Rules.never(words)) continue;
+            if (!known.have.contains(key(k)) && !notWanted(words) && !Rules.drawing(words)) {
+                int f = focus(i, s, "c:" + key(k));
+                if (f == MOVED) return true;
+                if (f == NEVER) continue;
+            }
+            seen.add("c:" + key(k));
             if (known.have.contains(key(k))) { skip(k); continue; }
             if (notWanted(words)) { other = k; otherSeen = "c:" + key(k); continue; }
             if (Rules.drawing(words)) { keep(k, Perk.DRAWING); return true; }
@@ -887,23 +953,27 @@ final class Brain {
             look(i, s, k);
             return true;
         }
-        // A picture with no words for screen readers, such as a big banner: its own page has the name.
-        for (Item i : s.all()) {
-            if (blanks >= MAX_BLANK) break;
-            if (!card(i, s) || !i.texts().isEmpty() || i.h() < s.h() * 0.08f || i.w() < s.w() * 0.4f) continue;
-            Item under = null;
-            for (Item x : s.all()) if (!x.text.isEmpty() && x.t >= i.b - 20 && x.t < bottom && (under == null || x.t < under.t)) under = x;
-            if (under == null) continue;
-            Perk pic = new Perk();
-            pic.id = "p:" + i.w() + "|" + Rules.norm(under.text);
-            if (!seen.add(pic.id)) continue;
-            if (known.have.contains(pic.id)) { skip(pic); continue; }
-            cards++;
-            blanks++;
-            look(i, s, pic);
-            return true;
-        }
         return false;
+    }
+
+    /** A picture with no words for screen readers, such as a big banner: its own page has the name. */
+    private boolean banner(Item i, Item s) {
+        if (blanks >= MAX_BLANK || i.h() < s.h() * 0.08f || i.w() < s.w() * 0.4f) return false;
+        Item under = null;
+        for (Item x : s.all()) if (!x.text.isEmpty() && x.t >= i.b - 20 && x.t < bottom && (under == null || x.t < under.t)) under = x;
+        if (under == null) return false;
+        Perk pic = new Perk();
+        pic.id = "p:" + i.w() + "|" + Rules.norm(under.text);
+        if (seen.contains(pic.id)) return false;
+        if (known.have.contains(pic.id)) { seen.add(pic.id); skip(pic); return false; }
+        int f = focus(i, s, pic.id);
+        if (f == MOVED) return true;
+        if (f == NEVER) return false;
+        seen.add(pic.id);
+        cards++;
+        blanks++;
+        look(i, s, pic);
+        return true;
     }
 
     private boolean card(Item i, Item s) {
@@ -958,6 +1028,13 @@ final class Brain {
         if (open) {
             Item w1 = settleChoice(o, d);
             if (w1 == null) { asked = true; turnedDown(k); toList(list, fresh); return; }
+            for (int n = 0; n < 4 && w1.b > d.b - d.h() * 0.02f; n++) {   // scroll the option fully into view first
+                p.drag(Math.round(d.t + d.h() * 0.7f), Math.round(d.t + d.h() * 0.45f));
+                Item again = settle(3000);
+                if (again == null) break;
+                d = again;
+                for (Item x : options(d, list)) if (label(x).equals(label(w1))) w1 = x;
+            }
             p.tap(w1);
             p.sleep(900);
             Item now = settle(3000), c = goAhead(now);

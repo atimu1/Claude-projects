@@ -38,7 +38,7 @@ public class BrainTest {
             if (sideways) { if (side < perks.length - 2) side++; }
             else if (style != 3 && off + 4 < perks.length) off = Math.min(off + 3, perks.length - 4);
         }
-        public void drag(int a, int b) { scroll(null, false, true); }
+        public void drag(int a, int b) { scroll(null, false, a > b); }
         void page(Item root) {
             String[] k = perks[open];
             Item pg = it("", false, 0, 300, 1000, 1900);
@@ -195,7 +195,9 @@ public class BrainTest {
             if (n.equals("apply rewards code")) { applied = true; loaded = t; return true; }
             if (n.equals("save to my stuff")) { saved.add(name(open)); return true; }
             if (i.node == null) throw new AssertionError("tapped " + n);
-            int r = (Integer) i.node; opened.add(name(r)); if (rows.get(r)[1].equals("other")) throw new AssertionError("left Tuesdays: " + n);
+            int r = (Integer) i.node; int y = ys.get(r) - off, e = y + Integer.parseInt(rows.get(r)[2]);
+            if (y < 346 || e > BAR) throw new AssertionError("pressed while partly off screen: " + n + " " + y + "-" + e);
+            opened.add(name(r)); if (rows.get(r)[1].equals("other")) throw new AssertionError("left Tuesdays: " + n);
             open = r; loaded = t; return true;
         }
     }
