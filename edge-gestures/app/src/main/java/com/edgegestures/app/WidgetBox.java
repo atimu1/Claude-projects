@@ -50,7 +50,13 @@ final class WidgetBox extends FrameLayout {
 
     private final Runnable longPress = this::onLong;
 
+    private boolean down;
+
     private void onLong() {
+        // Only while the finger is still down on this very widget, on screen. Swiping to the next panel
+        // takes this widget away mid-touch without telling it, and its timer used to fire anyway,
+        // opening this app's info while you were looking at a different widget.
+        if (!down || !isAttachedToWindow() || !isShown() || moved) return;
         String p = pkg();
         if (p == null || info == null) return;
         longDone = true;
@@ -75,7 +81,9 @@ final class WidgetBox extends FrameLayout {
                 sy = e.getRawY();
                 moved = false;
                 longDone = false;
+                down = true;
                 bounce(0.97f);
+                h.removeCallbacks(longPress);
                 h.postDelayed(longPress, holdMs);
                 break;
             case MotionEvent.ACTION_MOVE:
@@ -87,7 +95,9 @@ final class WidgetBox extends FrameLayout {
                 break;
             case MotionEvent.ACTION_UP:
             case MotionEvent.ACTION_CANCEL:
-                if (moved || e.getActionMasked() == MotionEvent.ACTION_CANCEL) { h.removeCallbacks(longPress); bounce(1f); }
+                down = false;
+                h.removeCallbacks(longPress);
+                bounce(1f);
                 break;
             default:
                 break;
@@ -118,6 +128,13 @@ final class WidgetBox extends FrameLayout {
             default:
                 return false;
         }
+    }
+
+    @Override
+    protected void onDetachedFromWindow() {
+        down = false;
+        h.removeCallbacks(longPress);
+        super.onDetachedFromWindow();
     }
 
     /** The deepest view under the point that has a tap action, or null. */
