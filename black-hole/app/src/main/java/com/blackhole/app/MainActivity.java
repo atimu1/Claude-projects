@@ -70,6 +70,7 @@ public class MainActivity extends Activity implements SharedPreferences.OnShared
     @Override
     protected void onCreate(Bundle b) {
         super.onCreate(b);
+        Health.watch(this);
         p = Look.get(this);
         newLevel = p.getInt("def_level", 2);
         if (b != null) {
@@ -104,7 +105,7 @@ public class MainActivity extends Activity implements SharedPreferences.OnShared
     @Override
     protected void onResume() {
         super.onResume();
-        if (tab == 0 || tab == 3) build(true);
+        if (tab != 4 && !typing()) build(true);
         Inbox.run(this, true);
     }
 
@@ -185,6 +186,7 @@ public class MainActivity extends Activity implements SharedPreferences.OnShared
         scroll.addView(col);
         root.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1));
         preview = null;
+        if (tab < 3 && Talk.missing(this) == null) health();
         if (tab == 1) button();
         else if (tab == 2) hole();
         else if (tab == 3) setup();
@@ -206,8 +208,36 @@ public class MainActivity extends Activity implements SharedPreferences.OnShared
 
     // ---- List
 
+    /** Says so, loudly, when the floating button isn't really running. */
+    private void health() {
+        int st = Health.state(this);
+        if (st == Health.STARTING) {
+            h.postDelayed(() -> { if (tab < 3 && !typing()) build(true); }, 4500);
+            return;
+        }
+        if (st == Health.RUNNING) return;
+        LinearLayout c = card();
+        GradientDrawable g = round(0x26FF5A5A, 14);
+        g.setStroke(dp(1), 0xFFFF6B6B);
+        c.setBackground(g);
+        c.addView(text(st == Health.OFF ? "The floating button is switched off" : "The floating button has stopped", 16, INK, true));
+        c.addView(text(st == Health.OFF ? "Your phone has Black Hole turned off in Accessibility settings, so the button can't show. Turn it on under Installed apps › Black Hole."
+                : "It's on in Accessibility settings, but it isn't running. Turn Black Hole off there, then on again.", 14, INK, false));
+        c.addView(btn("Open Accessibility settings", true, v -> startActivity(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))));
+        String why = Health.why(this);
+        if (!why.isEmpty()) {
+            boolean on = open.contains("why");
+            c.addView(btn(on ? "Hide details" : "Why did it stop?", false, v -> { if (!open.remove("why")) open.add("why"); build(true); }));
+            if (on) {
+                TextView t = text(why, 12, MUTED, false);
+                t.setTextIsSelectable(true);
+                c.addView(t);
+            }
+        }
+    }
+
     private void list() {
-        if (Talk.missing(this) != null || !BtnService.enabled(this)) {
+        if (Talk.missing(this) != null) {
             col.addView(btn("Finish the one-time setup ›", true, v -> { tab = 3; build(false); }));
         }
         int waiting = Inbox.waiting(this);
@@ -727,6 +757,15 @@ public class MainActivity extends Activity implements SharedPreferences.OnShared
         s.addView(note("Turn on Black Hole under Installed apps. If it's greyed out, open app info below, tap ⋮ › Allow restricted settings, and try again."));
         s.addView(btn("Open app info", false, v -> appInfo()));
         s.addView(note("If your phone switches it off by itself, open app info › Battery and let it run in the background."));
+        String why = Health.why(this);
+        if (!why.isEmpty()) {
+            s = section("why2", "Why it stopped", "The last times the phone closed Black Hole");
+            if (s != null) {
+                TextView t = text(why, 12, INK, false);
+                t.setTextIsSelectable(true);
+                s.addView(t);
+            }
+        }
         col.addView(note("Speech goes to Groq to become text and points. The list itself stays on this phone. Version " + Updater.versionName(this) + "."));
     }
 

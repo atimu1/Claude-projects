@@ -50,6 +50,7 @@ public class BtnService extends AccessibilityService implements SharedPreference
     @Override
     protected void onServiceConnected() {
         super.onServiceConnected();
+        Health.watch(this);
         shutdown();
         wm = (WindowManager) getSystemService(WINDOW_SERVICE);
         prefs = Look.get(this);
