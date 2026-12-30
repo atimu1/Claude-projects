@@ -18,12 +18,12 @@ final class Actions {
 
     static final String[] CODES = {
             "", "back", "home", "recents", "prev_app", "notifications", "quick_settings",
-            "split", "screenshot", "lock", "power", "flash", "camera", "assistant",
+            "split", "screenshot", "lock", "power", "flash", Tv.CODE, "camera", "assistant",
             "play_pause", "next_track", "prev_track", "mute", APP, PANEL};
     static final String[] LABELS = {
             "Nothing (pass touches through)", "Back", "Home", "Recent apps",
             "Previous app", "Notifications", "Quick settings", "Split screen",
-            "Screenshot", "Lock screen", "Power menu", "Flashlight on/off", "Camera", "Voice assistant",
+            "Screenshot", "Lock screen", "Power menu", "Flashlight on/off", Tv.NAME + " on/off", "Camera", "Voice assistant",
             "Play / pause", "Next track", "Previous track", "Mute / unmute media", "Open an app…", "Open an edge panel…"};
 
     private Actions() {}
@@ -78,6 +78,9 @@ final class Actions {
             Intent i = new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER).setComponent(cn);
             return c.getPackageManager().resolveActivity(i, 0) != null ? i : null;
         }
+        // this app has two icons (itself and the TV button); its plain name always means itself
+        if (c.getPackageName().equals(entry)) return new Intent(c, MainActivity.class)
+                .setAction(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER);
         return c.getPackageManager().getLaunchIntentForPackage(entry);
     }
 
@@ -108,6 +111,7 @@ final class Actions {
      * Then checks the app really came up; if not, explains the Honor setting that blocks it.
      */
     static boolean launchApp(Context c, String pkg) {
+        if (Tv.ENTRY.equals(pkg)) { Tv.toggle(c); return true; }   // a button, not a screen to open
         if (!canLaunch(c, pkg)) return false;
         // 1. through our own invisible screen (works even if the app is already running)
         try {
@@ -202,6 +206,7 @@ final class Actions {
             case "power":
                 s.performGlobalAction(AccessibilityService.GLOBAL_ACTION_POWER_DIALOG); break;
             case "flash": Torch.toggle(s); break;
+            case Tv.CODE: Tv.toggle(s); break;
             case "camera": open(s, new Intent(android.provider.MediaStore.INTENT_ACTION_STILL_IMAGE_CAMERA)); break;
             case "assistant": open(s, new Intent(Intent.ACTION_VOICE_COMMAND)); break;
             case "play_pause": media(s, android.view.KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE); break;

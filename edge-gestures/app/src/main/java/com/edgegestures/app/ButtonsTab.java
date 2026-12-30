@@ -25,13 +25,18 @@ import rikka.shizuku.Shizuku;
 /** The Button Mapping side of the app: what each button, tap and motion does, with the screen on and off. */
 final class ButtonsTab {
     private static final String[] TABS = {"Flashlight", "Volume down", "Volume up", "Both volumes", "Power",
-            "Back taps", "Motion", "Screen", "Other buttons", "Feel & setup"};
+            "Back taps", "Motion", "Screen", "Other buttons", "Feel & setup", "TV"};
+    /** The order the tabs are shown in: the two ready-made buttons first. */
+    private static final int[] ORDER = {0, 10, 1, 2, 3, 4, 5, 6, 7, 8, 9};
     private static final int LIGHT = 0, SETUP = 9;
+    static final int TV = 10;
 
     private final MainActivity a;
     int tab = LIGHT;
 
-    ButtonsTab(MainActivity a) { this.a = a; }
+    private final TvPane tv;
+
+    ButtonsTab(MainActivity a) { this.a = a; tv = new TvPane(a); }
 
     private Store store() { return a.store; }
 
@@ -45,7 +50,7 @@ final class ButtonsTab {
         all.setPadding(a.dp(4), a.dp(6), 0, a.dp(10));
         all.setOnCheckedChangeListener((b, c) -> store().setBool("btn_master", c));
         rail.addView(all);
-        for (int i = 0; i < TABS.length; i++) {
+        for (int i : ORDER) {
             final int t = i;
             int n = 0;
             if (i > LIGHT && i < SETUP) for (Btn b : Btn.group(store(), i)) n += count(b);
@@ -60,6 +65,7 @@ final class ButtonsTab {
     void pane(LinearLayout pane) {
         if (tab == LIGHT) { light(pane); return; }
         if (tab == SETUP) { setup(pane); return; }
+        if (tab == TV) { tv.pane(pane); return; }
         pane.addView(a.text(TABS[tab], 20, a.INK, true));
         String intro = intro();
         if (intro != null) pane.addView(a.text(intro, 12, a.MUTED, false));

@@ -2121,6 +2121,13 @@ public class MainActivity extends Activity {
             }
             return;
         }
+        if (i != null && i.getBooleanExtra("open_tv", false)) {
+            i.removeExtra("open_tv");
+            mode = BUTTONS;
+            buttonsTab.tab = ButtonsTab.TV;
+            h.post(() -> build(true));
+            return;
+        }
         if (i == null || !Updater.ACTION_STATUS.equals(i.getAction())) return;
         int st = i.getIntExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_FAILURE);
         if (st == PackageInstaller.STATUS_PENDING_USER_ACTION) {
