@@ -5,8 +5,8 @@
     android:targetCellWidth="1"
     android:targetCellHeight="1"
     android:resizeMode="horizontal|vertical"
-    android:updatePeriodMillis="0"
+    android:updatePeriodMillis="1800000"
     android:initialLayout="@layout/tv_widget"
     android:previewLayout="@layout/tv_widget"
     android:description="@string/tv_widget_desc"
-    android:widgetCategory="home_screen" />
+    android:widgetCategory="home_screen|keyguard" />

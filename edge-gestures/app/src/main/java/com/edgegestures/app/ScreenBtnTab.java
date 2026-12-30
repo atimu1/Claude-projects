@@ -66,6 +66,21 @@ final class ScreenBtnTab {
         LinearLayout head = new LinearLayout(a);
         head.setGravity(Gravity.CENTER_VERTICAL);
         head.addView(a.text(b.name, 20, a.INK, true), MainActivity.weight(1));
+        android.widget.Button test = a.button("Test", v -> {
+            if (b.tap == null || b.tap.isEmpty()) { android.widget.Toast.makeText(a, "Pick a Tap action first", android.widget.Toast.LENGTH_SHORT).show(); return; }
+            if (preview != null) preview.pressed();
+            if (Tv.CODE.equals(b.tap)) { Tv.toggle(a); return; }   // works without the service
+            EdgeService s = EdgeService.instance;
+            if (s == null) { android.widget.Toast.makeText(a, "Turn on " + Store.name(a) + " in Accessibility settings first", android.widget.Toast.LENGTH_LONG).show(); return; }
+            Actions.perform(s, b.tap);
+        }, false);
+        test.setMinWidth(0);
+        test.setMinimumWidth(0);
+        test.setPadding(a.dp(14), a.dp(4), a.dp(14), a.dp(4));
+        test.setContentDescription("Test: does what a tap on this button does");
+        LinearLayout.LayoutParams tlp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, a.dp(40));
+        tlp.setMargins(0, 0, a.dp(6), 0);
+        head.addView(test, tlp);
         head.addView(a.toggle(b.on ? "On" : "Off", b.on, c -> { b.on = c; save(); a.build(false); }));
         pane.addView(head);
 

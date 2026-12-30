@@ -375,6 +375,31 @@ final class AtvLink {
         }
     }
 
+    /** Asks whether the TV is on, without pressing anything: true on, false off. */
+    static boolean isOn(Id id, String host) throws IOException {
+        SSLSocket s = null;
+        boolean heard = false;
+        try {
+            try {
+                s = connect(id, host, REMOTE_PORT, 2500, 5000);
+                while (true) {
+                    byte[] m = read(s);
+                    heard = true;
+                    Object st = field(m, 40);
+                    if (st instanceof byte[]) return num((byte[]) st, 1) != 0;
+                    answer(s, m);
+                }
+            } catch (javax.net.ssl.SSLException e) {
+                throw new NotPaired(e);
+            } catch (java.io.EOFException | java.net.SocketException e) {
+                if (s != null && !heard) throw new NotPaired(e);
+                throw e;
+            }
+        } finally {
+            if (s != null) s.close();
+        }
+    }
+
     /** The key is already sent, so nothing that goes wrong here may look like a failure (a retry would undo it). */
     private static int after(SSLSocket s, boolean was) {
         try {

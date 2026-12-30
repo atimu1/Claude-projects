@@ -82,6 +82,8 @@ final class Tv {
             String brief = "TV";
             try {
                 int r = press(c);
+                if (r == 1 || r == 0) setState(c, r);
+                else H.postDelayed(() -> check(c), 2500);   // pressed, but the TV didn't say: ask it
                 say = r == 1 ? NAME + " on" : r == 0 ? NAME + " off" : NAME + ": power pressed";
                 brief = r == 1 ? "TV on" : r == 0 ? "TV off" : "Sent";
             } catch (AtvLink.NotPaired e) {
@@ -99,6 +101,39 @@ final class Tv {
                 H.postDelayed(() -> { if (!busy) show(c, null); }, 4000);
             });
         }).start();
+    }
+
+    /** Whether the TV is on as far as this phone knows: 1 on, 0 off, -1 not known. */
+    static int state(Context c) { return prefs(c).getInt("state", -1); }
+
+    static void setState(Context c, int s) {
+        prefs(c).edit().putInt("state", s).putLong("state_at", System.currentTimeMillis()).apply();
+        TvWidget.refresh(c);
+    }
+
+    private static volatile boolean checking;
+
+    /** Asks the TV whether it's on (nothing is pressed) and updates the widget. Quiet if it can't. */
+    static void check(Context any) {
+        Context c = any.getApplicationContext();
+        if (!paired(c) || busy || checking) return;
+        checking = true;
+        new Thread(() -> {
+            int s = -2;
+            try {
+                s = AtvLink.isOn(id(c), prefs(c).getString("host", "")) ? 1 : 0;
+            } catch (Exception ignored) { }
+            int r = s;
+            H.post(() -> {
+                checking = false;
+                if (r >= 0) setState(c, r);
+            });
+        }).start();
+    }
+
+    /** Checks again if what's known is more than a minute old. */
+    static void checkIfStale(Context c) {
+        if (System.currentTimeMillis() - prefs(c).getLong("state_at", 0) > 60_000) check(c);
     }
 
     private static void show(Context c, String s) {

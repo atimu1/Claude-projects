@@ -500,6 +500,7 @@ public class EdgeService extends AccessibilityService
     void openPanel(String id) {
         if (wm == null) return;
         if (panel == null) panel = new PanelOverlay(this, wm, store);
+        Tv.checkIfStale(this);   // so a TV widget in the panel shows the right color
         panelOver = foreground;
         panelAt = SystemClock.uptimeMillis();
         panel.open(id, lastSide);

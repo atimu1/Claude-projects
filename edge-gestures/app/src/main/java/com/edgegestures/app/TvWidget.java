@@ -17,7 +17,10 @@ public class TvWidget extends AppWidgetProvider {
     static final int COLOR = 0xFF2A7F76, SOLID = 90;
 
     @Override
-    public void onUpdate(Context c, AppWidgetManager m, int[] ids) { draw(c, m, ids); }
+    public void onUpdate(Context c, AppWidgetManager m, int[] ids) {
+        draw(c, m, ids);
+        Tv.check(c);   // every half hour (and when added): ask the TV whether it's on
+    }
 
     @Override
     public void onReceive(Context c, Intent i) {
@@ -34,19 +37,23 @@ public class TvWidget extends AppWidgetProvider {
         if (ids != null && ids.length > 0) draw(c, m, ids);
     }
 
+    static final int ON = 0xFF2EA35A, OFF = 0xFFD63B3B, UNKNOWN = 0xFF5D6670;
+
     private static void draw(Context c, AppWidgetManager m, int[] ids) {
         SharedPreferences p = Tv.prefs(c);
-        int color = p.getInt("color", COLOR), solid = p.getInt("solid", SOLID);
-        boolean lightBack = solid > 40 && Color.luminance(color) > 0.55f;
-        int ink = lightBack ? 0xFF1F2933 : 0xFFFFFFFF;
+        int solid = p.getInt("solid", SOLID);
+        int st = Tv.state(c);
+        int color = st == 1 ? ON : st == 0 ? OFF : UNKNOWN;   // green when the TV is on, red when it's off
         RemoteViews v = new RemoteViews(c.getPackageName(), R.layout.tv_widget);
-        v.setInt(R.id.back, "setColorFilter", color | 0xFF000000);
+        v.setInt(R.id.back, "setColorFilter", color);
         v.setInt(R.id.back, "setImageAlpha", Math.round(solid * 2.55f));
-        v.setInt(R.id.icon, "setColorFilter", ink);
-        v.setTextColor(R.id.label, ink);
-        String s = Tv.status;
-        v.setTextViewText(R.id.label, s == null ? "TV" : s);
-        v.setViewVisibility(R.id.label, View.VISIBLE);
+        v.setInt(R.id.icon, "setColorFilter", 0xFFFFFFFF);
+        String s = Tv.status;   // a word for a moment after a tap ("TV…", "No TV"); just the icon otherwise
+        v.setTextColor(R.id.label, 0xFFFFFFFF);
+        v.setTextViewText(R.id.label, s == null ? "" : s);
+        v.setViewVisibility(R.id.label, s == null ? View.GONE : View.VISIBLE);
+        v.setContentDescription(R.id.root, st == 1 ? "Living room TV is on. Tap to turn it off."
+                : st == 0 ? "Living room TV is off. Tap to turn it on." : "Living room TV on or off");
         // setup needs a screen, which Android lets a tapped widget open but not a background tap handler
         PendingIntent tap = Tv.paired(c)
                 ? PendingIntent.getBroadcast(c, 3, new Intent(c, TvWidget.class).setAction(ACTION_TV)
