@@ -13,9 +13,10 @@ X
 D=/data/data/$P/shared_prefs; U=$(adb shell stat -c %U /data/data/$P | tr -d '\r')
 adb shell mkdir -p $D; adb push look.xml $D/look.xml; adb shell chown -R $U:$U $D; adb shell restorecon -R $D
 adb logcat -c
+adb shell am start -W -n $P/.MainActivity; sleep 3   # a force-stopped app isn't allowed to run its service
 adb shell settings put secure enabled_accessibility_services $P/$P.BtnService
 adb shell settings put secure accessibility_enabled 1
-sleep 6
+sleep 6; echo "service pid: $(adb shell pidof $P)"; adb shell dumpsys accessibility | grep -iE 'bound|enabled|crashed' | head >> $OUT/steps.txt
 adb shell am start -a android.settings.SETTINGS; sleep 5
 S=$(adb shell wm size | grep -o '[0-9]*x[0-9]*' | tail -1); W=${S%x*}; H=${S#*x}
 adb exec-out screencap -p > $OUT/01_button.png
