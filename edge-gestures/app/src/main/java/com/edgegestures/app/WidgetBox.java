@@ -46,14 +46,16 @@ final class WidgetBox extends FrameLayout {
         return null;
     }
 
-    private final Runnable longPress = () -> {
+    private final Runnable longPress = this::onLong;
+
+    private void onLong() {
         String p = pkg();
         if (p == null || info == null) return;
         longDone = true;
         bounce(1f);
         performHapticFeedback(HapticFeedbackConstants.LONG_PRESS);
         info.open(p);
-    };
+    }
 
     private void bounce(float to) {
         animate().scaleX(to).scaleY(to).setDuration(110).start();
