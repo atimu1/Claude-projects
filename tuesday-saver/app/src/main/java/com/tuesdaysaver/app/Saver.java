@@ -127,7 +127,7 @@ public class Saver extends AccessibilityService implements Brain.Phone {
         overlay.working("Opening T-Life…", () -> stop = true);
         TuesdayWidget.redraw(this);
         new Thread(() -> {
-            Brain b = new Brain(this);
+            Brain b = new Brain(this, week, new Store(this).loaded(week));
             try {
                 b.run();
             } catch (RuntimeException e) {
@@ -188,14 +188,18 @@ public class Saver extends AccessibilityService implements Brain.Phone {
         return true;
     }
 
-    @Override
-    public Item screen() {
+    @Override public Item screen() { return look(false); }
+    @Override public Item shell() { return look(true); }
+
+    /** The front app's screen, if it's T-Life, or the Shell app when that's what is asked for. */
+    private Item look(boolean shell) {
         AccessibilityNodeInfo r = null;
         try {
             for (AccessibilityWindowInfo w : getWindows()) {
                 if (w.getType() != AccessibilityWindowInfo.TYPE_APPLICATION || w.isInPictureInPictureMode()) continue;
                 AccessibilityNodeInfo x = w.getRoot();
-                if (x != null && target.contentEquals(x.getPackageName() == null ? "" : x.getPackageName())) r = x;
+                String name = x == null || x.getPackageName() == null ? "" : x.getPackageName().toString();
+                if (shell ? name.startsWith("com.shell.") || name.contains("fuelrewards") : name.equals(target)) r = x;
                 break;   // the front app only
             }
         } catch (RuntimeException e) { return null; }

@@ -25,7 +25,8 @@ final class Store {
     private static JSONArray write(Collection<Perk> l) {
         JSONArray a = new JSONArray();
         try {
-            for (Perk k : l) a.put(new JSONObject().put("n", k.name).put("d", k.detail).put("e", k.ends).put("s", k.state));
+            for (Perk k : l) a.put(new JSONObject().put("n", k.name).put("d", k.detail).put("e", k.ends).put("s", k.state)
+                    .put("b", k.brand).put("o", k.offer).put("m", k.more).put("by", k.by).put("k", k.kind).put("c", k.cents).put("i", k.id));
         } catch (JSONException ignored) { }
         return a;
     }
@@ -36,13 +37,49 @@ final class Store {
             JSONArray a = new JSONArray(s);
             for (int i = 0; i < a.length(); i++) {
                 JSONObject o = a.getJSONObject(i);
-                out.add(new Perk(o.optString("n"), o.optString("d"), o.optString("e"), o.optString("s")));
+                Perk k = new Perk(o.optString("n"), o.optString("d"), o.optString("e"), o.optString("s"));
+                k.brand = o.optString("b");
+                k.offer = o.optString("o");
+                k.more = o.optString("m");
+                k.by = o.optString("by");
+                k.kind = o.optInt("k", -1);
+                k.cents = o.optInt("c");
+                k.id = o.optString("i");
+                out.add(k);
             }
         } catch (JSONException ignored) { }
         return out;
     }
 
     List<Perk> perks(LocalDate tuesday) { return read(p.getString("w:" + tuesday, "[]")); }
+
+    boolean loaded(LocalDate t) {
+        for (Perk k : perks(t)) if (Perk.LOADED.equals(k.more)) return true;
+        return false;
+    }
+
+    /** What you can still use, most important first: food, gas, 7-Eleven, the rest; soonest to run out first. */
+    List<Perk> live() {
+        LocalDate now = week(), today = LocalDate.now(Rules.NY);
+        List<Perk> out = new ArrayList<>();
+        for (LocalDate t : weeks()) for (Perk k : perks(t)) {
+            if (Perk.DRAWING.equals(k.state) || (k.by.isEmpty() ? !t.equals(now) : today.toString().compareTo(k.by) > 0)) continue;
+            out.add(k);
+        }
+        return sort(out);
+    }
+
+    static List<Perk> sort(List<Perk> l) {
+        l.sort((a, b) -> a.kind() != b.kind() ? a.kind() - b.kind() : (a.by.isEmpty() ? "9" : a.by).compareTo(b.by.isEmpty() ? "9" : b.by));
+        return l;
+    }
+
+    /** Next Tuesday's lineup from the repo's next.json, once somebody has posted it. */
+    List<Perk> next() { return week().plusWeeks(1).toString().equals(p.getString("nextFor", "")) ? sort(read(p.getString("next", "[]"))) : new ArrayList<>(); }
+    String nextFrom() { return p.getString("nextFrom", ""); }
+    void next(String tuesday, String from, List<Perk> l) {
+        p.edit().putString("nextFor", tuesday).putString("nextFrom", from).putString("next", write(l).toString()).apply();
+    }
 
     static int count(List<Perk> l, String state) {
         int n = 0;
@@ -60,19 +97,22 @@ final class Store {
     /** Adds a run's results to that Tuesday; a perk once seen as saved stays saved. */
     void finish(LocalDate tuesday, Brain b) {
         List<Perk> all = perks(tuesday);
-        for (Perk o : all) if (o.detail.isEmpty()) {   // from before cards were split into name and offer
+        for (Perk o : all) if (o.detail.isEmpty() && o.id.isEmpty()) {   // from before cards were split into name and offer
             String[] n = Rules.split(o.name);
             o.name = n[0];
             o.detail = n[1];
         }
         for (Perk k : b.perks.values()) {
             Perk old = null;
-            for (Perk o : all) if (o.name.equals(k.name) && o.detail.equals(k.detail)) old = o;
-            if (old == null) all.add(k);
-            else {
-                if (!Perk.SAVED.equals(old.state)) old.state = k.state;
-                if (old.ends.isEmpty()) old.ends = k.ends;
-            }
+            for (Perk o : all) if (o.id().equals(k.id())) old = o;
+            if (old != null) {   // the newer look knows more, but never forgets that it was saved or loaded
+                if (Perk.SAVED.equals(old.state)) k.state = old.state;
+                if (Perk.LOADED.equals(old.more)) k.more = old.more;
+                if (k.by.isEmpty()) k.by = old.by;
+                if (k.ends.isEmpty()) k.ends = old.ends;
+                if (k.brand.isEmpty()) { k.brand = old.brand; k.offer = old.offer; k.kind = old.kind; k.cents = old.cents; }
+                all.set(all.indexOf(old), k);
+            } else all.add(k);
         }
         SharedPreferences.Editor e = p.edit();
         if (!all.isEmpty()) e.putString("w:" + tuesday, write(all).toString());

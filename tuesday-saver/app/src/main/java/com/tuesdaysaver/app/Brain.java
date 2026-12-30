@@ -1,5 +1,6 @@
 package com.tuesdaysaver.app;
 
+import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -23,6 +24,8 @@ final class Brain {
         /** Drags the page up by exactly this much, with no fling. */
         void drag(int fromY, int toY);
         void back();
+        /** The Shell app's screen while it's in front, else null. */
+        Item shell();
         void sleep(long ms);
         long now();
         boolean stopped();
@@ -46,7 +49,13 @@ final class Brain {
     private int top, bottom, edge;
     private final Set<String> sections = new HashSet<>();
 
-    Brain(Phone p) { this.p = p; }
+    private final LocalDate week;
+    /** Shell's discount is already in the Shell app this week. */
+    private final boolean loaded;
+    private boolean declined, sevenSeen;
+    private Perk speedway;
+
+    Brain(Phone p, LocalDate week, boolean loaded) { this.p = p; this.week = week; this.loaded = loaded; }
 
     private static final class Halt extends RuntimeException {
         Halt(String m) { super(m, null, false, false); }
@@ -59,6 +68,7 @@ final class Brain {
             if (!p.open()) throw new Halt("T-Life isn't installed on this phone");
             findTuesdays();
             walk();
+            if (speedway != null && !sevenSeen) { speedway.more = Perk.CHOOSE; keep(speedway, Perk.YOU); }
             if (perks.isEmpty()) problem = "Didn't find any perks on T-Life's screen";
         } catch (Halt h) {
             problem = h.getMessage();
@@ -194,6 +204,8 @@ final class Brain {
             } else if (tried.contains("benefits") || tried.contains("status")) {
                 return;   // some versions show the perks right there
             } else {
+                // Left on some inner page: step back out of it.
+                if (step > 1 && named(s, "home") == null) p.back();
                 p.sleep(1500);
             }
         }
@@ -358,6 +370,7 @@ final class Brain {
 
     private static Perk perk(List<String> texts, List<String> all) {
         Perk k = new Perk();
+        // Pieces first; the page fills in the rest.
         k.ends = Rules.clip(Rules.ends(all), 50);
         for (String t : texts) {
             if (t.length() < 3 || Rules.clock(t) || (!k.ends.isEmpty() && t.startsWith(k.ends))) continue;
@@ -372,18 +385,21 @@ final class Brain {
                 break;
             }
         }
+        k.id = Rules.norm(k.name + "|" + k.detail);
         return k;
     }
 
-    private static String key(Perk k) { return Rules.norm(k.name + "|" + k.detail); }
+    private static String key(Perk k) { return k.id(); }
 
     private void keep(Perk k, String state) {
         k.state = state;
         if (k.name.isEmpty()) k.name = "A perk T-Life didn't name";
+        if (k.kind < 0) k.kind = Rules.kind(k.name + " " + k.detail);
+        if (k.kind == Perk.SNACK && Rules.seven(k.title() + " " + k.name + " " + k.what())) sevenSeen = true;
         Perk old = perks.get(key(k));
         if (old == null || !Perk.SAVED.equals(old.state)) perks.put(key(k), k);
-        log("perk " + state + ": " + Rules.hide(k.name));
-        if (Perk.SAVED.equals(state)) p.say("Saved: " + Rules.clip(k.name, 40));
+        log("perk " + state + ": " + Rules.hide(k.name) + " | " + Rules.hide(k.title()) + " | by " + k.by + " " + k.more);
+        if (Perk.SAVED.equals(state)) p.say("Saved: " + Rules.clip(k.title(), 40));
     }
 
     private boolean saveOne(Item s) {
@@ -395,6 +411,7 @@ final class Brain {
             Perk k = describe(i, s);
             if (k.name.isEmpty() && !sv) continue;
             if (!seen.add("b:" + key(k))) continue;
+            if (justSpeedway(k.name + " " + k.detail)) { speedway = k; continue; }
             if (Rules.enter(i) || (!Rules.saved(i) && Rules.drawing(k.name + " " + k.detail))) { keep(k, Perk.DRAWING); return true; }
             if (!sv) { keep(k, Perk.SAVED); return true; }
             press(i, s, k);
@@ -415,7 +432,7 @@ final class Brain {
                 if (again.size() == 1) ok = pressOnce(again.get(0), now);
             }
         }
-        keep(k, ok ? Perk.SAVED : Perk.UNSURE);
+        if (declined) turnedDown(k); else keep(k, ok ? Perk.SAVED : Perk.UNSURE);
         toList(list, null);
     }
 
@@ -423,15 +440,121 @@ final class Brain {
         check();
         int saves = saves(s).size(), saved = savedCount(s);
         log("press Save @" + i.l + "," + i.t);
+        declined = false;
+        boolean picked = false, sure = false;
         if (!p.tap(i)) return false;
-        for (int n = 0; n < 12; n++) {
+        for (int n = 0; n < 14; n++) {
             p.sleep(450);
             check();
             Item now = p.screen();
             if (now == null) continue;
+            if (!sure && asksToChoose(now)) {
+                sure = true;
+                dump("either-or", now);
+                String who = shorts(s) + " | " + shorts(now);
+                if (picked || (Rules.seven(who) && !Rules.speedway(who))) {
+                    p.say("Choosing 7-Eleven…");
+                    log("press Select");
+                    p.tap(named(now, "select", "yes, select", "confirm", "continue"));
+                    n = 0;
+                    continue;
+                }
+                declined = true;
+                Item no = named(now, "cancel");
+                if (no != null) p.tap(no); else p.back();
+                p.sleep(700);
+                return false;
+            }
+            if (!picked && !sure) {
+                Item seven = sevenOption(now);
+                if (seven != null) { picked = true; log("pick 7-Eleven"); p.tap(seven); n = 0; continue; }
+            }
             if (savedCount(now) > saved && (saves(now).size() < saves || savedText(now))) return true;
         }
         return false;
+    }
+
+    /** "Are you sure? Once you tap Select the other option will no longer be available." */
+    private static boolean asksToChoose(Item s) {
+        if (named(s, "select", "yes, select", "confirm", "continue") == null) return false;
+        for (Item i : s.all()) {
+            String n = Rules.norm(i.text);
+            if (n.contains("other option") || n.contains("no longer be available")) return true;
+        }
+        return false;
+    }
+
+    /** Titles and buttons, without the long terms, which can name anybody. */
+    private static String shorts(Item s) {
+        StringBuilder b = new StringBuilder();
+        for (String t : s.texts()) if (t.length() < 90) b.append(t).append(" | ");
+        return b.toString();
+    }
+
+    private static boolean justSpeedway(String s) { return Rules.speedway(s) && !Rules.seven(s); }
+
+    /** Where 7-Eleven and Speedway are offered side by side, the 7-Eleven one. */
+    private static Item sevenOption(Item s) {
+        Item seven = null, speed = null;
+        for (Item i : s.all()) {
+            if (!i.click || i.h() > s.h() * 0.45f) continue;
+            String t = String.join(" ", i.texts());
+            if (t.length() > 160) continue;
+            if (Rules.seven(t) && !Rules.speedway(t) && seven == null) seven = i;
+            if (justSpeedway(t)) speed = i;
+        }
+        return speed == null ? null : seven;
+    }
+
+    private void turnedDown(Perk k) {
+        if (justSpeedway(k.title() + " " + k.name + " " + k.what())) { speedway = k; log("left Speedway alone"); return; }
+        k.more = Perk.CHOOSE;
+        keep(k, Perk.YOU);
+    }
+
+    // ---- Shell: Redeem in T-Life opens the Shell app, which adds the discount by itself; sometimes it takes a second try
+
+    private static final java.util.regex.Pattern GOOD = java.util.regex.Pattern.compile(
+            "\\b(success(ful(ly)?)?|congrat\\w*|you're all set|has been (added|applied|redeemed)|(code|reward|offer|savings|discount) (was )?(added|applied|accepted)|already (been )?(used|redeemed|added|applied|claimed))\\b");
+    private static final java.util.regex.Pattern BAD = java.util.regex.Pattern.compile("\\b(error|went wrong|try again|unable|couldn't|could not|invalid|failed)\\b");
+
+    private void shell(Perk k) {
+        k.more = Perk.RETRY;
+        for (int go = 0; go < 3; go++) {
+            p.say(go == 0 ? "Sending the gas discount to Shell…" : "Trying Shell again…");
+            Item d = settle(6000), b = null;
+            if (d == null) { p.open(); p.sleep(2000); d = settle(6000); }
+            if (d == null) return;
+            for (Item i : d.all()) if (Rules.redeem(i)) b = i;
+            if (b == null) { dump("Shell, no Redeem", d); return; }
+            log("press " + Rules.norm(b.text));
+            p.tap(b);
+            boolean came = false, good = false, bad = false;
+            for (int n = 0; n < 26 && !good && !bad; n++) {
+                p.sleep(700);
+                check();
+                Item s = p.shell();
+                if (s == null) {
+                    if (came) break;
+                    // T-Life may show the code first, with another Redeem on it.
+                    Item t = n == 6 || n == 13 ? p.screen() : null;
+                    if (t != null) for (Item i : t.all()) if (Rules.redeem(i)) { p.tap(i); break; }
+                    continue;
+                }
+                came = true;
+                for (String t : s.texts()) {
+                    good |= GOOD.matcher(Rules.norm(t)).find();
+                    bad |= BAD.matcher(Rules.norm(t)).find();
+                }
+                if (good || bad || n == 25) dump("Shell app", s);
+            }
+            if (came) { k.more = Perk.OPENED; p.sleep(1200); }
+            log("Shell: opened " + came + ", good " + good + ", bad " + bad);
+            p.open();
+            p.sleep(1800);
+            if (good) { k.more = Perk.LOADED; return; }
+            if (bad) k.more = Perk.RETRY;
+        }
     }
 
     private static boolean savedText(Item s) {
@@ -486,6 +609,7 @@ final class Brain {
             String words = String.join(" ", t);
             if (words.length() < 8 || k.name.isEmpty() || !seen.add("c:" + key(k))) continue;
             if (Rules.never(words)) continue;
+            if (justSpeedway(words)) { speedway = k; continue; }   // 7-Eleven is the one to keep
             if (Rules.drawing(words)) { keep(k, Perk.DRAWING); return true; }
             cards++;
             look(i, s, k);
@@ -545,10 +669,31 @@ final class Brain {
         }
         boolean page = overlap(list, w) < 0.6f;
         if (k.ends.isEmpty()) k.ends = Rules.clip(Rules.ends(d.texts()), 50);
+        if (page) fill(k, d);
+        if (page && justSpeedway(k.brand + " " + k.offer)) { speedway = k; log("left Speedway alone"); toList(list, fresh); return; }
+        if (page && !decided(d, list)) {
+            Item seven = sevenOption(d);
+            if (seven != null) {
+                log("pick 7-Eleven");
+                boolean ok = pressOnce(seven, d);
+                Item now = settle(3000);
+                if (!ok && !declined && now != null && saves(now).size() == 1) ok = pressOnce(saves(now).get(0), now);
+                if (now != null) fill(k, now);
+                if (declined) turnedDown(k); else keep(k, ok ? Perk.SAVED : Perk.UNSURE);
+                toList(list, fresh);
+                return;
+            }
+        }
+        boolean gas = k.kind == Perk.GAS;
         List<Item> sv = saves(d);
         if (!sv.isEmpty() && (page || sv.size() > saves(s).size())) {
             // a sheet over the list is drawn last
-            keep(k, pressOnce(sv.get(sv.size() - 1), d) ? Perk.SAVED : Perk.UNSURE);
+            boolean ok = pressOnce(sv.get(sv.size() - 1), d);
+            if (declined) turnedDown(k);
+            else {
+                if (ok && gas && !loaded) load(k, d);
+                keep(k, ok ? Perk.SAVED : Perk.UNSURE);
+            }
         } else {
             boolean saved = false, redeem = false, enter = false;
             for (Item x : d.all()) {
@@ -557,11 +702,43 @@ final class Brain {
                 redeem |= Rules.redeem(x);
                 enter |= Rules.enter(x);
             }
-            if (saved) keep(k, Perk.SAVED);
+            if (gas && redeem) {
+                if (!loaded) load(k, d); else k.more = Perk.LOADED;
+                keep(k, Perk.SAVED);
+            } else if (saved) keep(k, Perk.SAVED);
             else if (enter) keep(k, Perk.DRAWING);
             else keep(k, Perk.YOU);
         }
         toList(list, fresh);
+    }
+
+    private void load(Perk k, Item d) {
+        shell(k);
+        if (Perk.LOADED.equals(k.more)) k.by = Rules.by(d.texts(), week, true);
+    }
+
+    /** Who it's from, the offer, the amount and the last day, from the perk's own page. */
+    private void fill(Perk k, Item d) {
+        List<String> t = new ArrayList<>();
+        for (Item x : d.all()) {
+            String s = x.text.trim();
+            if (s.length() >= 2 && s.length() <= 90 && !Rules.button(x) && !Rules.clock(s) && !Rules.norm(s).startsWith("save by") && !t.contains(s)) t.add(s);
+        }
+        if (!t.isEmpty() && t.get(0).length() <= 32) {
+            k.brand = t.get(0).replaceAll("[®™]", "").trim();
+            if (t.size() > 1) k.offer = t.get(1);
+        } else if (!t.isEmpty()) k.offer = t.get(0);
+        int kind = Rules.kind(k.name + " " + k.detail);
+        if (kind == Perk.OTHER) kind = Rules.kind(String.join(" | ", t));
+        k.kind = kind;
+        if (kind == Perk.GAS) {
+            List<String> all = new ArrayList<>();
+            all.add(k.name + " " + k.detail);
+            all.addAll(t);
+            all.addAll(d.texts());
+            k.cents = Rules.cents(all);
+        }
+        k.by = Rules.by(d.texts(), week, false);
     }
 
     /** Anything T-Life itself says is coming. */

@@ -21,7 +21,8 @@ final class Rules {
             "save this offer", "save this perk", "save this deal", "save for later", "save it", "save button", "add to my stuff");
     private static final Set<String> SAVED = set("saved", "saved to my stuff", "in my stuff", "view in my stuff", "added to my stuff",
             "go to my stuff", "see in my stuff", "already saved", "offer saved", "perk saved");
-    private static final Set<String> REDEEM = set("redeem", "redeem now", "redeem offer", "redeem perk", "get code", "view code");
+    private static final Set<String> REDEEM = set("redeem", "redeem now", "redeem offer", "redeem perk", "get code", "view code", "copy & redeem", "copy and redeem",
+            "copy code & redeem", "copy code and redeem", "redeem in shell app", "redeem in the shell app", "redeem again");
     private static final Set<String> ENTER = set("enter", "enter now", "enter to win", "play", "play now", "enter sweepstakes", "enter for a chance to win");
     private static final Set<String> LOGIN = set("log in", "login", "sign in", "log in with t-mobile id", "sign in with t-mobile id", "log in or sign up", "get started");
     private static final Set<String> POPUP = set("not now", "no thanks", "no, thanks", "maybe later", "skip", "dismiss", "remind me later", "got it", "close", "later");
@@ -39,7 +40,7 @@ final class Rules {
     private static Set<String> set(String... s) { return new HashSet<>(Arrays.asList(s)); }
 
     static String norm(String s) {
-        String n = s.toLowerCase(Locale.US).replace('’', '\'').replaceAll("\\s+", " ").trim();
+        String n = s.toLowerCase(Locale.US).replace('’', '\'').replaceAll("[\u2010\u2011\u2013]", "-").replace('\u00a0', ' ').replaceAll("[®™]", "").replaceAll("\\s+", " ").trim();
         return n.replaceAll("[.!]+$", "").replaceAll(",? (button|tab)$", "").trim();
     }
 
@@ -56,6 +57,70 @@ final class Rules {
     /** A countdown or bare number: changes by itself, so it says nothing about which screen this is. */
     static boolean clock(String s) { return CLOCK.matcher(norm(s)).matches(); }
     static boolean button(Item i) { return save(i) || saved(i) || redeem(i) || enter(i) || popup(i) || nav(i.text); }
+
+    // ---- what kind of perk, how much, and until when
+
+    private static final Pattern SNACK = Pattern.compile("\\b(7-+eleven|7 eleven|7-11|7-select|speedway|slurpee|big gulp)\\b");
+    private static final Pattern GAS = Pattern.compile("\\b(shell|fuel rewards|(per|a) gal(lon)?|/ ?gal(lon)?)\\b");
+    private static final Pattern FOOD = Pattern.compile("\\b(popeyes|qdoba|ihop|kfc|burger king|whopper|taco bell|wendy'?s|mcdonald'?s|little caesars|pizza|domino'?s|papa johns|"
+            + "dunkin'?|donuts?|doughnuts?|chipotle|panda express|subway|jersey mike'?s|firehouse subs|jimmy john'?s|arby'?s|sonic|dairy queen|dq|blizzard|panera|wingstop|"
+            + "buffalo wild wings|denny'?s|applebee'?s|chili'?s|krispy kreme|auntie anne'?s|cinnabon|jamba|starbucks|baskin|carl'?s jr|hardee'?s|del taco|el pollo loco|"
+            + "jack in the box|white castle|zaxby'?s|bojangles|church'?s|moe'?s|noodles|smoothies?|shake shack|shackburger|kung fu tea|celsius|"
+            + "burgers?|sandwich(es)?|chicken|tenders|nuggets|wraps?|fries|tacos?|burritos?|entr[eé]es?|pancakes?|pancoins|wings|ice cream|"
+            + "bowls?|meals?|breakfast|coffee|cookies?|pretzels?|bagels?|appetizers?|restaurants?|food|snacks?)\\b");
+    private static final Pattern NOT_FOOD = Pattern.compile("\\b(movie|print|photo|poster|canvas|ticket|subscription|stream|hotel|dog food|pet food)");
+    private static final Pattern CENTS = Pattern.compile("(?:\\$ ?0?\\.(\\d{2})|\\b0\\.(\\d{2})|\\b(\\d{1,2}) ?(?:¢|cents?))");
+    private static final Pattern DATE = Pattern.compile("\\b(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\\.? (\\d{1,2})(?:st|nd|rd|th)?\\b(?:,? (20\\d\\d))?|\\b(\\d{1,2})/(\\d{1,2})/(?:20)?(\\d\\d)\\b");
+    private static final String MONTHS = "janfebmaraprmayjunjulaugsepoctnovdec";
+
+    static int kind(String s) {
+        String n = norm(s);
+        if (SNACK.matcher(n).find()) return Perk.SNACK;
+        if (GAS.matcher(n).find()) return Perk.GAS;
+        return FOOD.matcher(n).find() && !NOT_FOOD.matcher(n).find() ? Perk.FOOD : Perk.OTHER;
+    }
+
+    static boolean seven(String s) { return norm(s).matches(".*\\b(7-+eleven|7 eleven|7-11|7-select)\\b.*"); }
+    static boolean speedway(String s) { return norm(s).contains("speedway"); }
+
+    /** Cents off a gallon: the first amount that isn't dollars. 0 if there is none. */
+    static int cents(Iterable<String> texts) {
+        for (String s : texts) {
+            Matcher m = CENTS.matcher(s);
+            while (m.find()) {
+                int c = Integer.parseInt(m.group(1) != null ? m.group(1) : m.group(2) != null ? m.group(2) : m.group(3));
+                if (c > 0 && c < 100) return c;
+            }
+        }
+        return 0;
+    }
+
+    /**
+     * The last full day a perk works, from the dates in its terms: the earliest one, since missing that one
+     * loses it, or the latest once it's loaded elsewhere. "January 5 at 4:59am" means January 4.
+     */
+    static String by(Iterable<String> texts, LocalDate week, boolean latest) {
+        LocalDate best = null;
+        for (String raw : texts) {
+            String s = norm(raw);
+            Matcher m = DATE.matcher(s);
+            while (m.find()) {
+                if (s.substring(Math.max(0, m.start() - 22), m.start()).matches(".*\\b(starting|starts|from|begins|beginning|after|between)\\b.*")) continue;
+                LocalDate d;
+                try {
+                    int mo = m.group(1) != null ? MONTHS.indexOf(m.group(1)) / 3 + 1 : Integer.parseInt(m.group(4));
+                    int day = Integer.parseInt(m.group(1) != null ? m.group(2) : m.group(5));
+                    String y = m.group(1) != null ? m.group(3) : "20" + m.group(6);
+                    d = LocalDate.of(y != null ? Integer.parseInt(y) : week.getYear(), mo, day);
+                    if (y == null && d.isBefore(week.minusDays(60))) d = d.plusYears(1);
+                } catch (RuntimeException e) { continue; }
+                if (s.substring(m.end(), Math.min(s.length(), m.end() + 26)).matches("[^\\d]*4:59(:59)? ?a.*")) d = d.minusDays(1);
+                if (d.isBefore(week) || d.isAfter(week.plusDays(200))) continue;
+                if (best == null || (latest ? d.isAfter(best) : d.isBefore(best))) best = d;
+            }
+        }
+        return best == null ? "" : best.toString();
+    }
 
     static String ends(Iterable<String> texts) {
         for (String s : texts) {

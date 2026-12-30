@@ -5,6 +5,7 @@ import java.util.*;
 
 /** Runs the tapping logic against pretend versions of T-Life. Run: test/run.sh */
 public class BrainTest {
+    static final LocalDate WEEK = LocalDate.of(2026, 12, 29);
     static int bad;
     static void ok(boolean b, String what) { System.out.println((b ? "ok   " : "FAIL ") + what); if (!b) bad++; }
 
@@ -23,6 +24,7 @@ public class BrainTest {
         public long now() { return t; }
         public boolean stopped() { return stop; }
         public void say(String s) { }
+        public Item shell() { return null; }
         public void back() { if (popup) popup = false; else if (!front) front = true; else if (open >= 0) open = -1; else front = false; }
         public void scroll(Item i, boolean sideways, boolean forward) {
             if (open >= 0) return;
@@ -80,6 +82,7 @@ public class BrainTest {
             if (n.equals("save") && dead) return true;
             if (n.equals("save") && open >= 0) { saved.add(open); return true; }
             if (n.equals("save")) { saved.add(find(i.parent.kids.get(0).text, i.parent.kids.get(1).text)); return true; }
+            if (n.equals("redeem") && open >= 0 && perks[open][0].equals("Shell")) return true;
             if (n.equals("redeem") || n.startsWith("enter")) throw new AssertionError("pressed " + n);
             if (!i.kids.isEmpty() && tab.equals("tuesdays") && open < 0) { open = find(i.kids.get(0).text, i.kids.get(1).text); if (vanish && open == 1) { front = false; open = -1; vanish = false; } }
             return true;
@@ -96,38 +99,46 @@ public class BrainTest {
         static final int H = 2376, TOP = 330, BAR = 2136;
         final List<String[]> rows = new ArrayList<>(); final List<Integer> ys = new ArrayList<>();
         final Set<String> saved = new TreeSet<>(), opened = new TreeSet<>(); int off, len, open = -1; long t, loaded; boolean front;
+        boolean ask, choosing; int inShell = -1, tries, failFirst = 1, redeemed; boolean speedwayPicked;
         void row(String text, String kind, int h) { rows.add(new String[]{text, kind, "" + h}); ys.add(len); len += h + 40; }
         Real() {
             len = 380;
             row("", "banner", 1300); row("Your Perks", "head", 60);
             for (String s : new String[]{"Fandango Stream, Rent a movie on us, 'Tis the season to stream.", "IHop, 3 free PanCoins®, Sweeten up your holiday.", "Popeyes, Free Chicken Wrap, With $2 purchase.",
-                    "7-Eleven, Free Hostess snack, Grab one.", "NOBULL, Save 40% sitewide, Train hard.", "BJ's, $10 membership, Stock up.", "Shell, $0.20 off per gallon, Every Tuesday.", "Atom, $5 movie ticket, Any movie."})
+                    "Speedway, Free snack, Grab one.", "Snack time, On us, Grab one.", "NOBULL, Save 40% sitewide, Train hard.", "BJ's, $10 membership, Stock up.", "Last call for bonus savings, Fill up, Every Tuesday.", "Atom, $5 movie ticket, Any movie."})
                 row(s + ", Tap for terms.", "save", 500);
             row("Win big, Enter for a chance to win $5,000, Good luck., Tap for terms.", "draw", 500);
             row("Travel", "head", 90); row("Hotels, Up to 40% off, Book it., Tap for terms.", "other", 700);
             row("Dining", "head", 90); row("Check out restaurants near you, Tap for a map of 20,000+ participating restaurants.", "other", 900);
             row("Entertainment", "head", 90); row("Catch Netflix on us, New movies and shows now streaming.", "other", 900);
         }
-        public boolean open() { front = true; return true; }
+        public boolean open() { front = true; inShell = -1; return true; }
         public void sleep(long ms) { t += ms; }
         public long now() { return t; }
         public boolean stopped() { return false; }
         public void say(String s) { }
-        public void back() { if (open >= 0) open = -1; else front = false; }
+        public Item shell() {
+            if (inShell < 0) return null;
+            Item root = it("", false, 0, 0, 1060, H); boolean done = t - loaded > 3000;
+            return root.add(it("Rewards", false, 0, 100, 500, 160)).add(it(!done ? "Loading" : tries <= failFirst ? "Something went wrong. Please try again." : "Your reward has been added", false, 0, 300, 900, 360));
+        }
+        public void back() { if (inShell >= 0) inShell = -1; else if (choosing) choosing = false; else if (open >= 0) open = -1; else front = false; }
         void to(int y) { off = Math.max(0, Math.min(len - BAR, y)); }
         public void scroll(Item i, boolean side, boolean fwd) { to(off + (fwd ? H : -H)); }
         public void drag(int a, int b) { if (open < 0) to(off + a - b); }
-        String name(int r) { return rows.get(r)[1].equals("banner") ? "Hero Donuts" : rows.get(r)[0].split(", ")[0]; }
+        String name(int r) { if (rows.get(r)[0].startsWith("Snack time")) return "7-Eleven"; if (rows.get(r)[0].startsWith("Last call")) return "Shell"; return rows.get(r)[1].equals("banner") ? "Hero Donuts" : rows.get(r)[0].split(", ")[0]; }
         public Item screen() {
-            if (!front) return null;
+            if (!front || inShell >= 0) return null;
             Item root = it("", false, 0, 0, 1060, H);
             if (open >= 0) {
                 String n = name(open); boolean s = saved.contains(n);
                 Item sc = it("", false, 0, 285, 1060, 1968); sc.scroll = true;
-                sc.add(it(n, false, 0, 285, 1060, 1671)).add(it("The offer from " + n, false, 72, 1188, 988, 1275)).add(it("Terms", false, 72, 1470, 188, 1521))
+                sc.add(it(n, false, 0, 285, 1060, 1671)).add(it(n.equals("Shell") ? "$0.20 off per gallon" : "The offer from " + n, false, 72, 1188, 988, 1275)).add(it("Terms", false, 72, 1470, 188, 1521))
                   .add(it("Save and redeem within T-Mobile Tuesdays by January 5, 2027, at 4:59am ET", false, 72, 1545, 988, 2012));
                 root.add(sc).add(it("Save by Tues, Jan 5th, 4:59am ET", false, 317, 2053, 840, 2099));
                 if (t - loaded > 2500) root.add(it("", true, 72, 2160, 988, 2304).add(it(s ? "Redeem" : "Save to My Stuff", false, 72, 2160, 988, 2304)));
+                if (choosing) root.add(it("Are you sure?", false, 72, 1880, 500, 1950)).add(it("Once you tap \"Select\" the other option will no longer be available.", false, 72, 1980, 988, 2090))
+                    .add(it("Cancel", true, 72, 2160, 506, 2304)).add(it("Select", true, 554, 2160, 988, 2304));
                 return root.add(it("", true, 40, 130, 150, 250).add(it("Back", false, 60, 153, 132, 225))).add(it("Share offer", true, 928, 153, 1000, 225));
             }
             Item sc = it("", false, 0, 0, 1060, H); sc.scroll = true;
@@ -149,6 +160,10 @@ public class BrainTest {
             String n = Rules.norm(String.join("", i.texts()));
             if (n.equals("tuesdays")) { off = 0; return true; }
             if (n.equals("benefits")) return true;
+            if (n.equals("save to my stuff") && name(open).matches("7-Eleven|Speedway")) { choosing = true; return true; }
+            if (n.equals("cancel")) { choosing = false; return true; }
+            if (n.equals("select")) { choosing = false; saved.add(name(open)); return true; }
+            if (n.equals("redeem")) { if (!name(open).equals("Shell")) throw new AssertionError("redeemed " + name(open)); inShell = 1; tries++; loaded = t; return true; }
             if (n.equals("save to my stuff")) { saved.add(name(open)); return true; }
             if (i.node == null) throw new AssertionError("tapped " + n);
             int r = (Integer) i.node; opened.add(name(r)); if (rows.get(r)[1].equals("other")) throw new AssertionError("left Tuesdays: " + n);
@@ -156,9 +171,9 @@ public class BrainTest {
         }
     }
 
-    static Brain go(Real f) { Brain b = new Brain(f); b.run(); return b; }
+    static Brain go(Real f) { Brain b = new Brain(f, WEEK, false); b.run(); return b; }
 
-    static Brain go(Fake f) { Brain b = new Brain(f); b.run(); return b; }
+    static Brain go(Fake f) { Brain b = new Brain(f, WEEK, false); b.run(); return b; }
     static int n(Brain b, String st) { int n = 0; for (Perk k : b.perks.values()) if (k.state.equals(st)) n++; return n; }
 
     public static void main(String[] a) {
@@ -191,6 +206,17 @@ public class BrainTest {
         ok(r.saved.size() == 9 && n(b, Perk.SAVED) == 9 && b.problem.isEmpty(), "real layout: 8 perks and the wordless banner saved " + r.saved + " " + b.problem + " in " + r.t / 1000 + "s");
         ok(n(b, Perk.DRAWING) == 1 && !r.opened.contains("Win big"), "real layout: drawing left alone, other sections untouched " + r.opened);
         ok(b.perks.values().stream().anyMatch(k -> k.name.equals("IHop") && k.detail.startsWith("3 free PanCoins®")), "real layout: tidy names " );
+        ok(r.saved.contains("7-Eleven") && !r.opened.contains("Speedway"), "7-Eleven or Speedway: picked 7-Eleven all the way");
+        Perk gas = b.perks.values().stream().filter(k -> k.kind == Perk.GAS).findFirst().get();
+        ok(gas.title().equals("Shell: 20¢ off a gallon") && gas.more.equals(Perk.LOADED) && r.tries == 2, "Shell: found behind a vague name, loaded on the second try: " + gas.title() + " " + gas.more + " " + r.tries);
+        Real stuck = new Real(); stuck.failFirst = 99; Brain sb = go(stuck);
+        ok(stuck.tries == 3 && sb.problem.isEmpty() && sb.perks.values().stream().noneMatch(k -> k.more.equals(Perk.LOADED)) && stuck.saved.size() == 9, "Shell never works: gives up after 3, says so, saves the rest " + stuck.tries + sb.problem + stuck.saved);
+        ok(b.perks.values().stream().filter(k -> k.state.equals(Perk.SAVED)).allMatch(k -> k.by.equals("2027-01-04")), "last full day is Jan 4 for 'Jan 5 at 4:59am'");
+        ok(Rules.by(Arrays.asList("Redeem starting December 30, 2026 through Jan 2nd"), WEEK, false).equals("2027-01-02"), "start dates aren't end dates");
+        String[] ks = {"Popeyes Free Chicken Wrap", "Qdoba $5 off any entrée", "Shell $0.10 off", "7-Eleven Free Slurpee", "Fandango Stream Rent a movie on us", "FreePrints 2 free photo strips", "Atom $5 movie ticket", "NOBULL 40% off sitewide"};
+        int[] kw = {0, 0, 1, 2, 3, 3, 3, 3};
+        for (int q = 0; q < ks.length; q++) ok(Rules.kind(ks[q]) == kw[q], "kind: " + ks[q] + " = " + Rules.kind(ks[q]));
+        ok(Rules.cents(Arrays.asList("10¢ off")) == 10 && Rules.cents(Arrays.asList("0.20 off per gallon")) == 20 && Rules.cents(Arrays.asList("15 cents")) == 15 && Rules.cents(Arrays.asList("$5 off")) == 0, "cents");
         String[] old = Rules.split("Fandango Stream, Rent a movie on us, 'Tis the season to stream., Tap…");
         ok(b.perks.values().stream().anyMatch(k -> k.name.equals(old[0]) && k.detail.equals(old[1])), "a perk saved by the first version matches " + old[1]);
         ok( Rules.tuesday(tue).toString().equals("2026-12-29"), "today is a Tuesday");

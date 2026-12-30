@@ -100,7 +100,8 @@ public class MainActivity extends Activity {
         });
 
         section("What it leaves to you");
-        col.addView(text("It only taps Save. It never taps Redeem, because some codes run out minutes later, and it doesn't enter prize drawings. "
+        col.addView(text("It taps Save, and picks 7-Eleven when it's that or Speedway. Shell is the only one it redeems, because that just loads the discount into your Shell app. "
+                + "It never redeems anything else, because some codes run out minutes later, and it doesn't enter prize drawings. "
                 + "T-Mobile's terms restrict robots and automatic tools, so it could object to this app.", 14, ink, false));
         col.addView(button("Copy what it saw (for fixing problems)", v -> report()));
 

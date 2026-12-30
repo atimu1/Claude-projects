@@ -11,7 +11,7 @@ import android.widget.RemoteViews;
 
 import java.util.List;
 
-/** Home Screen card: what was saved this week and what's coming next Tuesday. */
+/** Home Screen card: the perks you can use now and what's coming next Tuesday. */
 public class TuesdayWidget extends AppWidgetProvider {
     @Override
     public void onUpdate(Context c, AppWidgetManager m, int[] ids) {
@@ -49,18 +49,24 @@ public class TuesdayWidget extends AppWidgetProvider {
         v.setOnClickPendingIntent(R.id.w_run, PendingIntent.getActivity(c, 2,
                 new Intent(c, RunActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), f | PendingIntent.FLAG_IMMUTABLE));
 
-        RemoteViews.RemoteCollectionItems.Builder items = new RemoteViews.RemoteCollectionItems.Builder().setHasStableIds(false).setViewTypeCount(2);
-        List<Lines.Line> lines = Lines.all(c);
-        for (int i = 0; i < lines.size(); i++) {
-            Lines.Line x = lines.get(i);
-            RemoteViews r = new RemoteViews(c.getPackageName(), x.head ? R.layout.row_head : R.layout.row_perk);
+        RemoteViews.RemoteCollectionItems.Builder items = new RemoteViews.RemoteCollectionItems.Builder().setHasStableIds(false).setViewTypeCount(3);
+        List<Lines.Tile> tiles = Lines.tiles(c);
+        for (int i = 0; i < tiles.size(); i++) {
+            Lines.Tile x = tiles.get(i);
+            boolean big = x.size == Lines.Tile.BIG;
+            RemoteViews r = new RemoteViews(c.getPackageName(), x.size == Lines.Tile.HEAD ? R.layout.row_head : big ? R.layout.row_big : R.layout.row_small);
             r.setTextViewText(R.id.r_name, x.name);
-            r.setTextColor(R.id.r_name, x.head ? accent : x.strong ? ink : muted);
-            r.setTextViewText(R.id.r_note, x.note);
-            r.setTextColor(R.id.r_note, x.head ? ink : muted);
-            if (!x.head) {
-                r.setTextViewText(R.id.r_mark, x.mark);
-                r.setTextColor(R.id.r_mark, x.strong ? accent : muted);
+            r.setTextColor(R.id.r_name, x.size == Lines.Tile.HEAD ? accent : big ? ink : muted);
+            if (x.size != Lines.Tile.HEAD) {
+                r.setTextViewText(R.id.r_tag, x.tag);
+                r.setTextColor(R.id.r_tag, x.hot ? accent : muted);
+                r.setViewVisibility(R.id.r_tag, x.tag.isEmpty() ? View.GONE : View.VISIBLE);
+            }
+            if (big) {
+                r.setInt(R.id.r_bg, "setColorFilter", ink);
+                r.setInt(R.id.r_bg, "setImageAlpha", 24);
+                r.setTextViewText(R.id.r_note, x.note);
+                r.setTextColor(R.id.r_note, ink);
                 r.setViewVisibility(R.id.r_note, x.note.isEmpty() ? View.GONE : View.VISIBLE);
             }
             r.setOnClickFillInIntent(R.id.r_root, new Intent());

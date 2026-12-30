@@ -24,32 +24,90 @@ final class Lines {
 
     static String day(LocalDate d) { return d.format(DateTimeFormatter.ofPattern("MMM d", Locale.US)); }
 
+    /** "Last day", "2 days left"; empty when the perk's page gave no date. */
+    static String left(Perk k) {
+        if (k.by.isEmpty()) return "";
+        long d = java.time.temporal.ChronoUnit.DAYS.between(LocalDate.now(Rules.NY), LocalDate.parse(k.by));
+        return d < 0 ? "Over" : d == 0 ? "Last day" : d == 1 ? "1 day left" : d > 30 ? "to " + day(LocalDate.parse(k.by)) : d + " days left";
+    }
+
+    /** Anything still for you to do. */
+    static String todo(Perk k) {
+        if (Perk.CHOOSE.equals(k.more)) return "Pick one yourself in T-Life";
+        if (k.kind() == Perk.GAS) {
+            if (Perk.LOADED.equals(k.more)) return "In your Shell app";
+            if (Perk.OPENED.equals(k.more)) return "Sent to Shell. Check it's in the Shell app";
+            if (Perk.RETRY.equals(k.more)) return "Didn't reach Shell. Tap Redeem in T-Life";
+        }
+        return Perk.UNSURE.equals(k.state) ? "Tapped Save, but couldn't confirm. Check My Stuff"
+                : Perk.YOU.equals(k.state) ? "No Save button. Use it in T-Life"
+                : Perk.DRAWING.equals(k.state) ? "Prize drawing. Enter it yourself" : "";
+    }
+
+    private static String join(String... parts) {
+        StringBuilder b = new StringBuilder();
+        for (String s : parts) if (!s.isEmpty()) b.append(b.length() > 0 ? " · " : "").append(s);
+        return b.toString();
+    }
+
     static Line perk(Perk k) {
-        String what = k.detail;
-        if (!k.ends.isEmpty()) what += (what.isEmpty() ? "" : " · ") + k.ends;
-        String tail = Perk.UNSURE.equals(k.state) ? "Tapped Save, but couldn't confirm. Check My Stuff."
-                : Perk.YOU.equals(k.state) ? "No Save button. Use it yourself in T-Life."
-                : Perk.DRAWING.equals(k.state) ? "Prize drawing. Enter it yourself." : "";
         boolean saved = Perk.SAVED.equals(k.state);
-        return new Line(false, saved ? "✓" : Perk.DRAWING.equals(k.state) ? "★" : Perk.YOU.equals(k.state) ? "→" : "?", k.name,
-                tail.isEmpty() ? what : what.isEmpty() ? tail : tail + " " + what, "", saved);
+        String until = k.by.isEmpty() ? k.ends : "Use by " + LocalDate.parse(k.by).format(DateTimeFormatter.ofPattern("EEE, MMM d", Locale.US));
+        return new Line(false, saved ? "✓" : Perk.DRAWING.equals(k.state) ? "★" : Perk.YOU.equals(k.state) ? "→" : "?", k.title(),
+                join(k.what(), todo(k), until), "", saved);
     }
 
     static List<Line> all(Context c) {
         Store s = new Store(c);
         LocalDate t = Store.week();
         List<Line> out = new ArrayList<>();
-        List<Perk> l = s.perks(t);
+        List<Perk> l = Store.sort(s.perks(t));
         int n = Store.count(l, Perk.SAVED);
         out.add(new Line(true, "", "This week, " + day(t), n == 0 ? "" : n + " saved", "", true));
-        for (String st : new String[]{Perk.SAVED, Perk.UNSURE, Perk.YOU, Perk.DRAWING}) for (Perk k : l) if (st.equals(k.state)) out.add(perk(k));
+        for (Perk k : l) if (!Perk.DRAWING.equals(k.state)) out.add(perk(k));
+        for (Perk k : l) if (Perk.DRAWING.equals(k.state)) out.add(perk(k));
         if (l.isEmpty()) out.add(new Line(false, "·", "Nothing saved yet", "", "", false));
 
         out.add(new Line(true, "", "Next week, " + day(t.plusWeeks(1)), "", "", true));
-        for (Perk k : s.soon()) out.add(new Line(false, "◷", k.name, "Shown in T-Life" + (k.detail.isEmpty() ? "" : " · " + k.detail), "", true));
-        for (Perk k : s.news()) out.add(new Line(false, "◷", k.name, "TmoNews, " + k.ends + " · not official", k.detail, true));
-        if (s.soon().isEmpty() && s.news().isEmpty()) out.add(new Line(false, "·", "No early word yet", "T-Mobile usually shows new perks on the day", "", false));
-        out.add(new Line(false, "↻", "The usual ones", "Shell gas discount, monthly 7-Eleven drink, monthly $5 movie ticket", "", false));
+        for (Perk k : s.next()) out.add(new Line(false, "◷", k.title(), k.what(), "", true));
+        for (Perk k : s.soon()) out.add(new Line(false, "◷", k.name, "Shown in T-Life", "", true));
+        for (Perk k : s.news()) out.add(new Line(false, "◷", k.name, "TmoNews, " + k.ends, k.detail, true));
+        boolean none = s.next().isEmpty() && s.soon().isEmpty() && s.news().isEmpty();
+        out.add(new Line(false, "·", none ? "Not out yet" : "Early word, so it can change",
+                none ? "Lineups often leak a few days before Tuesday" : s.next().isEmpty() ? "" : "Lineup from " + s.nextFrom(), "", false));
+        return out;
+    }
+
+    static final class Tile {
+        static final int HEAD = 0, BIG = 1, SMALL = 2;
+        final int size;
+        final String name, note, tag;
+        final boolean hot;
+        Tile(int size, String name, String note, String tag, boolean hot) { this.size = size; this.name = name; this.note = note; this.tag = tag; this.hot = hot; }
+    }
+
+    /** The widget: food, gas and 7-Eleven large, everything else small, then next week in the same order. */
+    static List<Tile> tiles(Context c) {
+        Store s = new Store(c);
+        List<Tile> out = new ArrayList<>();
+        List<Perk> l = s.live();
+        out.add(new Tile(Tile.HEAD, "Ready to use", "", "", false));
+        for (Perk k : l) {
+            String left = left(k);
+            boolean hot = left.equals("Last day") || left.equals("1 day left");
+            if (k.kind() == Perk.OTHER) out.add(new Tile(Tile.SMALL, join(k.title(), k.what(), todo(k)), "", left, hot));
+            else out.add(new Tile(Tile.BIG, k.title(), join(k.what(), todo(k)), left, hot));
+        }
+        if (l.isEmpty()) out.add(new Tile(Tile.SMALL, "Nothing saved yet", "", "", false));
+        out.add(new Tile(Tile.HEAD, "Next Tuesday, " + day(Store.week().plusWeeks(1)), "", "", false));
+        List<Perk> next = s.next(), soon = s.soon(), news = s.news();
+        for (Perk k : next) {
+            if (k.kind() == Perk.OTHER) out.add(new Tile(Tile.SMALL, join(k.title(), k.what()), "", "", false));
+            else out.add(new Tile(Tile.BIG, k.title(), k.what(), "", false));
+        }
+        for (Perk k : soon) out.add(new Tile(Tile.SMALL, k.name, "", "", false));
+        for (Perk k : news) out.add(new Tile(Tile.SMALL, "TmoNews: " + k.name, "", "", false));
+        if (next.isEmpty() && soon.isEmpty() && news.isEmpty()) out.add(new Tile(Tile.SMALL, "Not out yet", "", "", false));
         return out;
     }
 

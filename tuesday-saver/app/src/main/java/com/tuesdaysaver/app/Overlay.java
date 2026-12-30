@@ -84,9 +84,8 @@ final class Overlay {
         WindowManager.LayoutParams lp = new WindowManager.LayoutParams(-1, -2, WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
                 WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE | WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL | WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON,
                 PixelFormat.TRANSLUCENT);
-        lp.gravity = Gravity.TOP;
-        lp.horizontalMargin = 0.03f;
-        lp.width = Math.round(c.getResources().getDisplayMetrics().widthPixels * 0.94f);
+        lp.gravity = Gravity.TOP | Gravity.CENTER_HORIZONTAL;
+        lp.width = Math.round(wm.getCurrentWindowMetrics().getBounds().width() * 0.92f);
         lp.y = dp(8);
         try { wm.addView(row, lp); card = row; } catch (RuntimeException ignored) { }
     }

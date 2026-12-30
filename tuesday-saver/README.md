@@ -6,9 +6,14 @@ week's early word in the app and on a widget.
 - Runs on the phone that has T-Life, through an accessibility service (no root, no Shizuku).
 - No app can get past a PIN or fingerprint, so on an everyday phone it starts at the first unlock after the hour you pick
   (8-second countdown, with Not now). A spare phone with no PIN can wake itself and run alone.
-- It never taps Redeem or Enter. Perks that only have Redeem, and prize drawings, are listed for you to do.
+- When a perk is 7-Eleven or Speedway, it picks 7-Eleven and confirms. Any other either-or is left to you.
+- Shell is the only perk it redeems: that opens the Shell app, which loads the discount. It tries up to three times.
+- It never redeems anything else or enters drawings; those are listed for you to do.
+- The widget puts food first, then Shell's cents per gallon, then 7-Eleven, with days left; the rest is small.
 - "Saved" means T-Life showed it as saved after the tap; otherwise it's marked as not confirmed.
-- Next week: T-Mobile doesn't publish perks ahead. It shows anything T-Life says is coming, plus
+- Next week: T-Mobile doesn't publish perks ahead. It shows the lineup in
+  [next.json](next.json) when one is there (`{"tuesday": "2027-01-05", "source": "…", "perks": [{"from": "Popeyes", "offer": "…"}]}`),
+  anything T-Life says is coming, and
   [TmoNews](https://www.tmonews.com/tag/t-mobile-tuesdays/) headlines from the past 8 days.
 
 T-Mobile's program terms restrict robots and automatic processes, and it can end access for breaking them.
