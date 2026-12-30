@@ -466,6 +466,7 @@ final class PanelOverlay {
         s.setBackground(bg);
         s.setClipToOutline(true);
         s.setClickable(true);   // taps on the panel don't close it
+        s.setOnClickListener(v -> { if (editing) setEditing(false); });   // ...but a tap on its empty space ends editing
 
         LinearLayout col = new LinearLayout(svc);
         col.setOrientation(LinearLayout.VERTICAL);

@@ -377,7 +377,11 @@ final class AppsPanelView extends FrameLayout {
                     build();
                     return true;
                 }
-                if (scrolling || e.getActionMasked() == MotionEvent.ACTION_CANCEL || downCell == null) return true;
+                if (scrolling || e.getActionMasked() == MotionEvent.ACTION_CANCEL) return true;
+                if (downCell == null) {   // a tap on empty space: done editing
+                    host.requestEdit(false);
+                    return true;
+                }
                 tap(downCell, x, y + sv.getScrollY());
                 return true;
             }
