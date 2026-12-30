@@ -116,7 +116,11 @@ final class WidgetBox extends FrameLayout {
                 bounce(1f);
                 if (moved) return false;
                 if (longDone) return true;
-                View t = clickableAt(widget, Math.round(e.getRawX()), Math.round(e.getRawY()));
+                int rx = Math.round(e.getRawX()), ry = Math.round(e.getRawY());
+                // First choice: send the widget's own tap action (its PendingIntent) ourselves. The usual
+                // route goes through Android's widget code, which quietly drops it inside an overlay.
+                if (sendOwn(rx, ry)) return true;
+                View t = clickableAt(widget, rx, ry);
                 if (t == null) return false;   // lists and the like handle their own taps: let it through
                 t.performClick();
                 return true;   // handled here; the widget itself gets a cancel, so it isn't tapped twice
@@ -135,6 +139,58 @@ final class WidgetBox extends FrameLayout {
         down = false;
         h.removeCallbacks(longPress);
         super.onDetachedFromWindow();
+    }
+
+    private static int piTag = -1;
+
+    /** The tap action Android's widget code stores on each tappable view, found under the point. */
+    private android.app.PendingIntent pendingAt(int rx, int ry) {
+        if (piTag == -1) piTag = android.content.res.Resources.getSystem().getIdentifier("pending_intent_tag", "id", "android");
+        if (piTag == 0) return null;
+        View v = deepestAt(widget, rx, ry);
+        while (v != null) {
+            Object o = v.getTag(piTag);
+            if (o instanceof android.app.PendingIntent) return (android.app.PendingIntent) o;
+            if (v == widget || !(v.getParent() instanceof View)) break;
+            v = (View) v.getParent();
+        }
+        return null;
+    }
+
+    private boolean sendOwn(int rx, int ry) {
+        android.app.PendingIntent pi;
+        try { pi = pendingAt(rx, ry); } catch (RuntimeException e) { return false; }
+        if (pi == null) return false;
+        try {
+            android.os.Bundle opts = null;
+            if (android.os.Build.VERSION.SDK_INT >= 34) {
+                android.app.ActivityOptions o = android.app.ActivityOptions.makeBasic();
+                o.setPendingIntentBackgroundActivityStartMode(android.app.ActivityOptions.MODE_BACKGROUND_ACTIVITY_START_ALLOWED);
+                opts = o.toBundle();
+            }
+            pi.send(getContext(), 0, null, null, null, null, opts);
+            return true;
+        } catch (Exception ex) {
+            android.widget.Toast.makeText(getContext(), "The widget's app refused the tap (" + ex.getClass().getSimpleName() + ")",
+                    android.widget.Toast.LENGTH_SHORT).show();
+            return true;
+        }
+    }
+
+    /** The deepest visible view under the point. */
+    private static View deepestAt(View v, int rx, int ry) {
+        if (v.getVisibility() != VISIBLE) return null;
+        int[] loc = new int[2];
+        v.getLocationOnScreen(loc);
+        if (rx < loc[0] || ry < loc[1] || rx >= loc[0] + v.getWidth() || ry >= loc[1] + v.getHeight()) return null;
+        if (v instanceof ViewGroup) {
+            ViewGroup g = (ViewGroup) v;
+            for (int i = g.getChildCount() - 1; i >= 0; i--) {
+                View found = deepestAt(g.getChildAt(i), rx, ry);
+                if (found != null) return found;
+            }
+        }
+        return v;
     }
 
     /** The deepest view under the point that has a tap action, or null. */
