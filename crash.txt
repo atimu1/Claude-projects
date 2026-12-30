@@ -1,0 +1,60 @@
+12-30 02:57:26.652  4577  4577 E BlackHole: effect not available
+12-30 02:57:26.652  4577  4577 E BlackHole: java.lang.IllegalArgumentException: error: program is too large
+12-30 02:57:26.652  4577  4577 E BlackHole: 1 error
+12-30 02:57:26.652  4577  4577 E BlackHole: 
+12-30 02:57:26.652  4577  4577 E BlackHole: 	at android.graphics.RuntimeShader.nativeCreateBuilder(Native Method)
+12-30 02:57:26.652  4577  4577 E BlackHole: 	at android.graphics.RuntimeShader.<init>(RuntimeShader.java:277)
+12-30 02:57:26.652  4577  4577 E BlackHole: 	at com.blackhole.app.HoleView.<init>(HoleView.java:132)
+12-30 02:57:26.652  4577  4577 E BlackHole: 	at com.blackhole.app.Talk.<init>(Talk.java:50)
+12-30 02:57:26.652  4577  4577 E BlackHole: 	at com.blackhole.app.BtnService.load(BtnService.java:222)
+12-30 02:57:26.652  4577  4577 E BlackHole: 	at com.blackhole.app.BtnService.$r8$lambda$OL5J2WCykk9Pna6emFZlzK8CHAY(Unknown Source:0)
+12-30 02:57:26.652  4577  4577 E BlackHole: 	at com.blackhole.app.BtnService$$ExternalSyntheticLambda12.run(D8$$SyntheticClass:0)
+12-30 02:57:26.652  4577  4577 E BlackHole: 	at android.os.Handler.handleCallback(Handler.java:958)
+12-30 02:57:26.652  4577  4577 E BlackHole: 	at android.os.Handler.dispatchMessage(Handler.java:99)
+12-30 02:57:26.652  4577  4577 E BlackHole: 	at android.os.Looper.loopOnce(Looper.java:205)
+12-30 02:57:26.652  4577  4577 E BlackHole: 	at android.os.Looper.loop(Looper.java:294)
+12-30 02:57:26.652  4577  4577 E BlackHole: 	at android.app.ActivityThread.main(ActivityThread.java:8177)
+12-30 02:57:26.652  4577  4577 E BlackHole: 	at java.lang.reflect.Method.invoke(Native Method)
+12-30 02:57:26.652  4577  4577 E BlackHole: 	at com.android.internal.os.RuntimeInit$MethodAndArgsCaller.run(RuntimeInit.java:552)
+12-30 02:57:26.652  4577  4577 E BlackHole: 	at com.android.internal.os.ZygoteInit.main(ZygoteInit.java:971)
+12-30 02:58:02.476  4577  4577 E BlackHole: effect not available
+12-30 02:58:02.476  4577  4577 E BlackHole: java.lang.IllegalArgumentException: error: program is too large
+12-30 02:58:02.476  4577  4577 E BlackHole: 1 error
+12-30 02:58:02.476  4577  4577 E BlackHole: 
+12-30 02:58:02.476  4577  4577 E BlackHole: 	at android.graphics.RuntimeShader.nativeCreateBuilder(Native Method)
+12-30 02:58:02.476  4577  4577 E BlackHole: 	at android.graphics.RuntimeShader.<init>(RuntimeShader.java:277)
+12-30 02:58:02.476  4577  4577 E BlackHole: 	at com.blackhole.app.HoleView.<init>(HoleView.java:132)
+12-30 02:58:02.476  4577  4577 E BlackHole: 	at com.blackhole.app.Talk.<init>(Talk.java:50)
+12-30 02:58:02.476  4577  4577 E BlackHole: 	at com.blackhole.app.BtnService.load(BtnService.java:222)
+12-30 02:58:02.476  4577  4577 E BlackHole: 	at com.blackhole.app.BtnService.$r8$lambda$OL5J2WCykk9Pna6emFZlzK8CHAY(Unknown Source:0)
+12-30 02:58:02.476  4577  4577 E BlackHole: 	at com.blackhole.app.BtnService$$ExternalSyntheticLambda12.run(D8$$SyntheticClass:0)
+12-30 02:58:02.476  4577  4577 E BlackHole: 	at android.os.Handler.handleCallback(Handler.java:958)
+12-30 02:58:02.476  4577  4577 E BlackHole: 	at android.os.Handler.dispatchMessage(Handler.java:99)
+12-30 02:58:02.476  4577  4577 E BlackHole: 	at android.os.Looper.loopOnce(Looper.java:205)
+12-30 02:58:02.476  4577  4577 E BlackHole: 	at android.os.Looper.loop(Looper.java:294)
+12-30 02:58:02.476  4577  4577 E BlackHole: 	at android.app.ActivityThread.main(ActivityThread.java:8177)
+12-30 02:58:02.476  4577  4577 E BlackHole: 	at java.lang.reflect.Method.invoke(Native Method)
+12-30 02:58:02.476  4577  4577 E BlackHole: 	at com.android.internal.os.RuntimeInit$MethodAndArgsCaller.run(RuntimeInit.java:552)
+12-30 02:58:02.476  4577  4577 E BlackHole: 	at com.android.internal.os.ZygoteInit.main(ZygoteInit.java:971)
+12-30 02:58:26.747  4577  4577 E BlackHole: effect not available
+12-30 02:58:26.747  4577  4577 E BlackHole: java.lang.IllegalArgumentException: error: program is too large
+12-30 02:58:26.747  4577  4577 E BlackHole: 1 error
+12-30 02:58:26.747  4577  4577 E BlackHole: 
+12-30 02:58:26.747  4577  4577 E BlackHole: 	at android.graphics.RuntimeShader.nativeCreateBuilder(Native Method)
+12-30 02:58:26.747  4577  4577 E BlackHole: 	at android.graphics.RuntimeShader.<init>(RuntimeShader.java:277)
+12-30 02:58:26.747  4577  4577 E BlackHole: 	at com.blackhole.app.HoleView.<init>(HoleView.java:132)
+12-30 02:58:26.747  4577  4577 E BlackHole: 	at com.blackhole.app.Talk.<init>(Talk.java:50)
+12-30 02:58:26.747  4577  4577 E BlackHole: 	at com.blackhole.app.BtnService.load(BtnService.java:222)
+12-30 02:58:26.747  4577  4577 E BlackHole: 	at com.blackhole.app.BtnService.$r8$lambda$OL5J2WCykk9Pna6emFZlzK8CHAY(Unknown Source:0)
+12-30 02:58:26.747  4577  4577 E BlackHole: 	at com.blackhole.app.BtnService$$ExternalSyntheticLambda12.run(D8$$SyntheticClass:0)
+12-30 02:58:26.747  4577  4577 E BlackHole: 	at android.os.Handler.handleCallback(Handler.java:958)
+12-30 02:58:26.747  4577  4577 E BlackHole: 	at android.os.Handler.dispatchMessage(Handler.java:99)
+12-30 02:58:26.747  4577  4577 E BlackHole: 	at android.os.Looper.loopOnce(Looper.java:205)
+12-30 02:58:26.747  4577  4577 E BlackHole: 	at android.os.Looper.loop(Looper.java:294)
+12-30 02:58:26.747  4577  4577 E BlackHole: 	at android.app.ActivityThread.main(ActivityThread.java:8177)
+12-30 02:58:26.747  4577  4577 E BlackHole: 	at java.lang.reflect.Method.invoke(Native Method)
+12-30 02:58:26.747  4577  4577 E BlackHole: 	at com.android.internal.os.RuntimeInit$MethodAndArgsCaller.run(RuntimeInit.java:552)
+12-30 02:58:26.747  4577  4577 E BlackHole: 	at com.android.internal.os.ZygoteInit.main(ZygoteInit.java:971)
+12-30 02:58:35.957  4577  4577 E BlackHole: effect not available
+12-30 02:58:35.957  4577  4577 E BlackHole: java.lang.IllegalArgumentException: error: program is too large
+12-30 02:58:35.957  4577  4577 E BlackHole: 1 error
