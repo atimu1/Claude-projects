@@ -6,7 +6,7 @@ import java.util.*;
 /** Runs the tapping logic against pretend versions of T-Life. Run: test/run.sh */
 public class BrainTest {
     static final LocalDate WEEK = LocalDate.of(2026, 12, 29);
-    static int bad;
+    static int bad, left = 3;
     static void ok(boolean b, String what) { System.out.println((b ? "ok   " : "FAIL ") + what); if (!b) bad++; }
 
     static Item it(String text, boolean click, int l, int t, int r, int b) {
@@ -25,6 +25,9 @@ public class BrainTest {
         public boolean stopped() { return stop; }
         public void say(String s) { }
         public Item shell() { return null; }
+        public boolean openShell() { return false; }
+        public void shellTried() { }
+        public void shot(String w) { }
         public void back() { if (popup) popup = false; else if (!front) front = true; else if (open >= 0) open = -1; else front = false; }
         public void scroll(Item i, boolean sideways, boolean forward) {
             if (open >= 0) return;
@@ -112,15 +115,26 @@ public class BrainTest {
             row("Dining", "head", 90); row("Check out restaurants near you, Tap for a map of 20,000+ participating restaurants.", "other", 900);
             row("Entertainment", "head", 90); row("Catch Netflix on us, New movies and shows now streaming.", "other", 900);
         }
-        public boolean open() { front = true; inShell = -1; return true; }
+        public boolean open() { front = true; inShell = -1; home = applied = false; return true; }
         public void sleep(long ms) { t += ms; }
         public long now() { return t; }
         public boolean stopped() { return false; }
         public void say(String s) { }
+        final List<String> shots = new ArrayList<>(); boolean applied, home, silent, signIn, neverOpens; int shows = 20;
+        public void shot(String w) { shots.add(w); t += 500; }
+        public void shellTried() { }
+        public boolean openShell() { inShell = 1; home = true; loaded = t; return true; }
+        /** Slow to load; the code is filled in; nothing happens until Apply is tapped. */
         public Item shell() {
             if (inShell < 0) return null;
-            Item root = it("", false, 0, 0, 1060, H); boolean done = t - loaded > 3000;
-            return root.add(it("Rewards", false, 0, 100, 500, 160)).add(it(!done ? "Loading" : tries <= failFirst ? "Something went wrong. Please try again." : "Your reward has been added", false, 0, 300, 900, 360));
+            Item root = it("", false, 0, 0, 1060, H);
+            if (t - loaded < (applied && !home ? 9000 : 20000)) return root.add(it("Loading", false, 0, 300, 900, 360));
+            if (signIn) { Item pw = it("", false, 0, 500, 900, 560); pw.password = pw.edit = true; return root.add(it("Welcome back", false, 0, 300, 900, 360)).add(pw); }
+            if (home) return root.add(it("Regular $2.999", false, 0, 100, 500, 160)).add(it("$0." + (shows < 10 ? "0" : "") + shows, false, 0, 200, 300, 260)).add(it("off per gallon", false, 300, 200, 600, 260));
+            if (!applied) { Item box = it("", false, 48, 500, 1012, 575); box.edit = true;
+                return root.add(it("Rewards Code", false, 48, 290, 470, 350)).add(it("Rewards code", false, 48, 440, 230, 480)).add(box).add(it("Apply Rewards code", true, 48, 690, 1012, 832)); }
+            if (silent) return root.add(it("Rewards Code", false, 48, 290, 470, 350));
+            return root.add(it(tries <= failFirst ? "You save 0.05 per gallon" : "You save 0.20 per gallon", false, 0, 300, 900, 360));
         }
         public void back() { if (inShell >= 0) inShell = -1; else if (choosing) choosing = false; else if (open >= 0) open = -1; else front = false; }
         void to(int y) { off = Math.max(0, Math.min(len - BAR, y)); }
@@ -163,7 +177,8 @@ public class BrainTest {
             if (n.equals("save to my stuff") && name(open).matches("7-Eleven|Speedway")) { choosing = true; return true; }
             if (n.equals("cancel")) { choosing = false; return true; }
             if (n.equals("select")) { choosing = false; saved.add(name(open)); return true; }
-            if (n.equals("redeem")) { if (!name(open).equals("Shell")) throw new AssertionError("redeemed " + name(open)); inShell = 1; tries++; loaded = t; return true; }
+            if (n.equals("redeem")) { if (!name(open).equals("Shell")) throw new AssertionError("redeemed " + name(open)); if (neverOpens) { tries++; return true; } inShell = 1; tries++; loaded = t; return true; }
+            if (n.equals("apply rewards code")) { applied = true; loaded = t; return true; }
             if (n.equals("save to my stuff")) { saved.add(name(open)); return true; }
             if (i.node == null) throw new AssertionError("tapped " + n);
             int r = (Integer) i.node; opened.add(name(r)); if (rows.get(r)[1].equals("other")) throw new AssertionError("left Tuesdays: " + n);
@@ -171,9 +186,9 @@ public class BrainTest {
         }
     }
 
-    static Brain go(Real f) { Brain b = new Brain(f, WEEK, false); b.run(); return b; }
+    static Brain go(Real f) { Brain b = new Brain(f, WEEK, false, left); b.run(); return b; }
 
-    static Brain go(Fake f) { Brain b = new Brain(f, WEEK, false); b.run(); return b; }
+    static Brain go(Fake f) { Brain b = new Brain(f, WEEK, false, left); b.run(); return b; }
     static int n(Brain b, String st) { int n = 0; for (Perk k : b.perks.values()) if (k.state.equals(st)) n++; return n; }
 
     public static void main(String[] a) {
@@ -209,6 +224,15 @@ public class BrainTest {
         ok(r.saved.contains("7-Eleven") && !r.opened.contains("Speedway"), "7-Eleven or Speedway: picked 7-Eleven all the way");
         Perk gas = b.perks.values().stream().filter(k -> k.kind == Perk.GAS).findFirst().get();
         ok(gas.title().equals("Shell: 20¢ off a gallon") && gas.more.equals(Perk.LOADED) && r.tries == 2, "Shell: found behind a vague name, loaded on the second try: " + gas.title() + " " + gas.more + " " + r.tries);
+        for (String need : new String[]{"before Redeem", "Shell app opened", "before Apply", "after Apply", "result", "Either-or", "After Save", "Tuesdays page"})
+            ok(r.shots.stream().anyMatch(x -> x.contains(need)), "screenshot: " + need);
+        System.out.println("     " + r.shots.size() + " screenshots");
+        Real q1 = new Real(); q1.failFirst = 0; q1.silent = true; ok(go(q1).perks.values().stream().anyMatch(k -> k.more.equals(Perk.LOADED)) && q1.tries == 1, "Shell says nothing, front page shows 20: worked");
+        Real q2 = new Real(); q2.silent = true; q2.shows = 5; Brain b2 = go(q2); ok(q2.tries == 3 && b2.shellNote.contains("still shows 5¢"), "front page still 5: stops after 3, " + b2.shellNote);
+        Real q3 = new Real(); q3.signIn = true; Brain b3 = go(q3); ok(q3.tries == 1 && b3.shellNote.contains("sign in"), "Shell signed out: one try only, " + b3.shellNote);
+        Real q4 = new Real(); q4.neverOpens = true; Brain b4 = go(q4); ok(b4.problem.isEmpty() && b4.shellNote.contains("didn't open") && q4.tries == 3, "Shell never opens, " + b4.shellNote + " " + q4.tries);
+        left = 0; Real q5 = new Real(); go(q5); ok(q5.tries == 0 && q5.saved.size() == 9, "tries used up this week: never touches Redeem"); left = 3;
+        ok(Rules.perGallon(Arrays.asList("0.2 cents per gallon")) == 20 && Rules.perGallon(Arrays.asList("$2.999 /gal")) == 0 && Rules.perGallon(Arrays.asList("10¢", "/gal")) == 10 && Rules.perGallon(Arrays.asList("0.05 gal")) == 5, "cents on Shell screens");
         Real stuck = new Real(); stuck.failFirst = 99; Brain sb = go(stuck);
         ok(stuck.tries == 3 && sb.problem.isEmpty() && sb.perks.values().stream().noneMatch(k -> k.more.equals(Perk.LOADED)) && stuck.saved.size() == 9, "Shell never works: gives up after 3, says so, saves the rest " + stuck.tries + sb.problem + stuck.saved);
         ok(b.perks.values().stream().filter(k -> k.state.equals(Perk.SAVED)).allMatch(k -> k.by.equals("2027-01-04")), "last full day is Jan 4 for 'Jan 5 at 4:59am'");

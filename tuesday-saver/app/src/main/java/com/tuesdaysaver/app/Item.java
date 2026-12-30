@@ -6,7 +6,9 @@ import java.util.List;
 /** One thing on another app's screen. Plain Java, so the tapping logic can be tested without a phone. */
 final class Item {
     String text = "";
-    boolean click, scroll, password;
+    boolean click, scroll, password, edit;
+    /** A text box with nothing typed in it. */
+    boolean empty;
     int l, t, r, b;
     Item parent;
     final List<Item> kids = new ArrayList<>();

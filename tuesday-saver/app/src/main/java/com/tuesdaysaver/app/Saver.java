@@ -38,6 +38,7 @@ public class Saver extends AccessibilityService implements Brain.Phone {
     private String target;
     private volatile boolean running, stop;
     private int nodes;
+    private LocalDate shotWeek = Store.week();
 
     static boolean busy() { Saver s = on; return s != null && s.running; }
 
@@ -50,6 +51,7 @@ public class Saver extends AccessibilityService implements Brain.Phone {
         registerReceiver(screen, f, Context.RECEIVER_NOT_EXPORTED);
         plan(this);
         ui.postDelayed(tick, 5000);
+        background();
         TuesdayWidget.redraw(this);
     }
 
@@ -66,6 +68,7 @@ public class Saver extends AccessibilityService implements Brain.Phone {
         ui.removeCallbacksAndMessages(null);
         try { unregisterReceiver(screen); } catch (RuntimeException ignored) { }
         overlay.hide();
+        new Thread(() -> Link.serve(getApplicationContext())).start();
         TuesdayWidget.redraw(this);
     }
 
@@ -81,9 +84,20 @@ public class Saver extends AccessibilityService implements Brain.Phone {
     private final Runnable tick = new Runnable() {
         @Override public void run() {
             maybe(false);
+            background();
             ui.postDelayed(this, 5 * 60000);
         }
     };
+
+    /** Keeps the two phones in touch. */
+    void background() {
+        new Thread(() -> {
+            Link.serve(this);
+            if (System.currentTimeMillis() - polled > 25 * 60000L) { polled = System.currentTimeMillis(); if (Link.poll(this)) ui.post(() -> TuesdayWidget.redraw(this)); }
+        }, "link-check").start();
+    }
+
+    private volatile long polled;
 
     /** Sets the next Tuesday's alarm. It only matters when the phone is asleep and allowed to wake itself. */
     static void plan(Context c) {
@@ -127,7 +141,9 @@ public class Saver extends AccessibilityService implements Brain.Phone {
         overlay.working("Opening T-Life…", () -> stop = true);
         TuesdayWidget.redraw(this);
         new Thread(() -> {
-            Brain b = new Brain(this, week, new Store(this).loaded(week));
+            Brain b = new Brain(this, week, new Store(this).loaded(week), new Store(this).shellLeft(week));
+            Shots.newWeek(this, week);
+            shotWeek = week;
             try {
                 b.run();
             } catch (RuntimeException e) {
@@ -145,9 +161,10 @@ public class Saver extends AccessibilityService implements Brain.Phone {
                 List<Perk> l = s.perks(week);
                 int n = Store.count(l, Perk.SAVED);
                 boolean ok = b.problem.isEmpty();
-                overlay.done(ok ? n + (n == 1 ? " perk" : " perks") + " in My Stuff" : b.problem, () -> startActivity(
+                overlay.done(!s.alert().isEmpty() ? s.alert() : ok ? n + (n == 1 ? " perk" : " perks") + " in My Stuff" : b.problem, () -> startActivity(
                         new Intent(this, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)));
-                Buzz.spin(this, ok);
+                if (s.alert().isEmpty()) Notify.clear(this, false); else Notify.problem(this, s.alert(), false);
+                Buzz.spin(this, ok && s.alert().isEmpty());
                 TuesdayWidget.redraw(this);
                 MainActivity.refresh();
                 plan(this);
@@ -190,6 +207,19 @@ public class Saver extends AccessibilityService implements Brain.Phone {
 
     @Override public Item screen() { return look(false); }
     @Override public Item shell() { return look(true); }
+    @Override public void shot(String what) { Shots.take(this, shotWeek, what); }
+    @Override public void shellTried() { new Store(this).shellTried(shotWeek); }
+
+    @Override
+    public boolean openShell() {
+        for (String n : new String[]{"com.shell.sitibv.motorist.america", "com.shell.sitibv.motorist"}) {
+            Intent i = getPackageManager().getLaunchIntentForPackage(n);
+            if (i == null) continue;
+            startActivity(i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP));
+            return true;
+        }
+        return false;
+    }
 
     /** The front app's screen, if it's T-Life, or the Shell app when that's what is asked for. */
     private Item look(boolean shell) {
@@ -213,6 +243,8 @@ public class Saver extends AccessibilityService implements Brain.Phone {
         Item i = new Item();
         CharSequence t = n.getText() != null && n.getText().length() > 0 ? n.getText() : n.getContentDescription();
         i.password = n.isPassword();
+        i.edit = n.isEditable();
+        i.empty = i.edit && (n.isShowingHintText() || n.getText() == null || n.getText().length() == 0);
         i.text = t == null || i.password || n.isEditable() ? "" : t.toString();
         i.click = n.isClickable();
         i.scroll = n.isScrollable();

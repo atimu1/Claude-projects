@@ -26,6 +26,12 @@ final class Brain {
         void back();
         /** The Shell app's screen while it's in front, else null. */
         Item shell();
+        /** Opens the Shell app's front page. */
+        boolean openShell();
+        /** One more of the week's few tries is used up. */
+        void shellTried();
+        /** Keeps a picture of the screen, named for what's about to happen. */
+        void shot(String what);
         void sleep(long ms);
         long now();
         boolean stopped();
@@ -33,7 +39,7 @@ final class Brain {
     }
 
     private static final int MAX_CARDS = 40, MAX_PAGES = 60, MAX_BLANK = 5;
-    private static final long MAX_TIME = 10 * 60000;
+    private static final long MAX_TIME = 15 * 60000;
 
     final Map<String, Perk> perks = new LinkedHashMap<>();
     final Map<String, Perk> soon = new LinkedHashMap<>();
@@ -55,7 +61,11 @@ final class Brain {
     private boolean declined, sevenSeen;
     private Perk speedway;
 
-    Brain(Phone p, LocalDate week, boolean loaded) { this.p = p; this.week = week; this.loaded = loaded; }
+    private int shellLeft;
+    /** Why Shell didn't work, in plain words. */
+    String shellNote = "";
+
+    Brain(Phone p, LocalDate week, boolean loaded, int shellLeft) { this.p = p; this.week = week; this.loaded = loaded; this.shellLeft = shellLeft; }
 
     private static final class Halt extends RuntimeException {
         Halt(String m) { super(m, null, false, false); }
@@ -67,11 +77,14 @@ final class Brain {
             p.say("Opening T-Life…");
             if (!p.open()) throw new Halt("T-Life isn't installed on this phone");
             findTuesdays();
+            p.shot("Tuesdays page");
             walk();
+            p.shot("End of the Tuesdays page");
             if (speedway != null && !sevenSeen) { speedway.more = Perk.CHOOSE; keep(speedway, Perk.YOU); }
             if (perks.isEmpty()) problem = "Didn't find any perks on T-Life's screen";
         } catch (Halt h) {
             problem = h.getMessage();
+            if (!problem.equals("Stopped")) p.shot("SNAG " + problem);
         }
         log("end: " + (problem.isEmpty() ? "ok" : problem) + ", perks " + perks.size());
     }
@@ -441,6 +454,7 @@ final class Brain {
         int saves = saves(s).size(), saved = savedCount(s);
         log("press Save @" + i.l + "," + i.t);
         declined = false;
+        p.shot("Before Save - " + shorts(s).split(" \\| ")[0]);
         boolean picked = false, sure = false;
         if (!p.tap(i)) return false;
         for (int n = 0; n < 14; n++) {
@@ -451,6 +465,7 @@ final class Brain {
             if (!sure && asksToChoose(now)) {
                 sure = true;
                 dump("either-or", now);
+                p.shot("Either-or question");
                 String who = shorts(s) + " | " + shorts(now);
                 if (picked || (Rules.seven(who) && !Rules.speedway(who))) {
                     p.say("Choosing 7-Eleven…");
@@ -469,8 +484,9 @@ final class Brain {
                 Item seven = sevenOption(now);
                 if (seven != null) { picked = true; log("pick 7-Eleven"); p.tap(seven); n = 0; continue; }
             }
-            if (savedCount(now) > saved && (saves(now).size() < saves || savedText(now))) return true;
+            if (savedCount(now) > saved && (saves(now).size() < saves || savedText(now))) { p.shot("After Save"); return true; }
         }
+        p.shot("SNAG Save not confirmed");
         return false;
     }
 
@@ -514,47 +530,122 @@ final class Brain {
 
     // ---- Shell: Redeem in T-Life opens the Shell app, which adds the discount by itself; sometimes it takes a second try
 
+    /** Everybody gets 5 cents, so seeing that means the code didn't take. */
+    static final int SHELL_TRIES = 3, USUAL = 5;
     private static final java.util.regex.Pattern GOOD = java.util.regex.Pattern.compile(
-            "\\b(success(ful(ly)?)?|congrat\\w*|you're all set|has been (added|applied|redeemed)|(code|reward|offer|savings|discount) (was )?(added|applied|accepted)|already (been )?(used|redeemed|added|applied|claimed))\\b");
-    private static final java.util.regex.Pattern BAD = java.util.regex.Pattern.compile("\\b(error|went wrong|try again|unable|couldn't|could not|invalid|failed)\\b");
+            "\\b(success(ful(ly)?)?|congrat\\w*|you're all set|has been (added|applied|redeemed)|(code|reward|rewards|offer|savings|discount) (was )?(added|applied|accepted)|already (been )?(used|redeemed|added|applied|claimed))\\b");
+    private static final java.util.regex.Pattern BAD = java.util.regex.Pattern.compile("\\b(error|went wrong|try again|unable|couldn't|could not|can't|invalid|not valid|expired|failed)\\b");
+    private static final java.util.regex.Pattern LOGIN = java.util.regex.Pattern.compile("\\b(sign in|log in|login)\\b");
 
     private void shell(Perk k) {
         k.more = Perk.RETRY;
-        for (int go = 0; go < 3; go++) {
-            p.say(go == 0 ? "Sending the gas discount to Shell…" : "Trying Shell again…");
+        if (shellLeft <= 0) { shellNote = "Already tried Shell " + SHELL_TRIES + " times this week"; return; }
+        for (int go = 1; shellLeft > 0; go++) {
             Item d = settle(6000), b = null;
-            if (d == null) { p.open(); p.sleep(2000); d = settle(6000); }
-            if (d == null) return;
-            for (Item i : d.all()) if (Rules.redeem(i)) b = i;
-            if (b == null) { dump("Shell, no Redeem", d); return; }
+            if (d == null) { p.open(); p.sleep(2500); d = settle(8000); }
+            if (d != null) for (Item i : d.all()) if (Rules.redeem(i)) b = i;
+            if (b == null) { shellNote = "T-Life has no Redeem button for Shell"; dump("Shell, no Redeem", d); p.shot("SNAG no Redeem button"); return; }
+            p.say("Shell, try " + go + ": redeeming…");
+            p.shot("Shell try " + go + " - before Redeem");
             log("press " + Rules.norm(b.text));
+            shellLeft--;
+            p.shellTried();
             p.tap(b);
-            boolean came = false, good = false, bad = false;
-            for (int n = 0; n < 26 && !good && !bad; n++) {
-                p.sleep(700);
+            shellNote = "";
+            int cents = inShell(go, b);
+            log("Shell try " + go + ": " + cents + " " + shellNote);
+            p.shot((cents > USUAL || cents < 0 ? "" : "SNAG ") + "Shell try " + go + " - result");
+            p.open();
+            p.sleep(2500);
+            if (cents > USUAL || cents < 0) {
+                k.more = Perk.LOADED;
+                shellNote = "";
+                if (k.cents == 0 && cents > 0) k.cents = cents;
+                return;
+            }
+            if (shellNote.contains("sign")) return;   // more tries can't help
+        }
+    }
+
+    /**
+     * In the Shell app: waits for it to load, presses Apply Rewards code, and reads what it says. Returns the cents
+     * a gallon it ends up showing, -1 if it only says the code was applied, 0 if it didn't work.
+     */
+    private int inShell(int go, Item first) {
+        boolean came = false, applied = false, said = false, twice = false;
+        int cents = 0;
+        long began = p.now(), since = began;
+        while (p.now() - since < (applied ? 45000 : came ? 60000 : 40000)) {
+            p.sleep(800);
+            check();
+            Item s = p.shell();
+            if (s == null) {
+                // T-Life may show the code first, with a different Redeem button on it. Never the same one again.
+                if (!came && !twice && p.now() - began > 6000) {
+                    twice = true;
+                    Item t = p.screen();
+                    if (t != null) for (Item i : t.all()) if (Rules.redeem(i) && (!Rules.norm(i.text).equals(Rules.norm(first.text)) || Math.abs(i.t - first.t) > 60)) { p.shot("Shell try " + go + " - Redeem again"); p.tap(i); break; }
+                }
+                continue;
+            }
+            if (!came) { came = true; since = p.now(); p.say("Shell, try " + go + ": waiting for the Shell app…"); p.shot("Shell try " + go + " - Shell app opened"); }
+            Item button = null;
+            boolean blank = false, good = false, bad = false, login = false;
+            for (Item i : s.all()) {
+                if (Rules.apply(i)) button = i;
+                blank |= i.edit && i.empty;
+                login |= i.password;
+                String n = Rules.norm(i.text);
+                good |= GOOD.matcher(n).find();
+                bad |= BAD.matcher(n).find();
+            }
+            if (!applied && login) { dump("Shell app", s); shellNote = "The Shell app wants you to sign in"; return 0; }
+            if (!applied && button != null) {
+                if (blank) { shellNote = "The code box in the Shell app stayed empty"; continue; }
+                shellNote = "";
+                dump("Shell app, before Apply", s);
+                p.say("Shell, try " + go + ": applying the code…");
+                p.shot("Shell try " + go + " - before Apply");
+                log("press Apply");
+                p.tap(button);
+                applied = true;
+                since = p.now();
+                p.sleep(2500);
+                p.shot("Shell try " + go + " - after Apply");
+                continue;
+            }
+            if (!applied) {
+                // Older versions apply it by themselves.
+                if (good && p.now() - since > 15000) { applied = true; since = p.now(); }
+                continue;
+            }
+            cents = Math.max(cents, Rules.perGallon(s.texts()));
+            if (cents > USUAL) { dump("Shell app, worked", s); return cents; }
+            if (bad && !good && p.now() - since > 5000) { dump("Shell app, refused", s); shellNote = "The Shell app refused the code"; return 0; }
+            if (good && !bad && !said) { said = true; dump("Shell app, says applied", s); p.shot("Shell try " + go + " - says applied"); since = Math.max(since, p.now() - 33000); }
+        }
+        if (!came) { shellNote = "The Shell app didn't open"; return 0; }
+        if (!applied) {
+            dump("Shell app, no Apply", p.shell());
+            if (shellNote.isEmpty()) shellNote = "Apply Rewards code never showed up in the Shell app";
+            return 0;
+        }
+        if (cents == 0) {
+            // Nothing on that page: the front page shows what you save now.
+            p.say("Shell, try " + go + ": checking the amount…");
+            if (p.openShell()) for (long end = p.now() + 30000; p.now() < end && cents <= USUAL; ) {
+                p.sleep(1200);
                 check();
                 Item s = p.shell();
-                if (s == null) {
-                    if (came) break;
-                    // T-Life may show the code first, with another Redeem on it.
-                    Item t = n == 6 || n == 13 ? p.screen() : null;
-                    if (t != null) for (Item i : t.all()) if (Rules.redeem(i)) { p.tap(i); break; }
-                    continue;
-                }
-                came = true;
-                for (String t : s.texts()) {
-                    good |= GOOD.matcher(Rules.norm(t)).find();
-                    bad |= BAD.matcher(Rules.norm(t)).find();
-                }
-                if (good || bad || n == 25) dump("Shell app", s);
+                if (s != null) cents = Math.max(cents, Rules.perGallon(s.texts()));
             }
-            if (came) { k.more = Perk.OPENED; p.sleep(1200); }
-            log("Shell: opened " + came + ", good " + good + ", bad " + bad);
-            p.open();
-            p.sleep(1800);
-            if (good) { k.more = Perk.LOADED; return; }
-            if (bad) k.more = Perk.RETRY;
+            dump("Shell app, front page", p.shell());
+            p.shot("Shell try " + go + " - Shell front page");
         }
+        if (cents > USUAL) return cents;
+        if (cents == 0 && said) return -1;
+        shellNote = cents > 0 ? "Shell still shows " + cents + "¢ a gallon" : "The Shell app never said the code was applied";
+        return 0;
     }
 
     private static boolean savedText(Item s) {
@@ -581,6 +672,7 @@ final class Brain {
     /** T-Life went behind something (a browser, the Home Screen): bring it back. */
     private Item recover(Set<String> list) {
         log("lost T-Life");
+        p.shot("SNAG T-Life is not in front");
         for (int n = 0; n < 3; n++) {
             p.back();
             p.sleep(1200);
@@ -645,6 +737,7 @@ final class Brain {
     private void look(Item i, Item s, Perk k) {
         Set<String> list = words(s);
         log("open: " + (k.name.isEmpty() ? "(no words)" : Rules.hide(k.name + ", " + k.detail)));
+        p.shot("Opening - " + (k.name.isEmpty() ? "banner" : k.name));
         if (!p.tap(i)) return;
         p.sleep(1100);
         Item d = settle(7000);
@@ -661,6 +754,7 @@ final class Brain {
             d = more;
         }
         w = words(d);
+        if (saves(d).isEmpty()) p.shot("Perk page - " + k.name);
         if (cards <= 3 || !decided(d, list) || saves(d).isEmpty()) dump("perk page", d);
         if (k.name.isEmpty()) {
             List<String> t = new ArrayList<>();

@@ -53,6 +53,53 @@ final class Store {
 
     List<Perk> perks(LocalDate tuesday) { return read(p.getString("w:" + tuesday, "[]")); }
 
+    /** What you need to know about a run, or "" if it went fine. */
+    private static String alert(Brain b) {
+        if (b.problem.equals("Stopped")) return "";
+        List<String> out = new ArrayList<>();
+        if (!b.problem.isEmpty()) out.add(b.problem + ".");
+        int unsure = 0;
+        for (Perk k : b.perks.values()) {
+            if (Perk.RETRY.equals(k.more)) out.add("Shell gas discount didn't go through" + (b.shellNote.isEmpty() ? "." : ": " + b.shellNote + "."));
+            if (Perk.CHOOSE.equals(k.more)) out.add(k.title() + " wants you to pick one.");
+            if (Perk.UNSURE.equals(k.state)) unsure++;
+        }
+        if (unsure > 0) out.add("Couldn't confirm " + unsure + (unsure == 1 ? " save." : " saves."));
+        return String.join(" ", out);
+    }
+
+    String alert() { return p.getString("alert", ""); }
+
+    int shellLeft(LocalDate t) { return Brain.SHELL_TRIES - p.getInt("shell:" + t, 0); }
+    void shellTried(LocalDate t) { p.edit().putInt("shell:" + t, p.getInt("shell:" + t, 0) + 1).commit(); }
+    void shellAgain(LocalDate t) { p.edit().remove("shell:" + t).apply(); }
+
+    // ---- two phones
+
+    boolean shared() { return p.getBoolean("shared", false); }
+    void shared(boolean v) { p.edit().putBoolean("shared", v).apply(); }
+    String key() {
+        String k = p.getString("key", "");
+        if (k.isEmpty()) { k = Link.newKey(); p.edit().putString("key", k).commit(); }
+        return k;
+    }
+    String status() {
+        try {
+            return new JSONObject().put("ran", ran()).put("alert", alert()).put("done", done(week())).put("week", week().toString())
+                    .put("perks", write(perks(week()))).toString();
+        } catch (JSONException e) { return "{}"; }
+    }
+
+    String spareCode() { return p.getString("spare", ""); }
+    void spareCode(String s) { p.edit().putString("spare", s).remove("spareSaid").remove("spareSeen").remove("spareTold").apply(); }
+    void spareSaw(String s) { p.edit().putString("spareSaid", s).putLong("spareSeen", System.currentTimeMillis()).apply(); }
+    long spareSeen() { return p.getLong("spareSeen", 0); }
+    long spareTold() { return p.getLong("spareTold", 0); }
+    void spareTold(long v) { p.edit().putLong("spareTold", v).apply(); }
+    JSONObject spare() {
+        try { return new JSONObject(p.getString("spareSaid", "{}")); } catch (JSONException e) { return new JSONObject(); }
+    }
+
     boolean loaded(LocalDate t) {
         for (Perk k : perks(t)) if (Perk.LOADED.equals(k.more)) return true;
         return false;
@@ -64,6 +111,14 @@ final class Store {
         List<Perk> out = new ArrayList<>();
         for (LocalDate t : weeks()) for (Perk k : perks(t)) {
             if (Perk.DRAWING.equals(k.state) || (k.by.isEmpty() ? !t.equals(now) : today.toString().compareTo(k.by) > 0)) continue;
+            out.add(k);
+        }
+        java.util.Set<String> mine = new java.util.HashSet<>();
+        for (Perk k : out) mine.add(k.id());
+        if (!spareCode().isEmpty()) for (Perk k : read(String.valueOf(spare().optJSONArray("perks")))) {
+            if (mine.contains(k.id()) || Perk.DRAWING.equals(k.state)) continue;
+            if (k.by.isEmpty() ? !now.toString().equals(spare().optString("week")) : today.toString().compareTo(k.by) > 0) continue;
+            k.far = true;
             out.add(k);
         }
         return sort(out);
@@ -117,12 +172,12 @@ final class Store {
         SharedPreferences.Editor e = p.edit();
         if (!all.isEmpty()) e.putString("w:" + tuesday, write(all).toString());
         if (!b.soon.isEmpty()) e.putString("soon", write(b.soon.values()).toString()).putString("soonWeek", tuesday.toString());
-        e.putLong("ran", System.currentTimeMillis()).putString("problem", b.problem).putString("log", b.log.toString());
+        e.putLong("ran", System.currentTimeMillis()).putString("problem", b.problem).putString("alert", alert(b)).putString("log", b.log.toString());
         if (b.problem.isEmpty()) e.putString("done", tuesday.toString());
         else e.putInt("tries:" + tuesday, tries(tuesday) + 1).putLong("snooze", System.currentTimeMillis() + 45 * 60000);
         e.apply();
         List<LocalDate> w = weeks();
-        for (int i = WEEKS; i < w.size(); i++) p.edit().remove("w:" + w.get(i)).remove("tries:" + w.get(i)).apply();
+        for (int i = WEEKS; i < w.size(); i++) p.edit().remove("w:" + w.get(i)).remove("tries:" + w.get(i)).remove("shell:" + w.get(i)).apply();
     }
 
     List<Perk> soon() { return week().toString().equals(p.getString("soonWeek", "")) ? read(p.getString("soon", "[]")) : new ArrayList<>(); }

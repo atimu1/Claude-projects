@@ -80,6 +80,25 @@ final class Rules {
         return FOOD.matcher(n).find() && !NOT_FOOD.matcher(n).find() ? Perk.FOOD : Perk.OTHER;
     }
 
+    private static final Pattern GAL = Pattern.compile("(?<![\\d.])0?\\.(\\d{1,2})(?!\\d)|(?<![\\d.])(\\d{1,2}) ?(?:¢|cents?\\b)");
+
+    /** The biggest cents-per-gallon amount on a Shell screen, or 0. Pump prices like $2.999 don't count. */
+    static int perGallon(Iterable<String> texts) {
+        int best = 0;
+        String all = String.join(" ", texts).toLowerCase(Locale.US);
+        if (!all.contains("gal")) return 0;
+        for (String s : texts) {
+            Matcher m = GAL.matcher(s);
+            while (m.find()) {
+                String c = m.group(1);
+                best = Math.max(best, c == null ? Integer.parseInt(m.group(2)) : c.length() == 1 ? Integer.parseInt(c) * 10 : Integer.parseInt(c));
+            }
+        }
+        return best;
+    }
+
+    static boolean apply(Item i) { return norm(i.text).matches("apply( (the )?(rewards? )?code)?"); }
+
     static boolean seven(String s) { return norm(s).matches(".*\\b(7-+eleven|7 eleven|7-11|7-select)\\b.*"); }
     static boolean speedway(String s) { return norm(s).contains("speedway"); }
 

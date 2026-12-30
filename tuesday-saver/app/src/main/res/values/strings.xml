@@ -3,5 +3,5 @@
     <string name="app_name">Tuesday Saver</string>
     <string name="widget_name">T-Mobile Tuesdays</string>
     <string name="widget_desc">Food, gas and other perks you can use now, and what\'s coming next Tuesday</string>
-    <string name="service_desc">Opens T-Life on Tuesdays and taps Save on each perk. For Shell it also taps Redeem, and checks the Shell app for the result. It reads the screen only while a run is going, and only in those two apps. Nothing leaves your phone.</string>
+    <string name="service_desc">Opens T-Life on Tuesdays and taps Save on each perk. For Shell it also taps Redeem, then applies the code in the Shell app. It reads the screen only while a run is going, and only in those two apps. It keeps screenshots of the steps on this phone for a week.</string>
 </resources>

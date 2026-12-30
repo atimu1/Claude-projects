@@ -19,7 +19,7 @@ public class TuesdayWidget extends AppWidgetProvider {
         PendingResult r = goAsync();
         Context app = c.getApplicationContext();
         new Thread(() -> {
-            try { if (News.refresh(app, false)) redraw(app); } finally { r.finish(); }
+            try { if (Link.poll(app) | News.refresh(app, false)) redraw(app); } finally { r.finish(); }
         }).start();
     }
 

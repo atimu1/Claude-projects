@@ -3,7 +3,7 @@ name: Tuesday Saver APK
 on:
   push:
     branches: [main]
-    paths: ['tuesday-saver/**', '.github/workflows/tuesday-saver.yml']
+    paths: ['tuesday-saver/**', '!tuesday-saver/next.json', '.github/workflows/tuesday-saver.yml']
   workflow_dispatch:
 
 permissions:

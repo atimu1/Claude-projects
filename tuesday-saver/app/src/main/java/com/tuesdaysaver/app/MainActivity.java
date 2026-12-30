@@ -38,6 +38,7 @@ public class MainActivity extends Activity {
     private static final int RED = 0xFFFF7B72;
     /** Static: survives the redraw after a color change. */
     private static boolean updating;
+    private static boolean asked;
     private static MainActivity shown;
 
     private final Handler ui = new Handler(Looper.getMainLooper());
@@ -46,7 +47,7 @@ public class MainActivity extends Activity {
     private int ink, muted, accent;
     private LinearLayout col, setup, lines, older;
     private TextView status, updateText;
-    private Button run;
+    private Button run, again;
     private ConfettiView confetti;
 
     static void refresh() { if (shown != null) shown.show(); }
@@ -100,10 +101,17 @@ public class MainActivity extends Activity {
         });
 
         section("What it leaves to you");
-        col.addView(text("It taps Save, and picks 7-Eleven when it's that or Speedway. Shell is the only one it redeems, because that just loads the discount into your Shell app. "
+        col.addView(text("It taps Save, and picks 7-Eleven when it's that or Speedway. Shell is the only one it redeems: it applies the code in your Shell app and checks that it shows more than the usual 5\u00a2. "
+                + "After 3 tries in a week it stops and notifies you. Screenshots of each step stay on this phone until next week's first run. "
                 + "It never redeems anything else, because some codes run out minutes later, and it doesn't enter prize drawings. "
                 + "T-Mobile's terms restrict robots and automatic tools, so it could object to this app.", 14, ink, false));
+        col.addView(button("See this week's screenshots", v -> startActivity(new Intent(this, ShotsActivity.class))));
         col.addView(button("Copy what it saw (for fixing problems)", v -> report()));
+        again = button("Let it try Shell again", v -> { store.shellAgain(Store.week()); toast("It gets 3 more tries. Tap Save perks now."); show(); });
+        col.addView(again);
+
+        section("Two phones");
+        phones();
 
         section("Effects");
         col.addView(slider("Confetti", "fx_confetti", 70, false, false));
@@ -132,7 +140,7 @@ public class MainActivity extends Activity {
         check(false);
         show();
         android.content.Context app = getApplicationContext();
-        new Thread(() -> { if (News.refresh(app, false)) { TuesdayWidget.redraw(app); ui.post(this::show); } }).start();
+        new Thread(() -> { if (Link.poll(app) | News.refresh(app, false)) { TuesdayWidget.redraw(app); ui.post(this::show); } }).start();
     }
 
     @Override
@@ -172,9 +180,14 @@ public class MainActivity extends Activity {
         }
         run.setVisibility(on && tlife ? View.VISIBLE : View.GONE);
         run.setEnabled(!Saver.busy());
+        again.setVisibility(store.shellLeft(Store.week()) <= 0 && !store.loaded(Store.week()) ? View.VISIBLE : View.GONE);
+        if (on && !Notify.allowed(this)) setup.addView(button("Allow notifications, so it can tell you about problems", v -> {
+            if (Build.VERSION.SDK_INT >= 33 && !asked) { asked = true; requestPermissions(new String[]{android.Manifest.permission.POST_NOTIFICATIONS}, 5); }
+            else startActivity(new Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, getPackageName()));
+        }));
         String s = Lines.status(this);
-        status.setText(on ? s : "Not on yet");
-        status.setTextColor(on && !store.problem().isEmpty() && s.equals(store.problem()) ? RED : muted);
+        status.setText(on || !store.spareCode().isEmpty() ? s : "Not on yet");
+        status.setTextColor(on && !s.isEmpty() && (s.equals(store.problem()) || s.equals(store.alert())) ? RED : muted);
 
         lines.removeAllViews();
         for (Lines.Line x : Lines.all(this)) lines.addView(x.head ? head(x) : row(x));
@@ -216,6 +229,41 @@ public class MainActivity extends Activity {
     }
 
     // ---- settings
+
+    /** Pairing over Tailscale: the spare shows a code, the main phone takes it. */
+    private void phones() {
+        String code = store.spareCode();
+        if (!code.isEmpty()) {
+            long seen = store.spareSeen();
+            col.addView(text(seen == 0 ? "Connected, but the spare phone hasn't answered yet. Tailscale has to be on, on both phones."
+                    : "Spare phone last answered " + DateUtils.getRelativeTimeSpanString(seen, System.currentTimeMillis(), DateUtils.MINUTE_IN_MILLIS), 14, ink, false));
+            col.addView(button("See the spare phone's screenshots", v -> {
+                try { startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(Link.page(code)))); } catch (RuntimeException e) { toast("No browser to open it"); }
+            }));
+            col.addView(button("Disconnect the spare phone", v -> { store.spareCode(""); TuesdayWidget.redraw(this); recreate(); }));
+            return;
+        }
+        col.addView(text("If the spare phone does the saving, your main phone can still show its perks and tell you about problems. It goes over your Tailscale, not the internet.", 13, muted, false));
+        toggle("This is the spare phone: let my main phone check on it", store.shared(), yes -> {
+            store.shared(yes);
+            if (Saver.on != null) Saver.on.background();
+            recreate();
+        });
+        if (store.shared()) col.addView(button("Copy the code for my main phone", v -> {
+            String c = Link.code(this);
+            if (c.isEmpty()) { toast("Turn on Tailscale on this phone first"); return; }
+            getSystemService(ClipboardManager.class).setPrimaryClip(ClipData.newPlainText("Tuesday Saver code", c));
+            toast("Copied. On the main phone, tap \u201cPaste the spare phone's code\u201d.");
+        }));
+        else col.addView(button("This is my main phone: paste the spare phone's code", v -> {
+            ClipData d = getSystemService(ClipboardManager.class).getPrimaryClip();
+            String c = d == null || d.getItemCount() == 0 ? "" : Link.tidy(String.valueOf(d.getItemAt(0).coerceToText(this)));
+            if (c.isEmpty()) { toast("Copy the code on the spare phone and send it to this phone first, then copy it here"); return; }
+            store.spareCode(c);
+            android.content.Context app = getApplicationContext();
+            new Thread(() -> { boolean ok = Link.poll(app); TuesdayWidget.redraw(app); ui.post(() -> { toast(ok ? "Connected" : "Saved, but it didn't answer. Check Tailscale on both phones"); recreate(); }); }).start();
+        }));
+    }
 
     private interface Yes { void set(boolean yes); }
 

@@ -3,8 +3,8 @@ package com.tuesdaysaver.app;
 final class Perk {
     /** saved = seen as saved; unsure = tapped, not confirmed; you = has no Save button; drawing = left for you to enter. */
     static final String SAVED = "saved", UNSURE = "unsure", YOU = "you", DRAWING = "drawing";
-    /** For Shell: loaded = the Shell app said so; opened = it opened, but didn't say; retry = didn't get there. choose = you pick. */
-    static final String LOADED = "loaded", OPENED = "opened", RETRY = "retry", CHOOSE = "choose";
+    /** For Shell: loaded = the Shell app showed it; retry = three tries and no luck. choose = you pick. */
+    static final String LOADED = "loaded", RETRY = "retry", CHOOSE = "choose";
     /** In order of importance. */
     static final int FOOD = 0, GAS = 1, SNACK = 2, OTHER = 3;
 
@@ -16,6 +16,8 @@ final class Perk {
     int kind = -1, cents;
     /** Same perk, same id, however its words get tidied later. */
     String id = "";
+    /** Came from the other phone. */
+    boolean far;
 
     Perk() { }
     Perk(String name, String detail, String ends, String state) {

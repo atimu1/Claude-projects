@@ -7,7 +7,11 @@ week's early word in the app and on a widget.
 - No app can get past a PIN or fingerprint, so on an everyday phone it starts at the first unlock after the hour you pick
   (8-second countdown, with Not now). A spare phone with no PIN can wake itself and run alone.
 - When a perk is 7-Eleven or Speedway, it picks 7-Eleven and confirms. Any other either-or is left to you.
-- Shell is the only perk it redeems: that opens the Shell app, which loads the discount. It tries up to three times.
+- Shell is the only perk it redeems: it taps Redeem, then **Apply Rewards code** in the Shell app, and checks for more than the
+  usual 5¢ a gallon. Three tries a week, then it stops and notifies.
+- Screenshots of each step stay in the app until the next week's first run. They can be shared from there.
+- Two phones: the spare can answer the main phone over Tailscale (bound to its Tailscale address, behind a random key) with its
+  perks, problems and screenshots.
 - It never redeems anything else or enters drawings; those are listed for you to do.
 - The widget puts food first, then Shell's cents per gallon, then 7-Eleven, with days left; the rest is small.
 - "Saved" means T-Life showed it as saved after the tap; otherwise it's marked as not confirmed.

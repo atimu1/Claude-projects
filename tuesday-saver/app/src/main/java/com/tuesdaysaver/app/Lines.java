@@ -36,8 +36,7 @@ final class Lines {
         if (Perk.CHOOSE.equals(k.more)) return "Pick one yourself in T-Life";
         if (k.kind() == Perk.GAS) {
             if (Perk.LOADED.equals(k.more)) return "In your Shell app";
-            if (Perk.OPENED.equals(k.more)) return "Sent to Shell. Check it's in the Shell app";
-            if (Perk.RETRY.equals(k.more)) return "Didn't reach Shell. Tap Redeem in T-Life";
+            if (Perk.RETRY.equals(k.more)) return "Didn't go through. Redeem it yourself in T-Life";
         }
         return Perk.UNSURE.equals(k.state) ? "Tapped Save, but couldn't confirm. Check My Stuff"
                 : Perk.YOU.equals(k.state) ? "No Save button. Use it in T-Life"
@@ -95,8 +94,8 @@ final class Lines {
         for (Perk k : l) {
             String left = left(k);
             boolean hot = left.equals("Last day") || left.equals("1 day left");
-            if (k.kind() == Perk.OTHER) out.add(new Tile(Tile.SMALL, join(k.title(), k.what(), todo(k)), "", left, hot));
-            else out.add(new Tile(Tile.BIG, k.title(), join(k.what(), todo(k)), left, hot));
+            if (k.kind() == Perk.OTHER) out.add(new Tile(Tile.SMALL, join(k.title(), k.what(), todo(k), k.far ? "spare phone" : ""), "", left, hot));
+            else out.add(new Tile(Tile.BIG, k.title(), join(k.what(), todo(k), k.far ? "Spare phone" : ""), left, hot));
         }
         if (l.isEmpty()) out.add(new Tile(Tile.SMALL, "Nothing saved yet", "", "", false));
         out.add(new Tile(Tile.HEAD, "Next Tuesday, " + day(Store.week().plusWeeks(1)), "", "", false));
@@ -114,8 +113,16 @@ final class Lines {
     static String status(Context c) {
         if (Saver.busy()) return "Saving perks now…";
         Store s = new Store(c);
+        if (Saver.on == null && !s.spareCode().isEmpty()) {
+            long ran = s.spare().optLong("ran");
+            String alert = s.spare().optString("alert");
+            if (s.spareSeen() < System.currentTimeMillis() - 86400000L) return "Can't reach the spare phone";
+            return !alert.isEmpty() ? "Spare phone: " + alert : ran == 0 ? "Spare phone: hasn't run yet"
+                    : "Spare phone ran " + DateUtils.getRelativeTimeSpanString(ran, System.currentTimeMillis(), DateUtils.MINUTE_IN_MILLIS);
+        }
         if (Saver.on == null) return "Off. Tap to turn it on.";
         if (!s.problem().isEmpty() && !s.done(Store.week()) && System.currentTimeMillis() - s.ran() < 2 * 86400000L) return s.problem();
+        if (s.done(Store.week()) && !s.alert().isEmpty()) return s.alert();
         if (s.done(Store.week())) return "Done " + DateUtils.getRelativeTimeSpanString(s.ran(), System.currentTimeMillis(), DateUtils.MINUTE_IN_MILLIS);
         if (!s.auto()) return "Runs only when you tap";
         if (Rules.late(System.currentTimeMillis(), s.hour())) return "Runs next time you unlock";
