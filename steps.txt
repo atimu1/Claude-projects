@@ -1,0 +1,23 @@
+service on, try 1
+     Bound services:{Service[label=Black Hole, feedbackType[
+    41 ms  hold
+  3542 ms  drag
+  6102 ms  fling
+  6226 ms  flung
+  9227 ms  tap middle
+ 10193 ms  tap left
+ 10853 ms  tap right edge
+ 19417 ms  end
+pid 4102
+     Bound services:{Service[label=Black Hole, feedbackType[
+    47 ms  hold
+  3547 ms  drag
+  6170 ms  fling
+  6283 ms  flung
+  9283 ms  tap middle
+ 10250 ms  tap left
+ 10918 ms  tap right edge
+ 12489 ms  edge gesture
+ 12654 ms  gesture done
+ 19654 ms  end
+pid 4102
