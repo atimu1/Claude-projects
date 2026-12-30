@@ -289,7 +289,7 @@ public class BtnService extends AccessibilityService implements SharedPreference
     /** PyroPhone says one of its edge gestures was used. All it can do is end the pull early. */
     private boolean listening;
     private final android.content.BroadcastReceiver gesture = new android.content.BroadcastReceiver() {
-        @Override public void onReceive(Context c, Intent i) { if (talk != null) talk.fadeOut(); }
+        @Override public void onReceive(Context c, Intent i) { if (talk != null) talk.fizzle(); }
     };
 
     /** While the screen is being swallowed, touches stay here (nothing under it can be hit by accident) and edge gestures end it. */
@@ -298,6 +298,8 @@ public class BtnService extends AccessibilityService implements SharedPreference
         touchable(t, true);
         h.postDelayed(() -> { if (talk == t) touchable(t, false); }, Math.max(0, Math.round(seconds * 1000) - 350));
     }
+
+    void letThrough(Talk t) { if (talk == t) touchable(t, false); }
 
     private void touchable(Talk t, boolean on) {
         WindowManager.LayoutParams lp = full(on, true);

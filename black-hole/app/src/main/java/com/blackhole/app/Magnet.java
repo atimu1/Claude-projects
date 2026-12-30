@@ -97,12 +97,12 @@ final class Magnet {
         return new float[]{total, len};
     }
 
-    /** A point u = 0..1 along a quarter circle from (px, py), setting off toward (dx, dy); r + = clockwise. */
-    static float[] arc(float px, float py, float dx, float dy, float r, float u) {
+    /** A point u = 0..1 along part of a circle (sweep = how much, radians) from (px, py), setting off toward (dx, dy); r + = clockwise. */
+    static float[] arc(float px, float py, float dx, float dy, float r, float sweep, float u) {
         float l = Math.max(1e-6f, (float) Math.hypot(dx, dy));
         dx /= l;
         dy /= l;
-        double a = Math.PI / 2 * u * Math.signum(r);
+        double a = sweep * u * Math.signum(r);
         float cx = px - dy * r, cy = py + dx * r, ox = px - cx, oy = py - cy;
         float c = (float) Math.cos(a), s = (float) Math.sin(a);
         return new float[]{cx + ox * c - oy * s, cy + ox * s + oy * c, dx * c - dy * s, dx * s + dy * c};
