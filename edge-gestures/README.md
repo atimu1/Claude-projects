@@ -4,6 +4,8 @@ Was "Edge Gestures"; the folder, package name and release tag keep the old name 
 
 **Button Mapping:** set what volume presses, holds and combos, power x3, back taps, shakes, a tap spot and other buttons do, separately for screen on and screen off. Screen-off buttons are read through Shizuku (`KeyReader`). `KeyLogic` and `TapLogic` are plain Java and can be tested off the phone.
 
+**Living room TV:** Button Mapping → TV pairs with a Google TV over Wi-Fi (Android TV Remote protocol v2, `AtvLink`, plain Java) and toggles its power. Available as an action, a widget, and its own icon (`TvActivity`) for panels and the Home Screen.
+
 ## Edge Gestures
 
 Custom edge-swipe gestures for Android, made to replace the native back gesture.

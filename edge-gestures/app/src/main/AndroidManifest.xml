@@ -2,6 +2,7 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
     <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.VIBRATE" />
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />
@@ -122,6 +123,35 @@
             <meta-data
                 android:name="android.appwidget.provider"
                 android:resource="@xml/flash_widget_info" />
+        </receiver>
+
+        <!-- The living room TV's on/off button: its own icon (Home Screen, app drawer, panels) and a widget. -->
+        <activity
+            android:name=".TvActivity"
+            android:exported="true"
+            android:icon="@drawable/ic_tv_app"
+            android:roundIcon="@drawable/ic_tv_app"
+            android:label="@string/tv_label"
+            android:excludeFromRecents="true"
+            android:noHistory="true"
+            android:taskAffinity=""
+            android:theme="@android:style/Theme.Translucent.NoTitleBar">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+
+        <receiver
+            android:name=".TvWidget"
+            android:exported="false"
+            android:label="@string/tv_widget_desc">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/tv_widget_info" />
         </receiver>
 
         <provider
