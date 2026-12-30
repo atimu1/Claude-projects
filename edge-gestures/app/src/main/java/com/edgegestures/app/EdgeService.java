@@ -204,6 +204,18 @@ public class EdgeService extends AccessibilityService
             }
         }
         checkKeyboard();
+        // The keyboard slides in and out over a moment, and the phone reports it with a delay; look a few
+        // more times right away so things that follow the keyboard keep up with it.
+        int t = e.getEventType();
+        if (t == AccessibilityEvent.TYPE_WINDOWS_CHANGED || t == AccessibilityEvent.TYPE_VIEW_FOCUSED
+                || t == AccessibilityEvent.TYPE_VIEW_CLICKED || t == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) quickLook();
+    }
+
+    private final Runnable look = this::checkKeyboard;
+
+    private void quickLook() {
+        h.removeCallbacks(look);
+        for (int ms : new int[]{40, 90, 160, 260, 400, 600}) h.postDelayed(look, ms);
     }
 
     /** True when the event is a real app screen opening (not a keyboard, popup or suggestion strip). */
@@ -243,8 +255,9 @@ public class EdgeService extends AccessibilityService
         // While typing, the keyboard's top edge can bob for a moment (a key preview or the suggestion
         // strip changing). Small moves of the top only count once they last, so things above the
         // keyboard don't jump with every key press. Opening, closing and big changes apply at once.
+        // only a small wobble of a keyboard that has been sitting still counts; while it opens or closes, follow it
         boolean small = found != null && keyboard != null && found.bottom == keyboard.bottom
-                && Math.abs(found.top - keyboard.top) < dp(120);
+                && Math.abs(found.top - keyboard.top) < dp(60) && SystemClock.uptimeMillis() - kbSince > 500;
         if (small) {
             if (pendingKb == null || !pendingKb.equals(found)) {
                 pendingKb = found;
@@ -265,7 +278,10 @@ public class EdgeService extends AccessibilityService
         if (r != null) setKeyboard(r);
     };
 
+    private long kbSince;
+
     private void setKeyboard(Rect found) {
+        if ((found == null) != (keyboard == null)) kbSince = SystemClock.uptimeMillis();
         keyboard = found;
         if (found == null) typing = false;
         layoutAll();
