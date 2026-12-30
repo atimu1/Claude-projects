@@ -43,7 +43,7 @@ final class Lines {
         int n = Store.count(l, Perk.SAVED);
         out.add(new Line(true, "", "This week, " + day(t), n == 0 ? "" : n + " saved", "", true));
         for (String st : new String[]{Perk.SAVED, Perk.UNSURE, Perk.YOU, Perk.DRAWING}) for (Perk k : l) if (st.equals(k.state)) out.add(perk(k));
-        if (l.isEmpty()) out.add(new Line(false, "·", Rules.open(System.currentTimeMillis()) ? "Nothing saved yet" : "Nothing was saved this week", "", "", false));
+        if (l.isEmpty()) out.add(new Line(false, "·", "Nothing saved yet", "", "", false));
 
         out.add(new Line(true, "", "Next week, " + day(t.plusWeeks(1)), "", "", true));
         for (Perk k : s.soon()) out.add(new Line(false, "◷", k.name, "Shown in T-Life" + (k.detail.isEmpty() ? "" : " · " + k.detail), "", true));

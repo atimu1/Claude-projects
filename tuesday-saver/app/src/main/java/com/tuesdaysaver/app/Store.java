@@ -60,6 +60,11 @@ final class Store {
     /** Adds a run's results to that Tuesday; a perk once seen as saved stays saved. */
     void finish(LocalDate tuesday, Brain b) {
         List<Perk> all = perks(tuesday);
+        for (Perk o : all) if (o.detail.isEmpty()) {   // from before cards were split into name and offer
+            String[] n = Rules.split(o.name);
+            o.name = n[0];
+            o.detail = n[1];
+        }
         for (Perk k : b.perks.values()) {
             Perk old = null;
             for (Perk o : all) if (o.name.equals(k.name) && o.detail.equals(k.detail)) old = o;

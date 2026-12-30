@@ -20,6 +20,8 @@ final class Brain {
         boolean tap(Item i);
         /** Down or up the page, or along a row. i may be null for the whole page. */
         void scroll(Item i, boolean sideways, boolean forward);
+        /** Drags the page up by exactly this much, with no fling. */
+        void drag(int fromY, int toY);
         void back();
         void sleep(long ms);
         long now();
@@ -27,8 +29,8 @@ final class Brain {
         void say(String s);
     }
 
-    private static final int MAX_CARDS = 30, MAX_PAGES = 40;
-    private static final long MAX_TIME = 5 * 60000;
+    private static final int MAX_CARDS = 40, MAX_PAGES = 60, MAX_BLANK = 5;
+    private static final long MAX_TIME = 10 * 60000;
 
     final Map<String, Perk> perks = new LinkedHashMap<>();
     final Map<String, Perk> soon = new LinkedHashMap<>();
@@ -39,7 +41,10 @@ final class Brain {
     private final Phone p;
     private final Set<String> seen = new HashSet<>();
     private long start;
-    private int cards;
+    private int cards, blanks;
+    /** The part of the screen between T-Life's top buttons and its bottom bar, and where the next section starts. */
+    private int top, bottom, edge;
+    private final Set<String> sections = new HashSet<>();
 
     Brain(Phone p) { this.p = p; }
 
@@ -61,7 +66,7 @@ final class Brain {
         log("end: " + (problem.isEmpty() ? "ok" : problem) + ", perks " + perks.size());
     }
 
-    private void log(String s) { if (log.length() < 24000) log.append(s).append('\n'); }
+    private void log(String s) { if (log.length() < 60000) log.append(s).append('\n'); }
 
     private void check() {
         if (p.stopped()) throw new Halt("Stopped");
@@ -129,9 +134,10 @@ final class Brain {
         if (s == null) { log("   (not T-Life)"); return; }
         int n = 0;
         for (Item i : s.all()) {
-            if (i.text.isEmpty() && !i.scroll) continue;
+            boolean blank = i.click && i.h() > s.h() * 0.04f && i.texts().isEmpty();
+            if (i.text.isEmpty() && !i.scroll && !blank) continue;
             if (n++ > 70) break;
-            log("   " + (i.click ? "[tap] " : "") + (i.scroll ? "[scroll] " : "") + Rules.hide(i.text) + " @" + i.l + "," + i.t + "-" + i.r + "," + i.b);
+            log("   " + (i.click ? "[tap] " : "") + (i.scroll ? "[scroll] " : "") + (blank ? "(no words) " : "") + Rules.hide(i.text) + " @" + i.l + "," + i.t + "-" + i.r + "," + i.b);
         }
     }
 
@@ -196,13 +202,60 @@ final class Brain {
 
     // ---- going through the page
 
+    /**
+     * T-Life's Benefits page is one long list with buttons on top (Tuesdays, Travel, Dining…) that jump to their
+     * sections. Those buttons are not perks, and the Tuesdays section ends where the next heading starts.
+     */
+    private void frame(Item s) {
+        Item tab = null, home = null;
+        for (Item i : s.all()) {
+            String n = Rules.norm(i.text);
+            if (n.equals("tuesdays") && i.t < s.t + s.h() * 0.45f && tab == null) tab = i;
+            if (n.equals("home") && i.t > s.t + s.h() * 0.8f) home = i;
+        }
+        bottom = home != null ? home.t : Math.round(s.b - s.h() * 0.09f);
+        if (tab != null) {
+            int row = 0;
+            for (Item i : s.all()) if (sameRow(i, tab, s)) row++;
+            if (row > 0) {
+                top = Math.round(tab.b + s.h() * 0.02f);
+                for (Item i : s.all()) if (sameRow(i, tab, s)) sections.add(Rules.norm(i.text));
+            }
+        }
+        edge = Integer.MAX_VALUE;
+        for (Item i : s.all()) if (i.t >= top && i.t < bottom && sections.contains(Rules.norm(i.text))) edge = Math.min(edge, i.t);
+    }
+
+    private static boolean sameRow(Item i, Item tab, Item s) {
+        return i != tab && !i.text.isEmpty() && !Rules.norm(i.text).equals("tuesdays") && Math.abs(i.t - tab.t) < s.h() * 0.012f;
+    }
+
+    private boolean inView(Item i, Item s) {
+        return i.t < edge && Math.min(i.b, bottom) - Math.max(i.t, top) >= s.h() * 0.02f;
+    }
+
+    /** The page can show its buttons well before its perks. */
+    private void waitForPerks() {
+        long end = p.now() + 15000;
+        while (p.now() < end) {
+            Item s = settle(4000);
+            if (s != null) {
+                frame(s);
+                if (!saves(s).isEmpty()) return;
+                for (Item i : s.all()) if (card(i, s) && String.join("", i.texts()).length() >= 8) return;
+            }
+            p.sleep(700);
+        }
+    }
+
     private void walk() {
+        waitForPerks();
         rewind(-1);
         int same = 0;
         for (int page = 0; page < MAX_PAGES; page++) {
             Item s = settle(6000);
             if (s == null) { s = recover(null); }
-            if (page < 6) dump("page " + page, s);
+            if (page < 14) dump("page " + page, s);
             visible();
             s = settle(4000);
             if (s == null) s = recover(null);
@@ -228,10 +281,13 @@ final class Brain {
             }
             s = settle(3000);
             if (s == null) s = recover(null);
+            frame(s);
+            if (edge < Integer.MAX_VALUE) { log("next section @" + edge); return; }
             Set<String> before = words(s);
-            Item big = big(s);
-            p.scroll(big, false, true);
-            p.sleep(600);
+            // About half a screen at a time, so nothing slips by under the bars.
+            int room = bottom - top, from = Math.round(bottom - room * 0.12f);
+            p.drag(from, Math.round(from - room * 0.5f));
+            p.sleep(400);
             Set<String> after = words(settle(4000));
             if (after.equals(before)) { if (++same >= 2) return; } else same = 0;
         }
@@ -268,6 +324,7 @@ final class Brain {
         for (int guard = 0; guard < 40; guard++) {
             Item s = settle(4000);
             if (s == null) s = recover(null);
+            frame(s);
             noteSoon(s);
             if (saveOne(s)) continue;
             if (openOne(s)) continue;
@@ -307,6 +364,14 @@ final class Brain {
             if (k.name.isEmpty()) k.name = Rules.clip(t, 70);
             else if (k.detail.isEmpty()) k.detail = Rules.clip(t, 110);
         }
+        if (k.detail.isEmpty() && !texts.isEmpty()) {
+            for (String t : texts) if (Rules.clip(t, 70).equals(k.name)) {
+                String[] n = Rules.split(t);
+                k.name = Rules.clip(n[0], 70);
+                k.detail = Rules.clip(n[1], 110);
+                break;
+            }
+        }
         return k;
     }
 
@@ -325,6 +390,7 @@ final class Brain {
         for (Item i : s.all()) {
             boolean sv = Rules.save(i);
             if (!sv && !Rules.saved(i) && !Rules.enter(i)) continue;
+            if (i.t >= edge) continue;
             if (i.parent != null && Rules.norm(i.parent.text).equals(Rules.norm(i.text))) continue;
             Perk k = describe(i, s);
             if (k.name.isEmpty() && !sv) continue;
@@ -425,28 +491,58 @@ final class Brain {
             look(i, s, k);
             return true;
         }
+        // A picture with no words for screen readers, such as a big banner: its own page has the name.
+        for (Item i : s.all()) {
+            if (blanks >= MAX_BLANK) break;
+            if (!card(i, s) || !i.texts().isEmpty() || i.h() < s.h() * 0.08f || i.w() < s.w() * 0.4f) continue;
+            Item under = null;
+            for (Item x : s.all()) if (!x.text.isEmpty() && x.t >= i.b - 20 && x.t < bottom && (under == null || x.t < under.t)) under = x;
+            if (under == null || !seen.add("p:" + i.w() + "x" + i.h() + Rules.norm(under.text))) continue;
+            cards++;
+            blanks++;
+            look(i, s, new Perk());
+            return true;
+        }
         return false;
     }
 
-    private static boolean card(Item i, Item s) {
-        if (!i.click || i.h() > s.h() * 0.7f || i.h() < s.h() * 0.03f || i.t > s.b - s.h() * 0.09f) return false;
+    private boolean card(Item i, Item s) {
+        if (!i.click || i.h() > s.h() * 0.7f || i.h() < s.h() * 0.03f || !inView(i, s)) return false;
         for (Item k : i.all()) if (Rules.save(k) || Rules.saved(k) || Rules.enter(k)) return false;
         for (Item up = i.parent; up != null; up = up.parent) if (up.click && up.h() <= s.h() * 0.7f) return false;
         return !Rules.nav(i.text) && !Rules.button(i);
     }
 
+    private static boolean decided(Item d, Set<String> list) {
+        for (Item x : d.all()) if ((Rules.save(x) || Rules.saved(x) || Rules.redeem(x) || Rules.enter(x)) && !list.contains(Rules.norm(x.text))) return true;
+        return false;
+    }
+
     private void look(Item i, Item s, Perk k) {
         Set<String> list = words(s);
-        log("open: " + Rules.hide(k.name));
+        log("open: " + (k.name.isEmpty() ? "(no words)" : Rules.hide(k.name + ", " + k.detail)));
         if (!p.tap(i)) return;
         p.sleep(1100);
         Item d = settle(7000);
-        if (d == null) { keep(k, Perk.YOU); recover(list); return; }   // it opens a website or another app
+        if (d == null) { if (!k.name.isEmpty()) keep(k, Perk.YOU); recover(list); return; }   // it opens a website or another app
         Set<String> w = words(d);
         Set<String> fresh = new LinkedHashSet<>();
         for (String x : w) if (!list.contains(x)) fresh.add(x);
         if (fresh.size() < 2) return;   // nothing opened
-        if (cards <= 4) dump("perk page", d);
+        // The button can load after the rest.
+        for (int n = 0; n < 5 && !decided(d, list); n++) {
+            p.sleep(900);
+            Item more = settle(2500);
+            if (more == null) break;
+            d = more;
+        }
+        w = words(d);
+        if (cards <= 3 || !decided(d, list) || saves(d).isEmpty()) dump("perk page", d);
+        if (k.name.isEmpty()) {
+            List<String> t = new ArrayList<>();
+            for (Item x : d.all()) if (!x.text.isEmpty() && !Rules.button(x) && !list.contains(Rules.norm(x.text))) t.add(x.text.trim());
+            k = perk(t, d.texts());
+        }
         boolean page = overlap(list, w) < 0.6f;
         if (k.ends.isEmpty()) k.ends = Rules.clip(Rules.ends(d.texts()), 50);
         List<Item> sv = saves(d);
@@ -463,7 +559,7 @@ final class Brain {
             }
             if (saved) keep(k, Perk.SAVED);
             else if (enter) keep(k, Perk.DRAWING);
-            else if (redeem) keep(k, Perk.YOU);
+            else keep(k, Perk.YOU);
         }
         toList(list, fresh);
     }

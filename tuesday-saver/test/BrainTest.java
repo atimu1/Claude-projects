@@ -30,6 +30,7 @@ public class BrainTest {
             if (sideways) { if (side < perks.length - 2) side++; }
             else if (style != 3 && off + 4 < perks.length) off = Math.min(off + 3, perks.length - 4);
         }
+        public void drag(int a, int b) { scroll(null, false, true); }
         void page(Item root) {
             String[] k = perks[open];
             Item pg = it("", false, 0, 300, 1000, 1900);
@@ -90,6 +91,73 @@ public class BrainTest {
             {"7-Eleven", "Free Hostess snack", "save"}, {"NOBULL", "Save 40% sitewide", "save"}, {"Win a trip", "Enter for a chance to win $10,000", "Enter now"},
             {"Shell", "$0.20 off per gallon", "save"}, {"Atom", "$5 movie ticket", "save"}, {"BJ's", "$10 one-year membership", "Redeem"}};
 
+    /** The Benefits page as a real run reported it: 1060x2376, one long list, buttons on top that jump to sections. */
+    static class Real implements Brain.Phone {
+        static final int H = 2376, TOP = 330, BAR = 2136;
+        final List<String[]> rows = new ArrayList<>(); final List<Integer> ys = new ArrayList<>();
+        final Set<String> saved = new TreeSet<>(), opened = new TreeSet<>(); int off, len, open = -1; long t, loaded; boolean front;
+        void row(String text, String kind, int h) { rows.add(new String[]{text, kind, "" + h}); ys.add(len); len += h + 40; }
+        Real() {
+            len = 380;
+            row("", "banner", 1300); row("Your Perks", "head", 60);
+            for (String s : new String[]{"Fandango Stream, Rent a movie on us, 'Tis the season to stream.", "IHop, 3 free PanCoins®, Sweeten up your holiday.", "Popeyes, Free Chicken Wrap, With $2 purchase.",
+                    "7-Eleven, Free Hostess snack, Grab one.", "NOBULL, Save 40% sitewide, Train hard.", "BJ's, $10 membership, Stock up.", "Shell, $0.20 off per gallon, Every Tuesday.", "Atom, $5 movie ticket, Any movie."})
+                row(s + ", Tap for terms.", "save", 500);
+            row("Win big, Enter for a chance to win $5,000, Good luck., Tap for terms.", "draw", 500);
+            row("Travel", "head", 90); row("Hotels, Up to 40% off, Book it., Tap for terms.", "other", 700);
+            row("Dining", "head", 90); row("Check out restaurants near you, Tap for a map of 20,000+ participating restaurants.", "other", 900);
+            row("Entertainment", "head", 90); row("Catch Netflix on us, New movies and shows now streaming.", "other", 900);
+        }
+        public boolean open() { front = true; return true; }
+        public void sleep(long ms) { t += ms; }
+        public long now() { return t; }
+        public boolean stopped() { return false; }
+        public void say(String s) { }
+        public void back() { if (open >= 0) open = -1; else front = false; }
+        void to(int y) { off = Math.max(0, Math.min(len - BAR, y)); }
+        public void scroll(Item i, boolean side, boolean fwd) { to(off + (fwd ? H : -H)); }
+        public void drag(int a, int b) { if (open < 0) to(off + a - b); }
+        String name(int r) { return rows.get(r)[1].equals("banner") ? "Hero Donuts" : rows.get(r)[0].split(", ")[0]; }
+        public Item screen() {
+            if (!front) return null;
+            Item root = it("", false, 0, 0, 1060, H);
+            if (open >= 0) {
+                String n = name(open); boolean s = saved.contains(n);
+                Item sc = it("", false, 0, 285, 1060, 1968); sc.scroll = true;
+                sc.add(it(n, false, 0, 285, 1060, 1671)).add(it("The offer from " + n, false, 72, 1188, 988, 1275)).add(it("Terms", false, 72, 1470, 188, 1521))
+                  .add(it("Save and redeem within T-Mobile Tuesdays by January 5, 2027, at 4:59am ET", false, 72, 1545, 988, 2012));
+                root.add(sc).add(it("Save by Tues, Jan 5th, 4:59am ET", false, 317, 2053, 840, 2099));
+                if (t - loaded > 2500) root.add(it("", true, 72, 2160, 988, 2304).add(it(s ? "Redeem" : "Save to My Stuff", false, 72, 2160, 988, 2304)));
+                return root.add(it("", true, 40, 130, 150, 250).add(it("Back", false, 60, 153, 132, 225))).add(it("Share offer", true, 928, 153, 1000, 225));
+            }
+            Item sc = it("", false, 0, 0, 1060, H); sc.scroll = true;
+            if (t > 6000) for (int r = 0; r < rows.size(); r++) {
+                int y = ys.get(r) - off, h = Integer.parseInt(rows.get(r)[2]);
+                if (y >= H || y + h <= 0) continue;
+                boolean head = rows.get(r)[1].equals("head"); int a = Math.max(0, y), b = Math.min(H, y + h);
+                if (head) sc.add(it(rows.get(r)[0], false, 72, a, 500, b));
+                else { Item c = it("", true, 72, a, 988, b); c.add(it(rows.get(r)[0], false, 72, a, 988, b)); c.kids.get(0).node = r; c.node = r; sc.add(c); }
+            }
+            root.add(sc).add(it("Benefits", false, 72, 144, 278, 211)).add(it("My Stuff 1 item double tap to activate", true, 724, 105, 868, 249)).add(it("Search", true, 904, 105, 1020, 249));
+            String[] chip = {"Tuesdays", "Travel", "Dining", "Entertainment"};
+            for (int k = 0; k < 4; k++) root.add(it("", true, 72 + k * 220, 250, 280 + k * 220, 346).add(it(chip[k], false, 108 + k * 220, 278, 240 + k * 220, 317)));
+            String[] nav = {"Home", "Benefits", "Services", "Shop", "Account", "Search with AI"};
+            for (int k = 0; k < 6; k++) root.add(it(nav[k], true, 84 + k * 140, BAR, 224 + k * 140, 2304));
+            return root;
+        }
+        public boolean tap(Item i) {
+            String n = Rules.norm(String.join("", i.texts()));
+            if (n.equals("tuesdays")) { off = 0; return true; }
+            if (n.equals("benefits")) return true;
+            if (n.equals("save to my stuff")) { saved.add(name(open)); return true; }
+            if (i.node == null) throw new AssertionError("tapped " + n);
+            int r = (Integer) i.node; opened.add(name(r)); if (rows.get(r)[1].equals("other")) throw new AssertionError("left Tuesdays: " + n);
+            open = r; loaded = t; return true;
+        }
+    }
+
+    static Brain go(Real f) { Brain b = new Brain(f); b.run(); return b; }
+
     static Brain go(Fake f) { Brain b = new Brain(f); b.run(); return b; }
     static int n(Brain b, String st) { int n = 0; for (Perk k : b.perks.values()) if (k.state.equals(st)) n++; return n; }
 
@@ -119,10 +187,16 @@ public class BrainTest {
 
         ZoneId ny = Rules.NY;
         long tue = ZonedDateTime.of(2026, 12, 29, 13, 20, 0, 0, ny).toInstant().toEpochMilli(), h = 3600000;
-        ok(Rules.open(tue) && Rules.tuesday(tue).toString().equals("2026-12-29"), "today is a Tuesday");
-        ok(!Rules.open(tue - 9 * h) && Rules.tuesday(tue - 9 * h).toString().equals("2026-12-22"), "4:20 a.m. Tuesday is still last week");
-        ok(Rules.open(tue + 14 * h) && Rules.late(tue + 14 * h, 9), "3:20 a.m. Wednesday still counts");
-        ok(!Rules.open(tue + 16 * h), "5:20 a.m. Wednesday doesn't");
+        Real r = new Real(); b = go(r);
+        ok(r.saved.size() == 9 && n(b, Perk.SAVED) == 9 && b.problem.isEmpty(), "real layout: 8 perks and the wordless banner saved " + r.saved + " " + b.problem + " in " + r.t / 1000 + "s");
+        ok(n(b, Perk.DRAWING) == 1 && !r.opened.contains("Win big"), "real layout: drawing left alone, other sections untouched " + r.opened);
+        ok(b.perks.values().stream().anyMatch(k -> k.name.equals("IHop") && k.detail.startsWith("3 free PanCoins®")), "real layout: tidy names " );
+        String[] old = Rules.split("Fandango Stream, Rent a movie on us, 'Tis the season to stream., Tap…");
+        ok(b.perks.values().stream().anyMatch(k -> k.name.equals(old[0]) && k.detail.equals(old[1])), "a perk saved by the first version matches " + old[1]);
+        ok( Rules.tuesday(tue).toString().equals("2026-12-29"), "today is a Tuesday");
+        ok(Rules.tuesday(tue - 9 * h).toString().equals("2026-12-22"), "4:20 a.m. Tuesday is still last week");
+        ok(Rules.late(tue + 14 * h, 9), "3:20 a.m. Wednesday still counts");
+        ok(Rules.late(tue + 48 * h, 9) && Rules.tuesday(tue + 150 * h).toString().equals("2026-12-29"), "a missed Tuesday can run later that week");
         ok(!Rules.late(tue - 5 * h, 9) && Rules.late(tue, 9), "start hour");
         ok(Instant.ofEpochMilli(Rules.nextStart(tue, 9)).atZone(ny).toString().startsWith("2027-01-05T09:00"), "next start");
         for (String s : new String[]{"Save $5", "Save 40% sitewide", "Save up to $100"}) ok(!Rules.save(it(s, true, 0, 0, 1, 1)), "not a button: " + s);

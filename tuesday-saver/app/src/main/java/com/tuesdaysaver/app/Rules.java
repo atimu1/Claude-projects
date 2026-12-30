@@ -27,7 +27,7 @@ final class Rules {
     private static final Set<String> POPUP = set("not now", "no thanks", "no, thanks", "maybe later", "skip", "dismiss", "remind me later", "got it", "close", "later");
     private static final Set<String> NAV = set("home", "tuesdays", "t-mobile tuesdays", "shop", "account", "manage", "benefits", "status", "my stuff",
             "search", "menu", "back", "profile", "help", "support", "chat", "notifications", "settings", "see all", "view all", "terms",
-            "see full terms", "get full terms", "terms and conditions", "magenta status", "more", "close", "navigate up", "bill", "faq");
+            "services", "search with ai", "share offer", "bookmark image", "see full terms", "get full terms", "terms and conditions", "magenta status", "more", "close", "navigate up", "bill", "faq");
     private static final Pattern DRAW = Pattern.compile("sweepstakes|enter (now )?(to|for a chance to) win|chance to win|enter to win|grand prize|instant win");
     private static final Pattern NEVER = Pattern.compile("\\b(buy now|order now|shop now|upgrade|pay (now|bill)|add a line|checkout|call us|trade[ -]in)\\b");
     private static final Pattern SOON = Pattern.compile("\\b(coming soon|coming up|coming next|next tuesday|next week|starts (on )?(next |tuesday|\\d|jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec))");
@@ -65,6 +65,13 @@ final class Rules {
         return "";
     }
 
+    /** T-Life reads a whole card as one line: "IHOP, 3 free PanCoins, Sweeten up your holiday., Tap for terms." */
+    static String[] split(String s) {
+        s = s.replaceAll("\\s+", " ").replaceAll("(?i),? ?tap( for terms\\.?|…)$", "").trim();
+        int i = s.indexOf(", ");
+        return i < 2 || i > 60 ? new String[]{s, ""} : new String[]{s.substring(0, i).trim(), s.substring(i + 2).trim()};
+    }
+
     static String clip(String s, int n) {
         s = s.replaceAll("\\s+", " ").trim();
         return s.length() <= n ? s : s.substring(0, n - 1).trim() + "…";
@@ -77,17 +84,15 @@ final class Rules {
                 .replaceAll("\\+?\\d[\\d() .-]{5,}\\d", "<number>").replaceAll("\\b(?=\\w*\\d)[A-Z0-9]{6,}\\b", "<code>");
     }
 
-    // ---- Tuesdays run from 5:00 a.m. Tuesday to 4:59 a.m. Wednesday, New York time
+    // ---- A week of perks runs from 5:00 a.m. Tuesday to 4:59 a.m. the next Tuesday, New York time
 
     private static LocalDateTime shifted(long now) { return LocalDateTime.ofInstant(Instant.ofEpochMilli(now), NY).minusHours(5); }
-
-    static boolean open(long now) { return shifted(now).getDayOfWeek() == DayOfWeek.TUESDAY; }
 
     /** The Tuesday whose perks are current. */
     static LocalDate tuesday(long now) { return shifted(now).toLocalDate().with(TemporalAdjusters.previousOrSame(DayOfWeek.TUESDAY)); }
 
-    /** Past the hour he picked (5 to 22); the small hours of Wednesday count as late Tuesday. */
-    static boolean late(long now, int hour) { return open(now) && shifted(now).getHour() >= hour - 5; }
+    /** Tuesday past the hour he picked (5 to 22), or any later day of that week if Tuesday was missed. */
+    static boolean late(long now, int hour) { return shifted(now).getDayOfWeek() != DayOfWeek.TUESDAY || shifted(now).getHour() >= hour - 5; }
 
     static long nextStart(long now, int hour) {
         LocalDate d = shifted(now).toLocalDate().with(TemporalAdjusters.nextOrSame(DayOfWeek.TUESDAY));

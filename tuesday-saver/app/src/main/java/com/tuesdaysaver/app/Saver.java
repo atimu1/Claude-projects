@@ -134,6 +134,7 @@ public class Saver extends AccessibilityService implements Brain.Phone {
                 b.problem = "Something went wrong (" + e.getClass().getSimpleName() + ")";
                 b.log.append(e).append('\n');
             }
+            if (b.problem.equals("Stopped")) b.log.append(getSystemService(KeyguardManager.class).isKeyguardLocked() ? "(the phone locked)\n" : "(Stop was tapped)\n");
             Store s = new Store(this);
             s.finish(week, b);
             News.refresh(this, false);
@@ -255,6 +256,24 @@ public class Saver extends AccessibilityService implements Brain.Phone {
         p.lineTo(x2, y2);
         gesture(p, 450);
         sleep(500);
+    }
+
+    @Override
+    public void drag(int fromY, int toY) {
+        float x = getSystemService(android.view.WindowManager.class).getCurrentWindowMetrics().getBounds().width() / 2f;
+        Path a = new Path(), b = new Path();
+        a.moveTo(x, fromY);
+        a.lineTo(x, toY);
+        b.moveTo(x, toY);
+        b.lineTo(x, toY - 1);
+        GestureDescription.StrokeDescription go = new GestureDescription.StrokeDescription(a, 0, 600, true);
+        // Rest the finger before lifting, or the page would fly on by itself.
+        dispatchGesture(new GestureDescription.Builder().addStroke(go).build(), new GestureResultCallback() {
+            @Override public void onCompleted(GestureDescription g) {
+                dispatchGesture(new GestureDescription.Builder().addStroke(go.continueStroke(b, 0, 250, false)).build(), null, null);
+            }
+        }, ui);
+        sleep(1200);
     }
 
     private boolean gesture(Path p, long ms) {

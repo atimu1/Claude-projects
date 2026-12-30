@@ -91,7 +91,7 @@ public class MainActivity extends Activity {
         section("When it runs");
         toggle("Run by itself every Tuesday", store.auto(), yes -> { store.auto(yes); Saver.plan(this); show(); });
         hour();
-        col.addView(text("It counts down 8 seconds first, so you can tap Not now. It waits if you're on a call, driving or watching something sideways. "
+        col.addView(text("If Tuesday gets missed, it runs the next day. It counts down 8 seconds first, so you can tap Not now. It waits if you're on a call, driving or watching something sideways. "
                 + "Android won't let any app get past your PIN or fingerprint, so it starts when you unlock.", 13, muted, false));
         toggle("Spare phone: wake up and run with nobody there (only works with no PIN or pattern)", store.wake(), yes -> {
             store.wake(yes);
