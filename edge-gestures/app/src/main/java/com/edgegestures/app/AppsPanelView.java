@@ -130,7 +130,8 @@ final class AppsPanelView extends FrameLayout {
                 FrameLayout box = new FrameLayout(getContext());
                 View wv = host.widgetView(w[0], wPx, hPx);
                 // outside editing, taps and long presses go through a box that makes sure they reach the widget
-                box.addView(edit ? wv : new WidgetBox(getContext(), wv, host::appInfo), new LayoutParams(wPx, hPx));
+                final int wid = w[0];
+                box.addView(edit ? wv : new WidgetBox(getContext(), wv, host::appInfo, () -> host.widgetView(wid, wPx, hPx)), new LayoutParams(wPx, hPx));
                 if (edit) {
                     box.addView(editOutline(wPx, hPx));
                     box.addView(badge("✕"), new LayoutParams(dp(22), dp(22), Gravity.TOP | Gravity.END));

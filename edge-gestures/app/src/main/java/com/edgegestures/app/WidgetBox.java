@@ -23,7 +23,8 @@ import android.widget.FrameLayout;
 final class WidgetBox extends FrameLayout {
     interface Info { void open(String pkg); }
 
-    private final View widget;
+    private View widget;
+    private final java.util.function.Supplier<View> remake;
     private final Info info;
     private final Handler h = new Handler(Looper.getMainLooper());
     private final int slop;
@@ -31,9 +32,10 @@ final class WidgetBox extends FrameLayout {
     private boolean moved, longDone;
     private final int holdMs;
 
-    WidgetBox(Context c, View widget, Info info) {
+    WidgetBox(Context c, View widget, Info info, java.util.function.Supplier<View> remake) {
         super(c);
         this.widget = widget;
+        this.remake = remake;
         this.info = info;
         slop = ViewConfiguration.get(c).getScaledTouchSlop();
         holdMs = new Store(c).p.getInt("pn_widget_hold", 800);
@@ -119,7 +121,8 @@ final class WidgetBox extends FrameLayout {
                 int rx = Math.round(e.getRawX()), ry = Math.round(e.getRawY());
                 // First choice: send the widget's own tap action (its PendingIntent) ourselves. The usual
                 // route goes through Android's widget code, which quietly drops it inside an overlay.
-                if (sendOwn(rx, ry)) return true;
+                if (sendOwn(rx, ry)) { reloadSoon(); return true; }
+                reloadSoon();
                 View t = clickableAt(widget, rx, ry);
                 if (t == null) return false;   // lists and the like handle their own taps: let it through
                 t.performClick();
@@ -134,9 +137,47 @@ final class WidgetBox extends FrameLayout {
         }
     }
 
+    // ---- keeping the picture current
+    // Some phones don't pass a widget's own updates on to a panel, so its picture froze at whatever it
+    // showed when the panel opened. Rebuilding the view fetches what the widget shows now: done a few
+    // times after a tap (so you see "Updating…", then the result) and every 15 s while it's on screen.
+
+    private final Runnable reload = this::reload;
+
+    private void reload() {
+        if (remake == null || !isAttachedToWindow() || down) return;
+        try {
+            View fresh = remake.get();
+            if (fresh == null) return;
+            removeView(widget);
+            widget = fresh;
+            addView(fresh, 0, new LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        } catch (RuntimeException ignored) { }
+    }
+
+    private final Runnable tick = new Runnable() {
+        @Override public void run() {
+            if (!isAttachedToWindow()) return;
+            reload();
+            h.postDelayed(this, 15000);
+        }
+    };
+
+    private void reloadSoon() {
+        for (int ms : new int[]{900, 2500, 5000, 9000}) h.postDelayed(reload, ms);
+    }
+
+    @Override
+    protected void onAttachedToWindow() {
+        super.onAttachedToWindow();
+        h.postDelayed(tick, 15000);
+    }
+
     @Override
     protected void onDetachedFromWindow() {
         down = false;
+        h.removeCallbacks(tick);
+        h.removeCallbacks(reload);
         h.removeCallbacks(longPress);
         super.onDetachedFromWindow();
     }
