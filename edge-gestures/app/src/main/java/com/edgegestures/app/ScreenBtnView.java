@@ -334,6 +334,9 @@ final class ScreenBtnView extends View {
             m.setRotate(rot, w / 2f, h / 2f);
             grad.setLocalMatrix(m);
         }
+        // The press "Flash" leaves this paint's color nearly see-through, and a paint's alpha also
+        // dims its gradient, so the button turned clear glass after one press. Reset it every frame.
+        fill.setColor(0xFFFFFFFF);
         fill.setShader(grad);
         c.drawPath(body, fill);
         if (flash > 0) {

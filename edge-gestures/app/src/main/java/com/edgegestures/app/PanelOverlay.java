@@ -603,7 +603,7 @@ final class PanelOverlay {
             return sv;
         }
         AppWidgetManager awm = AppWidgetManager.getInstance(svc);
-        Context themed = new ContextThemeWrapper(svc, android.R.style.Theme_DeviceDefault);
+        Context themed = new WidgetContext(svc);
         for (int[] wd : p.widgets) {
             AppWidgetProviderInfo info = awm.getAppWidgetInfo(wd[0]);
             if (info == null) {
@@ -1035,7 +1035,7 @@ final class PanelOverlay {
         AppWidgetProviderInfo info = AppWidgetManager.getInstance(svc).getAppWidgetInfo(id);
         if (info == null || host == null) return emptyText("Widget removed", 0xFFA9B2BC);
         try {
-            Context themed = new ContextThemeWrapper(svc, android.R.style.Theme_DeviceDefault);
+            Context themed = new WidgetContext(svc);
             AppWidgetHostView v = host.createView(themed, id, info);
             v.setPadding(0, 0, 0, 0);
             float wDp = wPx / dp, hDp = hPx / dp;
