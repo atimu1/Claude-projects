@@ -97,6 +97,22 @@ final class Rules {
         return best;
     }
 
+    private static final Pattern PROMPT = Pattern.compile("\\b(choose|select|pick)\\b.{0,40}\\b(one|your|an?|which|options?|size|flavou?r|store|item|location)\\b|\\bwhich (one|would you)\\b");
+
+    /** "Choose your size", "Pick one". */
+    static boolean prompt(String s) { return s.length() <= 120 && PROMPT.matcher(norm(s)).find(); }
+
+    static boolean confirm(Item i) { return norm(i.text).matches("select|yes,? select|confirm|continue|submit|next|done"); }
+
+    static boolean loading(Item s) {
+        int words = 0, letters = 0;
+        for (Item i : s.all()) {
+            if (i.busy || norm(i.text).matches("(loading|please wait|just a moment|hang tight|one moment).{0,30}")) return true;
+            if (!i.text.isEmpty()) { words++; letters += i.text.length(); }
+        }
+        return words < 2 && letters < 16;   // blank, or just a logo
+    }
+
     static boolean apply(Item i) { return norm(i.text).matches("apply( (the )?(rewards? )?code)?"); }
 
     static boolean seven(String s) { return norm(s).matches(".*\\b(7-+eleven|7 eleven|7-11|7-select)\\b.*"); }
@@ -124,6 +140,8 @@ final class Rules {
             String s = norm(raw);
             Matcher m = DATE.matcher(s);
             while (m.find()) {
+                String lead = s.substring(Math.max(0, m.start() - 70), m.start());
+                if (lead.contains("save") && !lead.matches(".*\\b(redeem|use|expires?|valid)\\b.*")) continue;   // only the deadline for saving
                 if (s.substring(Math.max(0, m.start() - 22), m.start()).matches(".*\\b(starting|starts|from|begins|beginning|after|between)\\b.*")) continue;
                 LocalDate d;
                 try {

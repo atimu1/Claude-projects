@@ -6,7 +6,9 @@ week's early word in the app and on a widget.
 - Runs on the phone that has T-Life, through an accessibility service (no root, no Shizuku).
 - No app can get past a PIN or fingerprint, so on an everyday phone it starts at the first unlock after the hour you pick
   (8-second countdown, with Not now). A spare phone with no PIN can wake itself and run alone.
-- When a perk is 7-Eleven or Speedway, it picks 7-Eleven and confirms. Any other either-or is left to you.
+- Choices: 7-Eleven or Speedway is set to 7-Eleven. A choice it hasn't seen before is left alone, sent as a notification with
+  a screenshot and buttons, and saved after you answer; the answer is kept in the Choices tab.
+- Perks already saved this week are skipped on later runs.
 - Shell is the only perk it redeems: it taps Redeem, then **Apply Rewards code** in the Shell app, and checks for more than the
   usual 5¢ a gallon. Three tries a week, then it stops and notifies.
 - Screenshots of each step stay in the app until the next week's first run. They can be shared from there.

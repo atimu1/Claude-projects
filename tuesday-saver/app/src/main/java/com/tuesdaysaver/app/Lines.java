@@ -33,13 +33,13 @@ final class Lines {
 
     /** Anything still for you to do. */
     static String todo(Perk k) {
-        if (Perk.CHOOSE.equals(k.more)) return "Pick one yourself in T-Life";
+        if (Perk.CHOOSE.equals(k.more)) return "Waiting for your pick in Choices";
         if (k.kind() == Perk.GAS) {
             if (Perk.LOADED.equals(k.more)) return "In your Shell app";
             if (Perk.RETRY.equals(k.more)) return "Didn't go through. Redeem it yourself in T-Life";
         }
         return Perk.UNSURE.equals(k.state) ? "Tapped Save, but couldn't confirm. Check My Stuff"
-                : Perk.YOU.equals(k.state) ? "No Save button. Use it in T-Life"
+                : Perk.YOU.equals(k.state) ? Perk.READY.equals(k.more) ? "Ready to redeem in T-Life" : "Couldn't find a Save button. Check T-Life"
                 : Perk.DRAWING.equals(k.state) ? "Prize drawing. Enter it yourself" : "";
     }
 
@@ -61,6 +61,7 @@ final class Lines {
         LocalDate t = Store.week();
         List<Line> out = new ArrayList<>();
         List<Perk> l = Store.sort(s.perks(t));
+        l.removeIf(k -> Perk.PASSED.equals(k.state));
         int n = Store.count(l, Perk.SAVED);
         out.add(new Line(true, "", "This week, " + day(t), n == 0 ? "" : n + " saved", "", true));
         for (Perk k : l) if (!Perk.DRAWING.equals(k.state)) out.add(perk(k));
@@ -113,6 +114,7 @@ final class Lines {
     static String status(Context c) {
         if (Saver.busy()) return "Saving perks now…";
         Store s = new Store(c);
+        for (Choice k : s.choices()) if (k.waiting) return "Needs your pick: " + String.join(" or ", k.options);
         if (Saver.on == null && !s.spareCode().isEmpty()) {
             long ran = s.spare().optLong("ran");
             String alert = s.spare().optString("alert");

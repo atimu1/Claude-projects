@@ -9,6 +9,8 @@ final class Item {
     boolean click, scroll, password, edit;
     /** A text box with nothing typed in it. */
     boolean empty;
+    /** An option you can pick, and whether it is; a spinner. */
+    boolean radio, checked, busy;
     int l, t, r, b;
     Item parent;
     final List<Item> kids = new ArrayList<>();

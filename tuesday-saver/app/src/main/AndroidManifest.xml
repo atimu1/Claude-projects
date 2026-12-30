@@ -60,8 +60,8 @@
                 android:resource="@xml/saver_service" />
         </service>
 
-        <activity
-            android:name=".ShotsActivity"
+        <receiver
+            android:name=".Pick"
             android:exported="false" />
 
         <provider

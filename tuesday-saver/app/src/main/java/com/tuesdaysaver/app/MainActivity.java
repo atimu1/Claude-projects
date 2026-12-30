@@ -50,13 +50,21 @@ public class MainActivity extends Activity {
     private Button run, again;
     private ConfettiView confetti;
 
-    static void refresh() { if (shown != null) shown.show(); }
+    static void refresh() { if (shown != null) { if (tab == FX) shown.show(); else shown.open(tab); } }
+
+    static final int PERKS = 0, CHOICES = 1, SHOTS = 2, FX = 3;
+    private static final String[] TABS = {"Perks", "Choices", "Screenshots", "FX"};
+    /** Static: a color change redraws the screen, and you stay where you were. */
+    private static int tab;
+    private FrameLayout holder;
+    private LinearLayout bar;
 
     @Override
     protected void onCreate(Bundle b) {
         super.onCreate(b);
         look = new Look(this);
         store = new Store(this);
+        if (b == null) tab = getIntent().getIntExtra("tab", PERKS);
         int bg = look.appBg();
         boolean clear = look.appOpacity() < 70;
         ink = clear ? 0xFFFFFFFF : Look.ink(bg);
@@ -65,22 +73,66 @@ public class MainActivity extends Activity {
 
         FrameLayout root = new FrameLayout(this);
         root.setBackgroundColor(Look.alpha(bg, look.appOpacity() / 100f));
-        ScrollView scroll = new ScrollView(this);
-        scroll.setId(android.R.id.list);   // keeps its place when the screen is redrawn
-        scroll.setFitsSystemWindows(true);
-        col = new LinearLayout(this);
-        col.setOrientation(LinearLayout.VERTICAL);
-        col.setPadding(dp(18), dp(22), dp(18), dp(40));
-        scroll.addView(col);
-        root.addView(scroll);
+        LinearLayout page = new LinearLayout(this);
+        page.setOrientation(LinearLayout.VERTICAL);
+        page.setFitsSystemWindows(true);
+        LinearLayout top = new LinearLayout(this);
+        top.setOrientation(LinearLayout.VERTICAL);
+        top.setPadding(dp(18), dp(16), dp(18), dp(6));
+        top.addView(text("Tuesday Saver", 26, ink, true));
+        status = text("", 14, muted, false);
+        status.setPadding(0, dp(4), 0, dp(10));
+        top.addView(status);
+        bar = new LinearLayout(this);
+        top.addView(bar);
+        page.addView(top);
+        holder = new FrameLayout(this);
+        page.addView(holder, new LinearLayout.LayoutParams(-1, 0, 1));
+        root.addView(page);
         confetti = new ConfettiView(this, accent, look.fx("fx_confetti", 70));
         root.addView(confetti, new FrameLayout.LayoutParams(-1, -1));
         setContentView(root);
+        open(tab);
+        android.content.Context app = getApplicationContext();
+        new Thread(() -> { if (Link.poll(app) | News.refresh(app, false)) { TuesdayWidget.redraw(app); ui.post(this::show); } }).start();
+    }
 
-        col.addView(text("Tuesday Saver", 26, ink, true));
-        status = text("", 14, muted, false);
-        status.setPadding(0, dp(4), 0, dp(6));
-        col.addView(status);
+    private void open(int t) {
+        tab = t;
+        bar.removeAllViews();
+        boolean ask = false;
+        for (Choice c : store.choices()) ask |= c.waiting;
+        for (Choice c : far()) ask |= c.waiting;
+        for (int i = 0; i < TABS.length; i++) {
+            int n = i;
+            boolean mark = i == CHOICES && ask || i == SHOTS && !Shots.snags(this).isEmpty();
+            TextView x = text(TABS[i], 14, i == t ? Look.ink(accent) : mark ? RED : ink, true);
+            x.setGravity(android.view.Gravity.CENTER);
+            x.setSingleLine(true);
+            if (i == t) { x.setBackground(round(accent, 20)); x.setShadowLayer(0, 0, 0, 0); }
+            x.setOnClickListener(v -> { v.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY); open(n); });
+            bar.addView(x, new LinearLayout.LayoutParams(0, dp(44), i == SHOTS ? 1.5f : i == FX ? 0.7f : 1.05f));
+        }
+        holder.removeAllViews();
+        setup = lines = older = null;
+        run = again = null;
+        updateText = null;
+        if (t == SHOTS) {
+            holder.addView(ShotsPanel.view(this, ink, muted, accent, () -> open(SHOTS)));
+        } else {
+            ScrollView scroll = new ScrollView(this);
+            scroll.setId(android.R.id.list);   // keeps its place when the screen is redrawn
+            col = new LinearLayout(this);
+            col.setOrientation(LinearLayout.VERTICAL);
+            col.setPadding(dp(18), dp(6), dp(18), dp(40));
+            scroll.addView(col);
+            holder.addView(scroll);
+            if (t == PERKS) perksTab(); else if (t == CHOICES) choicesTab(); else fxTab();
+        }
+        show();
+    }
+
+    private void perksTab() {
         setup = box();
         run = button("Save perks now", v -> { if (Saver.on != null) Saver.on.go(); });
         run.setBackground(round(accent, 14));
@@ -93,7 +145,7 @@ public class MainActivity extends Activity {
         toggle("Run by itself every Tuesday", store.auto(), yes -> { store.auto(yes); Saver.plan(this); show(); });
         hour();
         col.addView(text("If Tuesday gets missed, it runs the next day. It counts down 8 seconds first, so you can tap Not now. It waits if you're on a call, driving or watching something sideways. "
-                + "Android won't let any app get past your PIN or fingerprint, so it starts when you unlock.", 13, muted, false));
+                + "Android won't let any app get past your PIN or fingerprint, so it starts when you unlock. Perks it already saved this week are skipped.", 13, muted, false));
         toggle("Spare phone: wake up and run with nobody there (only works with no PIN or pattern)", store.wake(), yes -> {
             store.wake(yes);
             Saver.plan(this);
@@ -101,31 +153,14 @@ public class MainActivity extends Activity {
         });
 
         section("What it leaves to you");
-        col.addView(text("It taps Save, and picks 7-Eleven when it's that or Speedway. Shell is the only one it redeems: it applies the code in your Shell app and checks that it shows more than the usual 5\u00a2. "
-                + "After 3 tries in a week it stops and notifies you. Screenshots of each step stay on this phone until next week's first run. "
-                + "It never redeems anything else, because some codes run out minutes later, and it doesn't enter prize drawings. "
+        col.addView(text("Shell is the only perk it redeems. It never redeems anything else, because some codes run out minutes later, and it doesn't enter prize drawings. "
                 + "T-Mobile's terms restrict robots and automatic tools, so it could object to this app.", 14, ink, false));
-        col.addView(button("See this week's screenshots", v -> startActivity(new Intent(this, ShotsActivity.class))));
-        col.addView(button("Copy what it saw (for fixing problems)", v -> report()));
         again = button("Let it try Shell again", v -> { store.shellAgain(Store.week()); toast("It gets 3 more tries. Tap Save perks now."); show(); });
         col.addView(again);
+        col.addView(button("Copy what it saw (for fixing problems)", v -> report()));
 
         section("Two phones");
         phones();
-
-        section("Effects");
-        col.addView(slider("Confetti", "fx_confetti", 70, false, false));
-        col.addView(slider("Vibration", "fx_buzz", 60, false, false));
-
-        section("Colors");
-        col.addView(text("App background", 14, ink, true));
-        col.addView(colorSlider("app_bg", look.appBg()));
-        col.addView(slider("App see-through", "app_opacity", look.appOpacity(), true, true));
-        col.addView(text("Accent", 14, ink, true));
-        col.addView(colorSlider("accent", accent));
-        col.addView(text("Widget background", 14, ink, true));
-        col.addView(colorSlider("widget_bg", look.widgetBg()));
-        col.addView(slider("Widget see-through", "widget_opacity", look.widgetOpacity(), true, false));
 
         section("Add to Home screen");
         col.addView(button("Add widget to Home screen", v -> pinWidget()));
@@ -138,9 +173,76 @@ public class MainActivity extends Activity {
         updateText.setOnClickListener(v -> check(true));
         col.addView(updateText);
         check(false);
-        show();
-        android.content.Context app = getApplicationContext();
-        new Thread(() -> { if (Link.poll(app) | News.refresh(app, false)) { TuesdayWidget.redraw(app); ui.post(this::show); } }).start();
+    }
+
+    private List<Choice> far() {
+        return store.spareCode().isEmpty() ? new java.util.ArrayList<>() : Store.choices(String.valueOf(store.spare().optJSONArray("choices")));
+    }
+
+    private void choicesTab() {
+        col.addView(text("When T-Life makes you pick, it uses your answer here. Anything new: it saves the rest, sends you a notification with a screenshot, and goes back for that one after you answer.", 14, muted, false));
+        List<Choice> far = far();
+        if (!far.isEmpty()) {
+            section("On the spare phone");
+            for (Choice c : far) choice(c, true);
+            section("On this phone");
+        }
+        for (Choice c : store.choices()) choice(c, false);
+        section("Redeem right away");
+        toggle("Shell gas: load it into the Shell app", store.gas(), store::gas);
+        col.addView(text("Only for perks that are loaded into an account, never ones you'd have to use on the spot. If something else has to be used the same day, you get a notification.", 13, muted, false));
+    }
+
+    private void choice(Choice c, boolean far) {
+        LinearLayout in = new LinearLayout(this);
+        in.setOrientation(LinearLayout.VERTICAL);
+        in.setPadding(dp(14), dp(12), dp(14), dp(12));
+        GradientDrawable g = round(Look.alpha(ink, 0.08f), 16);
+        if (c.waiting) g.setStroke(dp(2), RED);
+        in.setBackground(g);
+        in.addView(text(c.question + (c.waiting ? " \u00b7 needs your pick" : ""), 16, c.waiting ? RED : ink, true));
+        if (!c.from.isEmpty()) in.addView(text(c.from, 13, muted, false));
+        java.util.List<String> all = new java.util.ArrayList<>(c.options);
+        all.add("");
+        for (String o : all) {
+            boolean on = c.pick.equals(o) && !(o.isEmpty() && c.waiting);
+            TextView t = text(o.isEmpty() ? "Ask me each time" : o, 15, on ? Look.ink(accent) : ink, on);
+            t.setGravity(android.view.Gravity.CENTER_VERTICAL);
+            t.setMinHeight(dp(46));
+            t.setPadding(dp(14), dp(6), dp(14), dp(6));
+            t.setBackground(round(on ? accent : Look.alpha(ink, 0.1f), 12));
+            if (on) t.setShadowLayer(0, 0, 0, 0);
+            t.setContentDescription(t.getText() + (on ? ", selected" : ""));
+            t.setOnClickListener(v -> {
+                v.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY);
+                android.content.Context app = getApplicationContext();
+                new Thread(() -> {
+                    boolean ok = Pick.send(app, c.id(), o, far);
+                    ui.post(() -> { if (!ok) toast("The spare phone didn't answer. Check Tailscale on both phones"); if (!isDestroyed()) open(CHOICES); });
+                }).start();
+            });
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
+            lp.topMargin = dp(8);
+            in.addView(t, lp);
+        }
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
+        lp.topMargin = dp(12);
+        col.addView(in, lp);
+    }
+
+    private void fxTab() {
+        section("Effects");
+        col.addView(slider("Confetti", "fx_confetti", 70, false, false));
+        col.addView(slider("Vibration", "fx_buzz", 60, false, false));
+        section("Colors");
+        col.addView(text("App background", 14, ink, true));
+        col.addView(colorSlider("app_bg", look.appBg()));
+        col.addView(slider("App see-through", "app_opacity", look.appOpacity(), true, true));
+        col.addView(text("Accent", 14, ink, true));
+        col.addView(colorSlider("accent", accent));
+        col.addView(text("Widget background", 14, ink, true));
+        col.addView(colorSlider("widget_bg", look.widgetBg()));
+        col.addView(slider("Widget see-through", "widget_opacity", look.widgetOpacity(), true, false));
     }
 
     @Override
@@ -163,6 +265,10 @@ public class MainActivity extends Activity {
     private void show() {
         if (isFinishing() || isDestroyed()) return;
         boolean on = Saver.on != null, tlife = Saver.find(this) != null;
+        String s = Lines.status(this);
+        status.setText(on || !store.spareCode().isEmpty() ? s : "Not on yet");
+        status.setTextColor(on && !s.isEmpty() && (s.equals(store.problem()) || s.equals(store.alert()) || s.startsWith("Needs")) ? RED : muted);
+        if (setup == null) return;
         setup.removeAllViews();
         if (!tlife) {
             setup.addView(text("T-Life isn't on this phone. Install it and sign in, then come back.", 15, ink, false));
@@ -181,13 +287,10 @@ public class MainActivity extends Activity {
         run.setVisibility(on && tlife ? View.VISIBLE : View.GONE);
         run.setEnabled(!Saver.busy());
         again.setVisibility(store.shellLeft(Store.week()) <= 0 && !store.loaded(Store.week()) ? View.VISIBLE : View.GONE);
-        if (on && !Notify.allowed(this)) setup.addView(button("Allow notifications, so it can tell you about problems", v -> {
+        if (!Notify.allowed(this)) setup.addView(button("Allow notifications, so it can ask you things and tell you about problems", v -> {
             if (Build.VERSION.SDK_INT >= 33 && !asked) { asked = true; requestPermissions(new String[]{android.Manifest.permission.POST_NOTIFICATIONS}, 5); }
             else startActivity(new Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, getPackageName()));
         }));
-        String s = Lines.status(this);
-        status.setText(on || !store.spareCode().isEmpty() ? s : "Not on yet");
-        status.setTextColor(on && !s.isEmpty() && (s.equals(store.problem()) || s.equals(store.alert())) ? RED : muted);
 
         lines.removeAllViews();
         for (Lines.Line x : Lines.all(this)) lines.addView(x.head ? head(x) : row(x));
@@ -199,7 +302,7 @@ public class MainActivity extends Activity {
             LinearLayout in = new LinearLayout(this);
             in.setOrientation(LinearLayout.VERTICAL);
             in.setVisibility(View.GONE);
-            for (Perk k : l) in.addView(row(Lines.perk(k)));
+            for (Perk k : l) if (!Perk.PASSED.equals(k.state)) in.addView(row(Lines.perk(k)));
             older.addView(button(Lines.day(t) + ": " + Store.count(l, Perk.SAVED) + " saved", v -> in.setVisibility(in.getVisibility() == View.GONE ? View.VISIBLE : View.GONE)));
             older.addView(in);
         }
@@ -342,6 +445,7 @@ public class MainActivity extends Activity {
     @SuppressWarnings("deprecation")
     protected void onNewIntent(Intent i) {
         super.onNewIntent(i);
+        if (i != null && i.hasExtra("tab")) { open(i.getIntExtra("tab", PERKS)); return; }
         // Only while this app is really installing: other apps can open this screen too.
         if (i == null || !updating || !Updater.ACTION_STATUS.equals(i.getAction())) return;
         int st = i.getIntExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_FAILURE);
@@ -350,12 +454,13 @@ public class MainActivity extends Activity {
             if (confirm != null) startActivity(confirm);
         } else if (st != PackageInstaller.STATUS_SUCCESS) {
             updating = false;
-            updateText.setText("Install didn't finish · tap to try again");
+            say("Install didn't finish · tap to try again");
         }
     }
 
     private void check(boolean asked) {
-        if (updating) return;
+        if (updating) { updateText.setText("Updating…"); return; }
+        TextView updateText = this.updateText;
         if (asked) updateText.setText("Checking…");
         new Thread(() -> {
             int latest = Updater.latestVersion(), mine = Updater.currentVersion(this);
@@ -370,6 +475,8 @@ public class MainActivity extends Activity {
         }).start();
     }
 
+    private void say(String s) { if (updateText != null) updateText.setText(s); }
+
     private void install() {
         if (updating) return;
         if (!Updater.ensurePermission(this)) {
@@ -379,9 +486,9 @@ public class MainActivity extends Activity {
         updating = true;
         new Thread(() -> {
             try {
-                Updater.downloadAndInstall(this, msg -> ui.post(() -> updateText.setText(msg)));
+                Updater.downloadAndInstall(this, msg -> ui.post(() -> say(msg)));
             } catch (Exception e) {
-                ui.post(() -> { updating = false; updateText.setText("Download failed · tap to try again"); });
+                ui.post(() -> { updating = false; say("Download failed · tap to try again"); });
             }
         }).start();
     }

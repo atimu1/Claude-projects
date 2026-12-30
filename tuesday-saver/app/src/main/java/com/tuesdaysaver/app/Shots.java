@@ -51,6 +51,25 @@ final class Shots {
         return n.length() > 13 ? n.substring(4, 6) + ":" + n.substring(6, 8) + ":" + n.substring(8, 10) + "  " + n.substring(11) : n;
     }
 
+    /** File name of the newest picture of a choice, or "". */
+    static String lastChoice(Context c) {
+        String n = "";
+        for (File f : list(c)) if (f.getName().contains("CHOICE")) n = f.getName();
+        return n;
+    }
+
+    static File find(Context c, String name) {
+        for (File f : list(c)) if (f.getName().equals(name)) return f;
+        return null;
+    }
+
+    /** The problems, in words, oldest first. */
+    static List<String> snags(Context c) {
+        List<String> out = new ArrayList<>();
+        for (File f : list(c)) if (snag(f)) out.add(caption(f).replace("SNAG ", ""));
+        return out;
+    }
+
     static boolean snag(File f) { return f.getName().contains("SNAG"); }
 
     /** Clears every week but this one. */
@@ -86,9 +105,10 @@ final class Shots {
             s.takeScreenshot(Display.DEFAULT_DISPLAY, WORK, new AccessibilityService.TakeScreenshotCallback() {
                 @Override public void onSuccess(AccessibilityService.ScreenshotResult r) {
                     try (HardwareBuffer hb = r.getHardwareBuffer()) {
-                        done.countDown();   // the picture is taken; saving it needn't hold things up
+                        if (!what.startsWith("CHOICE")) done.countDown();   // the picture is taken; saving it needn't hold things up
                         Bitmap b = Bitmap.wrapHardwareBuffer(hb, r.getColorSpace());
                         if (b != null) save(b, new File(dir, name), what);
+                        done.countDown();
                     } catch (Exception ignored) { }
                 }
                 @Override public void onFailure(int code) { done.countDown(); }

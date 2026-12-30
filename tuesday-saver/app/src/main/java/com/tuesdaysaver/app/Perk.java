@@ -1,10 +1,11 @@
 package com.tuesdaysaver.app;
 
 final class Perk {
-    /** saved = seen as saved; unsure = tapped, not confirmed; you = has no Save button; drawing = left for you to enter. */
-    static final String SAVED = "saved", UNSURE = "unsure", YOU = "you", DRAWING = "drawing";
-    /** For Shell: loaded = the Shell app showed it; retry = three tries and no luck. choose = you pick. */
-    static final String LOADED = "loaded", RETRY = "retry", CHOOSE = "choose";
+    /** saved = seen as saved; unsure = tapped, not confirmed; you = has no Save button; drawing = left for you to enter; passed = you picked the other one. */
+    static final String SAVED = "saved", UNSURE = "unsure", YOU = "you", DRAWING = "drawing", PASSED = "passed";
+    /** For Shell: loaded = the Shell app showed it; retry = three tries and no luck. choose = you pick;
+     *  ready = saved or ready, with only Redeem left; today = has to be used the day it comes out. */
+    static final String LOADED = "loaded", RETRY = "retry", CHOOSE = "choose", READY = "ready", TODAY = "today";
     /** In order of importance. */
     static final int FOOD = 0, GAS = 1, SNACK = 2, OTHER = 3;
 

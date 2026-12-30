@@ -89,11 +89,14 @@ public class Saver extends AccessibilityService implements Brain.Phone {
         }
     };
 
+    /** A choice was made: go back for that perk as soon as it's a decent moment. */
+    void answered() { ui.postDelayed(() -> maybe(true), 1200); }
+
     /** Keeps the two phones in touch. */
     void background() {
         new Thread(() -> {
             Link.serve(this);
-            if (System.currentTimeMillis() - polled > 25 * 60000L) { polled = System.currentTimeMillis(); if (Link.poll(this)) ui.post(() -> TuesdayWidget.redraw(this)); }
+            if (System.currentTimeMillis() - polled > (Rules.tuesday(System.currentTimeMillis()).equals(LocalDate.now(Rules.NY)) ? 9 : 25) * 60000L) { polled = System.currentTimeMillis(); if (Link.poll(this)) ui.post(() -> TuesdayWidget.redraw(this)); }
         }, "link-check").start();
     }
 
@@ -115,7 +118,7 @@ public class Saver extends AccessibilityService implements Brain.Phone {
         Store s = new Store(this);
         long now = System.currentTimeMillis();
         LocalDate t = Rules.tuesday(now);
-        if (running || overlay.asking() || !s.auto() || !Rules.late(now, s.hour()) || s.done(t) || s.tries(t) >= TRIES || now < s.snooze()) return;
+        if (running || overlay.asking() || (!s.answered() && (!s.auto() || !Rules.late(now, s.hour()) || s.done(t))) || s.tries(t) >= TRIES || now < s.snooze()) return;
         KeyguardManager k = getSystemService(KeyguardManager.class);
         boolean awake = getSystemService(PowerManager.class).isInteractive();
         if (k.isKeyguardLocked() || !awake) {
@@ -141,7 +144,7 @@ public class Saver extends AccessibilityService implements Brain.Phone {
         overlay.working("Opening T-Life…", () -> stop = true);
         TuesdayWidget.redraw(this);
         new Thread(() -> {
-            Brain b = new Brain(this, week, new Store(this).loaded(week), new Store(this).shellLeft(week));
+            Brain b = new Brain(this, week, new Store(this).known(week));
             Shots.newWeek(this, week);
             shotWeek = week;
             try {
@@ -164,6 +167,7 @@ public class Saver extends AccessibilityService implements Brain.Phone {
                 overlay.done(!s.alert().isEmpty() ? s.alert() : ok ? n + (n == 1 ? " perk" : " perks") + " in My Stuff" : b.problem, () -> startActivity(
                         new Intent(this, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)));
                 if (s.alert().isEmpty()) Notify.clear(this, false); else Notify.problem(this, s.alert(), false);
+                Notify.choices(this, s.choices(), false);
                 Buzz.spin(this, ok && s.alert().isEmpty());
                 TuesdayWidget.redraw(this);
                 MainActivity.refresh();
@@ -208,6 +212,7 @@ public class Saver extends AccessibilityService implements Brain.Phone {
     @Override public Item screen() { return look(false); }
     @Override public Item shell() { return look(true); }
     @Override public void shot(String what) { Shots.take(this, shotWeek, what); }
+    @Override public String lastChoice() { return Shots.lastChoice(this); }
     @Override public void shellTried() { new Store(this).shellTried(shotWeek); }
 
     @Override
@@ -248,6 +253,10 @@ public class Saver extends AccessibilityService implements Brain.Phone {
         i.text = t == null || i.password || n.isEditable() ? "" : t.toString();
         i.click = n.isClickable();
         i.scroll = n.isScrollable();
+        String cls = String.valueOf(n.getClassName());
+        i.radio = cls.endsWith("RadioButton");
+        i.checked = n.isChecked() || (i.radio && n.isSelected());
+        i.busy = cls.endsWith("ProgressBar") && n.getRangeInfo() == null && n.isVisibleToUser();
         Rect r = new Rect();
         n.getBoundsInScreen(r);
         i.l = r.left; i.t = r.top; i.r = r.right; i.b = r.bottom;

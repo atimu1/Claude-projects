@@ -102,6 +102,12 @@ final class Link {
         if (p.length < 2 || !MessageDigest.isEqual(key, p[1].getBytes(StandardCharsets.UTF_8))) { send(k, "404 Not Found", "text/plain", new byte[0]); return; }
         String what = p.length > 2 ? p[2] : "";
         if (what.equals("status")) { send(k, "200 OK", "application/json", new Store(c).status().getBytes(StandardCharsets.UTF_8)); return; }
+        if (what.equals("pick") && p.length > 3) {
+            String[] a = p[3].split("/", 2);
+            if (a.length == 2) Pick.send(c, a[0], URLDecoder.decode(a[1], "UTF-8"), false);
+            send(k, a.length == 2 ? "200 OK" : "404 Not Found", "text/plain", new byte[0]);
+            return;
+        }
         if (what.equals("shot") && p.length > 3) {
             String n = URLDecoder.decode(p[3], "UTF-8");
             for (File f : Shots.list(c)) if (f.getName().equals(n)) { send(k, "200 OK", "image/jpeg", Files.readAllBytes(f.toPath())); return; }
@@ -139,29 +145,53 @@ final class Link {
     /** Blocking. Asks the spare phone how it did, and passes on any new problem. True if it answered. */
     static synchronized boolean poll(Context c) {
         Store s = new Store(c);
-        String code = s.spareCode();
-        if (code.isEmpty()) return false;
-        String[] p = code.split("/");
-        try (Socket k = new Socket()) {
-            k.connect(new InetSocketAddress(p[0], PORT), 3000);
-            k.setSoTimeout(3000);
-            k.getOutputStream().write(("GET /" + p[1] + "/status HTTP/1.1\r\nHost: spare\r\nConnection: close\r\n\r\n").getBytes(StandardCharsets.UTF_8));
-            ByteArrayOutputStream b = new ByteArrayOutputStream();
-            byte[] buf = new byte[8192];
-            InputStream in = k.getInputStream();
-            for (int n; (n = in.read(buf)) > 0 && b.size() < 400000; ) b.write(buf, 0, n);
-            String r = b.toString("UTF-8");
-            int i = r.indexOf("\r\n\r\n");
-            if (i < 0 || !r.startsWith("HTTP/1.1 200")) return false;
-            JSONObject o = new JSONObject(r.substring(i + 4));
+        try {
+            byte[] r = get(s.spareCode(), "status");
+            if (r == null) return false;
+            JSONObject o = new JSONObject(new String(r, StandardCharsets.UTF_8));
             String alert = o.optString("alert");
             long at = o.optLong("ran");
             if (!alert.isEmpty() && at > s.spareTold()) { Notify.problem(c, Rules.clip(alert, 200), true); s.spareTold(at); }
             if (alert.isEmpty()) Notify.clear(c, true);
             s.spareSaw(o.toString());
+            Notify.choices(c, Store.choices(String.valueOf(o.optJSONArray("choices"))), true);
             return true;
-        } catch (IOException | JSONException | RuntimeException e) {
+        } catch (JSONException | RuntimeException e) {
             return false;
         }
+    }
+
+    /** Blocking. Null if the spare phone didn't answer, or said no. */
+    private static byte[] get(String code, String path) {
+        String[] p = code.split("/");
+        if (p.length != 2) return null;
+        try (Socket k = new Socket()) {
+            k.connect(new InetSocketAddress(p[0], PORT), 3000);
+            k.setSoTimeout(4000);
+            k.getOutputStream().write(("GET /" + p[1] + "/" + path + " HTTP/1.1\r\nHost: spare\r\nConnection: close\r\n\r\n").getBytes(StandardCharsets.UTF_8));
+            ByteArrayOutputStream b = new ByteArrayOutputStream();
+            byte[] buf = new byte[8192];
+            InputStream in = k.getInputStream();
+            for (int n; (n = in.read(buf)) > 0 && b.size() < 2000000; ) b.write(buf, 0, n);
+            byte[] all = b.toByteArray();
+            String head = new String(all, StandardCharsets.ISO_8859_1);
+            int i = head.indexOf("\r\n\r\n");
+            return i < 0 || !head.startsWith("HTTP/1.1 200") ? null : java.util.Arrays.copyOfRange(all, i + 4, all.length);
+        } catch (IOException | RuntimeException e) {
+            return null;
+        }
+    }
+
+    private static String enc(String s) {
+        try { return URLEncoder.encode(s, "UTF-8").replace("+", "%20"); } catch (IOException e) { return ""; }
+    }
+
+    static byte[] shot(Context c, String name) { return name.isEmpty() ? null : get(new Store(c).spareCode(), "shot/" + enc(name)); }
+
+    /** Blocking. Sends your answer to the spare phone. */
+    static boolean pick(Context c, String id, String pick) {
+        if (get(new Store(c).spareCode(), "pick/" + id + "/" + enc(pick)) == null) return false;
+        poll(c);
+        return true;
     }
 }
