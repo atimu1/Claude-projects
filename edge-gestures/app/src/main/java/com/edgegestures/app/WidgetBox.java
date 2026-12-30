@@ -29,12 +29,14 @@ final class WidgetBox extends FrameLayout {
     private final int slop;
     private float sx, sy;
     private boolean moved, longDone;
+    private final int holdMs;
 
     WidgetBox(Context c, View widget, Info info) {
         super(c);
         this.widget = widget;
         this.info = info;
         slop = ViewConfiguration.get(c).getScaledTouchSlop();
+        holdMs = new Store(c).p.getInt("pn_widget_hold", 800);
         addView(widget, new LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
     }
 
@@ -61,8 +63,12 @@ final class WidgetBox extends FrameLayout {
         animate().scaleX(to).scaleY(to).setDuration(110).start();
     }
 
+    /**
+     * Movement is watched here, not in onInterceptTouchEvent: a scrolling list inside a widget can
+     * stop the intercept from seeing moves, and then a swipe across the widget counted as a long press.
+     */
     @Override
-    public boolean onInterceptTouchEvent(MotionEvent e) {
+    public boolean dispatchTouchEvent(MotionEvent e) {
         switch (e.getActionMasked()) {
             case MotionEvent.ACTION_DOWN:
                 sx = e.getRawX();
@@ -70,14 +76,30 @@ final class WidgetBox extends FrameLayout {
                 moved = false;
                 longDone = false;
                 bounce(0.97f);
-                h.postDelayed(longPress, 550);
-                return false;
+                h.postDelayed(longPress, holdMs);
+                break;
             case MotionEvent.ACTION_MOVE:
                 if (!moved && Math.hypot(e.getRawX() - sx, e.getRawY() - sy) > slop) {
                     moved = true;
                     h.removeCallbacks(longPress);
                     bounce(1f);
                 }
+                break;
+            case MotionEvent.ACTION_UP:
+            case MotionEvent.ACTION_CANCEL:
+                if (moved || e.getActionMasked() == MotionEvent.ACTION_CANCEL) { h.removeCallbacks(longPress); bounce(1f); }
+                break;
+            default:
+                break;
+        }
+        return super.dispatchTouchEvent(e);
+    }
+
+    @Override
+    public boolean onInterceptTouchEvent(MotionEvent e) {
+        switch (e.getActionMasked()) {
+            case MotionEvent.ACTION_DOWN:
+            case MotionEvent.ACTION_MOVE:
                 return false;
             case MotionEvent.ACTION_UP: {
                 h.removeCallbacks(longPress);

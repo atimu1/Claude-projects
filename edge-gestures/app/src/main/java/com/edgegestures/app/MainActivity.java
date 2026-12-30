@@ -1980,6 +1980,11 @@ public class MainActivity extends Activity {
         if (panels.isEmpty()) {
             pane.addView(button("+ Make your first panel", v -> addPanel(), true));
         }
+        LinearLayout wh = card();
+        wh.addView(slider("Widget long press", 300, 2000, store.p.getInt("pn_widget_hold", 800),
+                v -> v + " ms", v -> store.setInt("pn_widget_hold", v)));
+        wh.addView(text("How long to hold a widget in a panel to open its app's info. Longer means swiping past a widget is less likely to open it by mistake.", 11, MUTED, false));
+        pane.addView(wh);
         pane.addView(text("Closing a panel: tap outside it, press Back, or do any bar gesture. Drag or throw a panel sideways to reach your other panels; it loops around both ways.", 11, MUTED, false));
     }
 

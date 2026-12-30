@@ -58,10 +58,7 @@ final class TvPane {
 
         LinearLayout l = a.card();
         l.addView(a.text("Widget look", 15, a.ACCENT, true));
-        l.addView(a.colorSlider(Tv.prefs(a).getInt("color", TvWidget.COLOR), v -> {
-            Tv.prefs(a).edit().putInt("color", v).apply();
-            TvWidget.refresh(a);
-        }));
+        l.addView(a.text("The widget is green while the TV is on and red while it's off (grey until it has asked the TV).", 11, a.MUTED, false));
         l.addView(a.slider("See-through", 0, 100, Tv.prefs(a).getInt("solid", TvWidget.SOLID), v -> v == 0 ? "invisible" : v + "% solid", v -> {
             Tv.prefs(a).edit().putInt("solid", v).apply();
             TvWidget.refresh(a);
