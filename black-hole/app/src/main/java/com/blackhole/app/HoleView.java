@@ -131,7 +131,7 @@ final class HoleView extends FrameLayout {
         try {
             if (READY[n] == null) READY[n] = new RuntimeShader(source(c, n));   // built once: it's the slow part
             s = READY[n];
-        } catch (Exception ignored) { }
+        } catch (Exception e) { android.util.Log.e("BlackHole", "effect not available", e); }
         sh = s;
         if (sh == null) return;
         Bitmap none = Bitmap.createBitmap(1, 1, Bitmap.Config.ARGB_8888);
@@ -230,7 +230,7 @@ final class HoleView extends FrameLayout {
     void setLevel(Level l) { level = l; }
 
     void setScreen(Bitmap b) {
-        if (sh == null || b == null || closeAt != 0) return;
+        if (b == null || closeAt != 0) return;   // the pieces need it even where the galaxy can't be drawn
         BitmapShader pic = new BitmapShader(b, Shader.TileMode.MIRROR, Shader.TileMode.MIRROR);
         if (q < 1f) {
             Matrix m = new Matrix();
@@ -507,7 +507,7 @@ final class HoleView extends FrameLayout {
                 paint.setShader(null);
                 paint.setColor(0xFF000000);
                 paint.setAlpha(Math.round(255 * fade));
-                c.drawCircle(w / 2f, h / 2f, radius * 0.45f * size, paint);
+                c.drawCircle(w / 2f + offX * q, h / 2f + offY * q, radius * 0.45f * size * zoom, paint);
             }
             shown = smooth((size - 0.25f) / 0.6f) * (1 - Math.min(1, flung ? Math.max(0, x * closeTime - straight) / (eaten - straight) : x));
             sky.invalidate();

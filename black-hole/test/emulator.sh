@@ -28,7 +28,11 @@ run(){ # $1 = folder, $2 = 1 to finish with an edge gesture
   adb shell "D=/data/local/tmp/$1; rm -rf \$D; mkdir -p \$D; T=\$(date +%s%3N); ( while [ ! -f \$D/stop ]; do screencap -p \$D/\$(printf %06d \$((\$(date +%s%3N)-T))).png; sleep 0.15; done ) & /data/local/tmp/finger \$T $2; touch \$D/stop; wait; echo pid \$(pidof $P)" >> $OUT/steps.txt 2>&1
   adb pull /data/local/tmp/$1 $OUT/$1
 }
-run warm 0; sleep 3; run seq 1
+run warm 0; sleep 3; run seq 1; sleep 3
+adb shell am start -a android.settings.SETTINGS; sleep 3
+adb shell am start -n $P/.TalkActivity; sleep 5; adb exec-out screencap -p > $OUT/20_handsfree.png
+adb shell input tap 180 500; adb shell input tap 100 250; adb shell input tap 300 300; sleep 1; adb exec-out screencap -p > $OUT/21_after_taps.png
+adb shell input tap 180 715; sleep 2; adb exec-out screencap -p > $OUT/22_after_done.png
 adb logcat -d > $OUT/log.txt
 grep -E "FATAL|AndroidRuntime|BlackHole|F DEBUG" $OUT/log.txt | head -60 > $OUT/crash.txt
 cat $OUT/steps.txt $OUT/crash.txt
