@@ -1,0 +1,14 @@
+     attributes:{id=0, touchExplorationEnabled=false, serviceHandlesDoubleTap=false, requestMultiFingerGestures=false, requestTwoFingerPassthrough=false, sendMotionEventsEnabledfalse, displayMagnificationEnabled=false, autoclickEnabled=false, nonInteractiveUiTimeout=0, interactiveUiTimeout=0, installedServiceCount=3, magnificationModes={0=1}, magnificationCapabilities=3, audioDescriptionByDefaultEnabled=false, magnificationFollowTypingEnabled=true, alwaysOnMagnificationEnabled=true}
+     Bound services:{}
+     Enabled services:{{com.blackhole.app/com.blackhole.app.BtnService}}
+     Crashed services:{}
+1798598149.840864219 02_holding pid=
+1798598151.315506808 03_dragging pid=
+1798598152.468710670 04_flung pid=
+1798598154.410506779 05_after_tap1 pid=
+1798598155.321424681 06_after_tap3 pid=
+1798598156.764430963 07_gesture pid=
+1798598158.346028634 08_float pid=
+1798598160.051213692 09_float pid=
+1798598161.785666083 10_wind pid=
+1798598165.770306665 11_end pid=
