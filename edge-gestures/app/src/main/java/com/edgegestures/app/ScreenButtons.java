@@ -6,6 +6,7 @@ import android.graphics.Rect;
 import android.os.Build;
 import android.os.Handler;
 import android.os.Looper;
+import android.os.SystemClock;
 import android.view.MotionEvent;
 import android.view.View;
 import android.view.WindowManager;
@@ -153,7 +154,15 @@ final class ScreenButtons {
 
     void torchChanged() {
         for (ScreenBtnView v : pics.values()) v.invalidate();
+        // start matching again straight away (the flashlight's own effects shouldn't leave it stuck)
+        sampleBusy = false;
+        if (sampling) {
+            h.removeCallbacks(sampler);
+            h.postDelayed(sampler, Torch.on ? 1500 : 400);
+        }
     }
+
+    private long sampleStarted;
 
     void shutdown() {
         sampling = false;
@@ -290,11 +299,16 @@ final class ScreenButtons {
 
     /** The screenshot never leaves the phone: it's shrunk to a couple of colors and thrown away. */
     private void sample(int src) {
+        // a screenshot that never answered must not stop matching for good
+        if (sampleBusy && SystemClock.uptimeMillis() - sampleStarted > 4000) sampleBusy = false;
         if (Build.VERSION.SDK_INT < 30 || sampleBusy || !wants(src)) return;
+        // while the flashlight's glow and yellow bar are showing they'd be what gets matched: wait
+        if (Torch.on) return;
         Rect s = svc.screen();
         Rect region = src == 2 ? svc.keyboardRect() : new Rect(0, dp(40), s.width(), s.height());
         if (region == null) return;
         sampleBusy = true;
+        sampleStarted = SystemClock.uptimeMillis();
         try {
             svc.takeScreenshot(android.view.Display.DEFAULT_DISPLAY, svc.getMainExecutor(),
                     new android.accessibilityservice.AccessibilityService.TakeScreenshotCallback() {
@@ -310,9 +324,9 @@ final class ScreenButtons {
                                         hw.recycle();
                                         if (sw != null) { colors = dominant(sw, region); sw.recycle(); }
                                     }
-                                } catch (RuntimeException ignored) {
+                                } catch (Throwable ignored) {   // even running out of memory must not leave matching stuck
                                 } finally {
-                                    hb.close();
+                                    try { hb.close(); } catch (Throwable ignored) { }
                                 }
                                 int[] c = colors;
                                 h.post(() -> {
