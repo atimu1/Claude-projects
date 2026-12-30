@@ -60,9 +60,12 @@ final class HoleView extends FrameLayout {
     /** Seconds into the fling: when the curve ends, when it slams onto the edge, when the tiny hole has swallowed it. */
     float straight, caught, eaten;
     private float curveR, goX, goY, dirX, dirY;
-    private boolean fading;
+    /** When an edge gesture made the pull die (0 = it hasn't), and how far along it was. */
+    private long fizzAt;
+    private float frozen;
+    private boolean wanted;
     private final Magnet magnet;
-    private final float dragSize, suckTime, grabTime, curveTime, span, thick;
+    private final float dragSize, suckTime, grabTime, curveTime, sweep, hang, span, thick;
     private final boolean grips;
     /** Radius of the tiny hole. */
     final float portal;
@@ -82,7 +85,9 @@ final class HoleView extends FrameLayout {
         dragSize = p.getInt("drag_size", 70) / 100f;
         suckTime = Math.max(0.1f, p.getInt("suck_ms", 3000) / 1000f);
         grabTime = Math.max(0.02f, p.getInt("grab2_ms", 100) / 1000f);
-        curveTime = p.getInt("curve_ms", 220) / 1000f;
+        curveTime = Math.max(0.02f, p.getInt("curve2_ms", 130) / 1000f);
+        sweep = (float) Math.toRadians(Math.max(5, p.getInt("curve_deg", 45)));
+        hang = p.getInt("hang_ms", 2500) / 1000f;
         span = p.getInt("stream_span", 80) / 100f;
         thick = p.getInt("stream_thick", 45) / 100f;
         magnet.below = p.getBoolean("rest_below", true);
@@ -126,7 +131,7 @@ final class HoleView extends FrameLayout {
         try {
             if (READY[n] == null) READY[n] = new RuntimeShader(source(c, n));   // built once: it's the slow part
             s = READY[n];
-        } catch (Exception ignored) { }
+        } catch (Exception e) { android.util.Log.e("BlackHole", "effect not available", e); }
         sh = s;
         if (sh == null) return;
         Bitmap none = Bitmap.createBitmap(1, 1, Bitmap.Config.ARGB_8888);
@@ -225,7 +230,7 @@ final class HoleView extends FrameLayout {
     void setLevel(Level l) { level = l; }
 
     void setScreen(Bitmap b) {
-        if (sh == null || b == null || closeAt != 0) return;
+        if (b == null || closeAt != 0) return;   // the pieces need it even where the galaxy can't be drawn
         BitmapShader pic = new BitmapShader(b, Shader.TileMode.MIRROR, Shader.TileMode.MIRROR);
         if (q < 1f) {
             Matrix m = new Matrix();
@@ -270,13 +275,13 @@ final class HoleView extends FrameLayout {
             for (int k = 0; k < 10; k++) {   // tighten the turn until it fits on the screen
                 boolean fits = true;
                 for (int i = 1; i <= 4; i++) {
-                    float[] a = Magnet.arc(fromX, fromY, dirX, dirY, curveR, i / 4f);
+                    float[] a = Magnet.arc(fromX, fromY, dirX, dirY, curveR, sweep, i / 4f);
                     fits &= a[0] > 0 && a[1] > 0 && a[0] < w && a[1] < h;
                 }
                 if (fits) break;
                 curveR *= 0.8f;
             }
-            float[] a = Magnet.arc(fromX, fromY, dirX, dirY, curveR, 1);
+            float[] a = Magnet.arc(fromX, fromY, dirX, dirY, curveR, sweep, 1);
             goX = a[0];
             goY = a[1];
             outX = a[2];
@@ -304,7 +309,7 @@ final class HoleView extends FrameLayout {
     float centerX() { return getWidth() / 2f + offX; }
     float centerY() { return getHeight() / 2f + offY; }
     /** 0..1 through the collapse or fling. */
-    float gone() { return closeAt == 0 ? 0 : Math.min(1, (SystemClock.uptimeMillis() - closeAt) / 1000f / closeTime); }
+    float gone() { return fizzAt != 0 ? frozen : closeAt == 0 ? 0 : Math.min(1, (SystemClock.uptimeMillis() - closeAt) / 1000f / closeTime); }
 
     /** Seconds since it was let go. */
     float secs() { return gone() * closeTime; }
@@ -312,16 +317,34 @@ final class HoleView extends FrameLayout {
     float pulling() { return secs() - straight; }
     float closeSeconds() { return closeTime; }
 
-    /** You've seen enough: everything fades away. */
-    void fadeOut() {
-        if (!flung || fading || gone == null) return;
-        fading = true;
-        animate().alpha(0).setDuration(260).withEndAction(this::end).start();
+    /** Seconds since the pull died; below 0 while it's still alive. */
+    float fizz() { return fizzAt == 0 ? -1 : (SystemClock.uptimeMillis() - fizzAt) / 1000f; }
+
+    /** An edge gesture: the hole sputters out, everything floats up, and a wind takes it away. */
+    void fizzle() {
+        if (!flung || fizzAt != 0 || gone == null) return;
+        float s = secs();
+        if (s < eaten + 0.08f) {   // let it land first
+            if (!wanted) postDelayed(() -> { wanted = false; fizzle(); }, (long) ((eaten + 0.1f - s) * 1000));
+            wanted = true;
+            return;
+        }
+        frozen = Math.min(0.995f, gone());
+        fizzAt = SystemClock.uptimeMillis();
+        removeCallbacks(finish);
+        boolean pieces = debris != null && picture != null;
+        if (pieces) debris.release();
+        postDelayed(finish, (long) ((pieces ? hang + Debris.GUST : 1f) * 1000));
+        face.invalidate();
     }
 
     /** How hard it tugs right now, for the vibration. */
     float tug() {
-        if (fading) return 0;
+        if (fizzAt != 0) {   // sputters, goes quiet while things float, then the wind
+            float f = fizz(), g = f - hang;
+            if (f < 0.9f) return 0.45f * (1 - f / 0.9f) * (Math.random() < 0.45 ? 0.1f : 1);
+            return g > 0 && g < 1 ? 0.35f * (float) Math.sin(g * Math.PI) : 0;
+        }
         if (flung) {
             float s = secs(), left = closeTime - s;
             if (s < caught) return 0.5f;
@@ -336,7 +359,7 @@ final class HoleView extends FrameLayout {
             float now = x * closeTime;
             if (now < straight) {   // a quarter circle, the way your finger was turning
                 float k = now / straight;
-                float[] a = Magnet.arc(fromX, fromY, dirX, dirY, curveR, 0.75f * k + 0.25f * k * k);
+                float[] a = Magnet.arc(fromX, fromY, dirX, dirY, curveR, sweep, 0.75f * k + 0.25f * k * k);
                 offX = a[0] - getWidth() / 2f;
                 offY = a[1] - getHeight() / 2f;
                 zoom = fromScale;
@@ -372,8 +395,10 @@ final class HoleView extends FrameLayout {
         wave0 = wave;
         gone = then;
         face.invalidate();
-        postDelayed(this::end, (long) (closeTime * 1000) + 250);   // even if drawing stopped
+        postDelayed(finish, (long) (closeTime * 1000) + 250);   // even if drawing stopped
     }
+
+    private final Runnable finish = this::end;
 
     private void end() {
         Runnable r = gone;
@@ -404,12 +429,14 @@ final class HoleView extends FrameLayout {
             float[] whole = {quake.whole[0] * x, quake.whole[1] * x, quake.whole[2], quake.whole[3]};
             float R = radiusPx(getContext(), w, h), light = (1 - dim * Math.min(1, time() * 4)) * glow;
             float s = pulling(), left = closeTime - secs();
-            if (flung) debris.suck(Math.max(0, s), closeTime - straight - Math.min(0.3f, suckTime * 0.15f), exit[0], exit[1], goX, goY, w, h,
+            float f = fizz();
+            if (f >= 0) debris.drift(f, hang, exit[0], exit[1], w, h, Math.min(1, light), turnSign);
+            else if (flung) debris.suck(Math.max(0, s), closeTime - straight - Math.min(0.3f, suckTime * 0.15f), exit[0], exit[1], goX, goY, w, h,
                     Math.min(1, light), turnSign, span, thick);
             else debris.fly(time(), broken, debrisReach * x, whole, w, h, w / 2f + shaker.galaxy[0] * x, h / 2f + shaker.galaxy[1] * x, R,
                     Math.min(1, size), Math.min(1, light), quakeSpeed);
             // once it's all gone, your real screen comes back
-            c.drawColor(Math.round(255 * (flung ? smooth(left / Math.min(0.45f, suckTime * 0.35f)) : 1)) << 24);
+            c.drawColor(Math.round(255 * (flung ? smooth(left / Math.min(0.45f, suckTime * 0.35f)) : 1) * (f >= 0 ? 1 - smooth(f / 1.3f) : 1)) << 24);
             if (made == null) {
                 made = new BitmapShader(picture, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP);
                 ink.setShader(made);
@@ -450,7 +477,7 @@ final class HoleView extends FrameLayout {
             last = now;
             amp += (Math.max(0, Math.min(1, level.now())) - amp) * 0.22f;
             if (hasPic) scr = Math.min(1f, scr + dt * 14);
-            float x = closeAt == 0 ? 0 : Math.min(1, (now - closeAt) / 1000f / closeTime);
+            float x = gone();
             place(x, dt);
             float radius = radiusPx(getContext(), HoleView.this.getWidth(), HoleView.this.getHeight()) * q;
             boolean ok = sh != null && c.isHardwareAccelerated();
@@ -480,12 +507,12 @@ final class HoleView extends FrameLayout {
                 paint.setShader(null);
                 paint.setColor(0xFF000000);
                 paint.setAlpha(Math.round(255 * fade));
-                c.drawCircle(w / 2f, h / 2f, radius * 0.45f * size, paint);
+                c.drawCircle(w / 2f + offX * q, h / 2f + offY * q, radius * 0.45f * size * zoom, paint);
             }
             shown = smooth((size - 0.25f) / 0.6f) * (1 - Math.min(1, flung ? Math.max(0, x * closeTime - straight) / (eaten - straight) : x));
             sky.invalidate();
             pieces.invalidate();
-            if (x >= 1) { HoleView.this.post(HoleView.this::end); return; }
+            if (x >= 1 && fizzAt == 0) { HoleView.this.post(finish); return; }
             if (closeAt != 0 || t < form || magnet.on) postInvalidateOnAnimation();
             else postInvalidateDelayed(12);   // about 60 a second is plenty for the slow spin
         }

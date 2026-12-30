@@ -48,7 +48,7 @@ import java.util.function.IntFunction;
 
 /** List · Button · Black hole · Setup · Update. */
 public class MainActivity extends Activity implements SharedPreferences.OnSharedPreferenceChangeListener {
-    private static final String[] TABS = {"List", "Button", "Black hole", "Setup", "Update"};
+    private static final String[] TABS = {"List", "Button", "FX", "Setup", "Update"};
     private static final int OK = 0xFF34D399;
 
     private final Handler h = new Handler(Looper.getMainLooper());
@@ -165,7 +165,7 @@ public class MainActivity extends Activity implements SharedPreferences.OnShared
                 tab = n;
                 build(false);
             });
-            tabs.addView(t, new LinearLayout.LayoutParams(0, -2, i == 2 ? 1.4f : 1));
+            tabs.addView(t, new LinearLayout.LayoutParams(0, -2, 1));
         }
         root.addView(tabs);
         status = text(msg == null ? "" : msg, 14, INK, true);
@@ -306,17 +306,6 @@ public class MainActivity extends Activity implements SharedPreferences.OnShared
             }
         }
 
-        LinearLayout s = section("look", "List & widget colors", "Urgency colors, see-through, flashing");
-        if (s != null) {
-            for (int i = 0; i < 4; i++) color(s, Tasks.NAMES[i], "lvl" + i, Tasks.COLORS[i]);
-            s.addView(flag("Flash urgent things on the widget", "flash", true));
-            color(s, "Widget background", "w_bg", Look.W_BG);
-            s.addView(num("Widget see-through", "w_op", 78, 0, 100, v -> v + "% solid"));
-            color(s, "Widget text", "w_ink", Look.W_INK);
-            color(s, "App background", "app_bg", Look.BG);
-            s.addView(num("App see-through", "app_op", 100, 0, 100, v -> v + "% solid"));
-            color(s, "Accent", "accent", Look.ACCENT);
-        }
         TextView gap = text("Home screen", 14, INK, true);
         gap.setPadding(dp(2), dp(18), 0, dp(4));
         col.addView(gap);
@@ -417,7 +406,7 @@ public class MainActivity extends Activity implements SharedPreferences.OnShared
 
         LinearLayout s = section("b_act", "Press", "Hold to talk · taps go through");
         if (s != null) {
-            s.addView(note("Hold it, talk, let go. Slide while you hold and the black hole follows your finger; fling it and it takes your whole screen with it. See Black hole › Effects › Drag & fling."));
+            s.addView(note("Hold it, talk, let go. Slide while you hold and the black hole follows your finger; fling it and it takes your whole screen with it. See FX › Drag & fling."));
             s.addView(note("Taps always go through to what's underneath, even on the button."));
             s.addView(flag("Show what was added, with edit and delete", "card", true));
             s.addView(num("How long it stays", "card_s", 8, 3, 30, v -> v + " seconds"));
@@ -457,20 +446,6 @@ public class MainActivity extends Activity implements SharedPreferences.OnShared
             s.addView(slider("Symbol size", 30, 200, b.symSize, v -> v + "%", v -> { b.symSize = v; b.store(p); preview.set(b); }));
             s.addView(toggle("Glassy rim", b.rim, c -> { b.rim = c; b.store(p); preview.set(b); }));
         }
-        s = section("b_fx", "FX · colors & see-through", ScreenBtn.COLOR_SRC[b.colorSrc] + " · " + b.opacity + "% solid");
-        if (s != null) {
-            s.addView(choices(ScreenBtn.COLOR_SRC, b.colorSrc, 2, v -> { b.colorSrc = v; keep(b); }));
-            if (b.colorSrc == 1 || b.colorSrc == 2) s.addView(note(ScreenButtons.matchStatus == null ? "Matching starts once the button is on screen."
-                    : ScreenButtons.matchOk ? "Matching is working." : "Matching isn't working: " + ScreenButtons.matchStatus));
-            s.addView(label("Gradient color 1"));
-            s.addView(ColorSlider.make(this, b.c1, c -> { b.c1 = c; b.store(p); preview.set(b); }, null), bar());
-            s.addView(label("Gradient color 2"));
-            s.addView(ColorSlider.make(this, b.c2, c -> { b.c2 = c; b.store(p); preview.set(b); }, null), bar());
-            s.addView(slider("Button see-through", 5, 100, b.opacity, v -> v + "% solid", v -> { b.opacity = v; b.store(p); preview.set(b); }));
-            s.addView(label("Symbol color"));
-            s.addView(ColorSlider.make(this, b.symColor, c -> { b.symColor = c; b.store(p); preview.set(b); }, null), bar());
-            s.addView(slider("Symbol see-through", 0, 100, b.symOpacity, v -> v + "% solid", v -> { b.symOpacity = v; b.store(p); preview.set(b); }));
-        }
         s = section("b_anim", "Animations", ScreenBtn.IDLE[b.idle] + " · on press: " + ScreenBtn.PRESS[b.press]);
         if (s != null) {
             s.addView(label("While it waits"));
@@ -491,6 +466,8 @@ public class MainActivity extends Activity implements SharedPreferences.OnShared
         preview.setLayoutParams(lp);
         preview.set(b);
     }
+
+    private void shown(ScreenBtn b) { if (preview != null) preview.set(b); }
 
     private void keep(ScreenBtn b) { b.store(p); build(true); }
 
@@ -562,6 +539,32 @@ public class MainActivity extends Activity implements SharedPreferences.OnShared
         color(s, nova ? "Middle color" : "Outer glow & vortex", "cool", Look.COOL);
         if (nova) color(s, "Rim & jets", "third", HoleView.THIRD);
         effects(nova);
+        ScreenBtn b = ScreenBtn.one(p);
+        s = section("b_fx", "Floating button colors", ScreenBtn.COLOR_SRC[b.colorSrc] + " · " + b.opacity + "% solid");
+        if (s != null) {
+            s.addView(choices(ScreenBtn.COLOR_SRC, b.colorSrc, 2, v -> { b.colorSrc = v; keep(b); }));
+            if (b.colorSrc == 1 || b.colorSrc == 2) s.addView(note(ScreenButtons.matchStatus == null ? "Matching starts once the button is on screen."
+                    : ScreenButtons.matchOk ? "Matching is working." : "Matching isn't working: " + ScreenButtons.matchStatus));
+            s.addView(label("Gradient color 1"));
+            s.addView(ColorSlider.make(this, b.c1, c -> { b.c1 = c; b.store(p); shown(b); }, null), bar());
+            s.addView(label("Gradient color 2"));
+            s.addView(ColorSlider.make(this, b.c2, c -> { b.c2 = c; b.store(p); shown(b); }, null), bar());
+            s.addView(slider("Button see-through", 5, 100, b.opacity, v -> v + "% solid", v -> { b.opacity = v; b.store(p); shown(b); }));
+            s.addView(label("Symbol color"));
+            s.addView(ColorSlider.make(this, b.symColor, c -> { b.symColor = c; b.store(p); shown(b); }, null), bar());
+            s.addView(slider("Symbol see-through", 0, 100, b.symOpacity, v -> v + "% solid", v -> { b.symOpacity = v; b.store(p); shown(b); }));
+        }
+        s = section("look", "List & widget colors", "Urgency colors, see-through, flashing");
+        if (s != null) {
+            for (int i = 0; i < 4; i++) color(s, Tasks.NAMES[i], "lvl" + i, Tasks.COLORS[i]);
+            s.addView(flag("Flash urgent things on the widget", "flash", true));
+            color(s, "Widget background", "w_bg", Look.W_BG);
+            s.addView(num("Widget see-through", "w_op", 78, 0, 100, v -> v + "% solid"));
+            color(s, "Widget text", "w_ink", Look.W_INK);
+            color(s, "App background", "app_bg", Look.BG);
+            s.addView(num("App see-through", "app_op", 100, 0, 100, v -> v + "% solid"));
+            color(s, "Accent", "accent", Look.ACCENT);
+        }
         LinearLayout sp = section("speed", "Speed check", BtnService.msShown == 0 ? "Hold the button once, then look here" : "Last launch: " + BtnService.msShown + " ms after you touched");
         if (sp != null) {
             sp.addView(text(BtnService.msShown == 0 ? "Hold the floating button once, then come back here."
@@ -635,9 +638,11 @@ public class MainActivity extends Activity implements SharedPreferences.OnShared
             s.addView(num("Then sucks the screen in for", "suck_ms", 3000, 100, 10000, v -> v < 1000 ? v + " ms" : v / 100 / 10f + " seconds"));
             s.addView(num("Far edge the stream comes from", "stream_span", 80, 10, 100, v -> v + "% of its height"));
             s.addView(num("How thick the stream is", "stream_thick", 45, 0, 100, v -> v == 0 ? "off" : v + "%"));
-            s.addView(note("Any edge gesture fades it out early; taps don't. Your recording is saved either way."));
-            s.addView(flag("Curved throws turn a quarter circle first", "curve", true));
-            s.addView(num("The quarter circle takes", "curve_ms", 220, 60, 1000, v -> v + " ms"));
+            s.addView(note("Taps don't stop it. An edge gesture (yours in PyroPhone, or back) makes it fizzle out: everything floats up and blows away. Your recording is saved either way."));
+            s.addView(num("After an edge gesture, things float for", "hang_ms", 2500, 300, 8000, v -> v / 100 / 10f + " seconds"));
+            s.addView(flag("Curved throws follow my curve first", "curve", true));
+            s.addView(num("How far around the curve goes", "curve_deg", 45, 10, 180, v -> v + "° (" + (v == 45 ? "1/8 circle" : v == 90 ? "1/4 circle" : v == 180 ? "half circle" : "45° = 1/8") + ")"));
+            s.addView(num("The curve takes", "curve2_ms", 130, 30, 1000, v -> v + " ms"));
             s.addView(num("Size of the tiny black hole", "portal_in", 5, 2, 15, v -> v / 10f + " inches"));
             s.addView(label("Flinging it"));
             s.addView(choices(new String[]{"Saves what I said", "Throws it away"}, p.getInt("fling_act", 0), 2, v -> { p.edit().putInt("fling_act", v).apply(); build(true); }));
@@ -697,7 +702,7 @@ public class MainActivity extends Activity implements SharedPreferences.OnShared
         EdgeSwipe edge = new EdgeSwipe();
         hv.setOnTouchListener((v, e) -> {
             if (hv.closing()) {
-                if (hv.flung() && edge.on(e, hv.getWidth(), hv.getHeight(), HoleView.dpi(this))) hv.fadeOut();
+                if (hv.flung() && edge.on(e, hv.getWidth(), hv.getHeight(), HoleView.dpi(this))) hv.fizzle();
                 return true;
             }
             switch (e.getActionMasked()) {
@@ -709,8 +714,7 @@ public class MainActivity extends Activity implements SharedPreferences.OnShared
                 case android.view.MotionEvent.ACTION_UP:
                     float[] f = grip.end(e);
                     if (f != null) hv.fling(f[0], f[1], f[2], () -> { hv.haptics.stop(false); top.removeView(hv); });
-                    else if (grip.slid()) h.postDelayed(end, 4000);
-                    else end.run();
+                    else h.postDelayed(end, 6000);   // a tap does nothing
                     break;
                 default: h.postDelayed(end, 2000);
             }

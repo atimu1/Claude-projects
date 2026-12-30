@@ -130,6 +130,78 @@ final class Debris {
         }
     }
 
+    private float[] pose;     // where each piece was as the pull died: center x, y, then its two half sides
+    private boolean[] lost;   // already swallowed by then
+
+    /** The pull has died: remembers every piece just as it is. */
+    void release() {
+        pose = new float[count * 6];
+        lost = new boolean[count];
+        for (int i = 0; i < count; i++) {
+            float[] f = at[i / BATCH];
+            int o = (i % BATCH) * 8, e = i * 6;
+            pose[e] = (f[o] + f[o + 4]) / 2;
+            pose[e + 1] = (f[o + 1] + f[o + 5]) / 2;
+            pose[e + 2] = (f[o + 2] - f[o]) / 2;
+            pose[e + 3] = (f[o + 3] - f[o + 1]) / 2;
+            pose[e + 4] = (f[o + 6] - f[o]) / 2;
+            pose[e + 5] = (f[o + 7] - f[o + 1]) / 2;
+            lost[i] = Math.abs(pose[e + 2]) + Math.abs(pose[e + 3]) < 1e-3f;
+        }
+    }
+
+    /** How long after the floating ends the last piece is gone (seconds). */
+    static final float GUST = 1.5f;
+
+    /**
+     * Weightless: every piece drifts up toward the top, then a wind takes them all. t = seconds since the
+     * pull died, hang = how long they float, (ex, ey) = the dying hole, which coughs some of them back up.
+     */
+    void drift(float t, float hang, float ex, float ey, float w, float h, float light, float sign) {
+        if (pose == null) release();
+        for (int i = 0; i < count; i++) {
+            int e = i * 5, k = i * 6;
+            float a = seed[e], b = seed[e + 1], c = seed[e + 2], d = seed[e + 3], z = seed[e + 4];
+            float late = 0.35f * a, x = pose[k], y = pose[k + 1];
+            if (lost[i]) {
+                if (d > 0.4f) { put(i, ex, ey, 0, 0, 0, 0, 0); continue; }
+                late = 0.9f * a;
+            }
+            float tl = Math.max(0, t - late), soft = 1 - (float) Math.exp(-tl * 1.8f);
+            if (lost[i]) {
+                float far = (0.10f + 0.75f * c) * Math.min(w, h) * soft;
+                // out into the screen, never straight off its edge
+                float to = (float) Math.atan2(h / 2 - ey, w / 2 - ex) + (b - 0.5f) * 2.6f;
+                x = ex + (float) Math.cos(to) * far;
+                y = ey + (float) Math.sin(to) * far;
+            }
+            // up, slowly gathering pace, swaying like bubbles
+            float up = (0.07f + 0.11f * b) * h * (tl - 0.6f * (1 - (float) Math.exp(-tl / 0.6f)));
+            float sway = Math.min(1, tl) * (0.010f + 0.020f * z) * w;
+            y -= up;
+            x += sway * sin(c + tl * (0.22f + 0.2f * d)) + 0.5f * sway * sin(y / h * 1.7f + tl * 0.3f);
+            // the wind arrives from one side and sweeps across
+            float from = sign > 0 ? x / w : 1 - x / w;
+            float tb = Math.max(0, t - hang - 0.45f * Math.max(0, Math.min(1, from)) - 0.15f * a);
+            if (tb >= 0.9f) { put(i, x, y, 0, 0, 0, 0, 0); continue; }
+            float gust = tb * tb * (1 + 0.7f * z);
+            x += sign * w * 1.9f * gust;
+            y -= h * (0.42f * gust + 0.05f * tb * sin(a + tb * 1.4f + y / h));
+            // back to its own size, turning lazily, then spinning in the wind
+            float k2 = Math.min(1, tl / 0.9f);
+            k2 = k2 * k2 * (3 - 2 * k2);
+            float ang = (c - 0.5f) * (0.35f * tl + 2.2f * tb), flat = 0.35f + 0.65f * Math.abs(cos(d + 0.16f * tl + 1.6f * tb));
+            float hw = cw * 0.46f * (0.75f + 0.6f * z) * flat, hh = ch * 0.46f * (0.75f + 0.6f * z), ca = cos(ang), sa = sin(ang);
+            float gone = tb / 0.9f;
+            fade = 1 - gone * gone;
+            put(i, x, y, pose[k + 2] + (ca * hw - pose[k + 2]) * k2, pose[k + 3] + (sa * hw - pose[k + 3]) * k2,
+                    pose[k + 4] + (-sa * hh - pose[k + 4]) * k2, pose[k + 5] + (ca * hh - pose[k + 5]) * k2, light * (0.7f + 0.3f * flat));
+        }
+        fade = 1;
+    }
+
+    private float fade = 1;
+
     private void put(int i, float px, float py, float ux, float uy, float vx, float vy, float light) {
         int ba = i / BATCH, k = i - ba * BATCH, o = k * 8;
         float[] f = at[ba];
@@ -138,7 +210,7 @@ final class Debris {
         f[o + 4] = px + ux + vx; f[o + 5] = py + uy + vy;
         f[o + 6] = px - ux + vx; f[o + 7] = py - uy + vy;
         int g = Math.max(0, Math.min(255, Math.round(255 * light)));
-        int col = 0xFF000000 | g << 16 | g << 8 | g;
+        int col = Math.round(255 * Math.max(0, Math.min(1, fade))) << 24 | g << 16 | g << 8 | g;
         int[] tn = tint[ba];
         k *= 4;
         tn[k] = col; tn[k + 1] = col; tn[k + 2] = col; tn[k + 3] = col;

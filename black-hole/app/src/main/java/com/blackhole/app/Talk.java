@@ -32,6 +32,7 @@ final class Talk extends FrameLayout {
     private final EdgeSwipe edge = new EdgeSwipe();
     private String live = "";
     private boolean over;
+    private TextView done;
 
     /** Null when ready; otherwise what's missing. */
     static String missing(Context c) {
@@ -44,7 +45,7 @@ final class Talk extends FrameLayout {
     Talk(Context c, boolean handsFree, Runnable closed) {
         super(c);
         this.closed = closed;
-        hint = (handsFree ? "Tap anywhere when you're done" : (Look.get(c).getBoolean("magnet", true) ? "Let go or fling it when you're done" : "Let go when you're done"))
+        hint = (handsFree ? "Tap Done when you're finished" : (Look.get(c).getBoolean("magnet", true) ? "Let go or fling it when you're done" : "Let go when you're done"))
                 + "\nSay urgent, today, soon or later";
         hole = new HoleView(c);
         addView(hole, new LayoutParams(-1, -1));
@@ -59,16 +60,34 @@ final class Talk extends FrameLayout {
         words.setText(hint);
         words.setAlpha(0);
         addView(words, new LayoutParams(-1, -2, Gravity.TOP));
+        if (handsFree) {   // tapping the screen does nothing, so there's a button for it
+            float d = getResources().getDisplayMetrics().density;
+            done = new TextView(c);
+            done.setText("Done");
+            done.setTextSize(17);
+            done.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
+            done.setTextColor(0xFFFFFFFF);
+            done.setGravity(Gravity.CENTER);
+            android.graphics.drawable.GradientDrawable g = new android.graphics.drawable.GradientDrawable();
+            g.setColor(0xB3202028);
+            g.setCornerRadius(28 * d);
+            g.setStroke(Math.round(d), 0x66FFFFFF);
+            done.setBackground(g);
+            done.setOnClickListener(v -> finish(false));
+            LayoutParams lp = new LayoutParams(Math.round(150 * d), Math.round(54 * d), Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL);
+            lp.bottomMargin = Math.round(64 * d);
+            addView(done, lp);
+        }
         setOnTouchListener((v, e) -> {
             if (over) {   // the pull is running: an edge gesture ends it, a tap doesn't
-                if (hole.flung() && edge.on(e, getWidth(), getHeight(), HoleView.dpi(getContext()))) hole.fadeOut();
+                if (hole.flung() && edge.on(e, getWidth(), getHeight(), HoleView.dpi(getContext()))) fizzle();
                 return true;
             }
             if (!handsFree) return true;
             switch (e.getActionMasked()) {
                 case android.view.MotionEvent.ACTION_DOWN: grip.begin(e.getRawX(), e.getRawY()); break;
                 case android.view.MotionEvent.ACTION_MOVE: grip.move(e); break;
-                case android.view.MotionEvent.ACTION_UP: release(e); break;
+                case android.view.MotionEvent.ACTION_UP: fling(e); break;
                 default: break;
             }
             return true;
@@ -124,13 +143,23 @@ final class Talk extends FrameLayout {
         });
     }
 
-    /** Ends the long pull early. The recording is already safe. */
-    void fadeOut() { hole.fadeOut(); }
+    /** An edge gesture ends the long pull early. The recording is already safe. */
+    void fizzle() {
+        if (!over || !hole.flung()) return;
+        hole.fizzle();
+        if (BtnService.instance != null) BtnService.instance.letThrough(this);   // your screen is yours again while things float off
+    }
 
     /** The held finger is here; from now on sliding it moves the hole. */
     void grab(float x, float y) { grip.begin(x, y); }
 
     void slide(android.view.MotionEvent e) { if (!over) grip.move(e); }
+
+    /** Hands-free: only a fling ends it; taps and slow drags don't. */
+    private void fling(android.view.MotionEvent e) {
+        float[] v = grip.end(e);
+        if (v != null) finish(Look.get(getContext()).getInt("fling_act", 0) == 1, v);
+    }
 
     /** The finger left: a quick flick flings the hole away, otherwise it closes where it is. */
     void release(android.view.MotionEvent e) {
@@ -193,6 +222,7 @@ final class Talk extends FrameLayout {
             });
         }, "save").start();
         else MicService.stop(app);
+        if (done != null) done.setVisibility(GONE);
         words.animate().cancel();
         words.animate().alpha(0).setStartDelay(0).setDuration(150);
         Runnable then = () -> {

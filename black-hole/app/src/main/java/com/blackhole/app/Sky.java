@@ -94,6 +94,8 @@ final class Sky extends View {
     private void tiny(Canvas c, float t) {
         float x = hole.secs(), r = hole.portal, left = hole.closeSeconds() - x;
         float open = ease((x - hole.straight) / Math.max(0.01f, hole.caught - hole.straight)) * ease(left / 0.28f);
+        float f = hole.fizz();
+        if (f >= 0) open *= (1 - ease(f / 1.0f)) * (0.72f + 0.28f * (float) Math.sin(f * 47) * (float) Math.sin(f * 29));   // sputtering out
         if (x >= hole.caught && !caught) { caught = true; hole.haptics.slam(); }
         if (x >= hole.eaten && !eaten) { eaten = true; hole.haptics.gulp(); }
         slam(c, x);
