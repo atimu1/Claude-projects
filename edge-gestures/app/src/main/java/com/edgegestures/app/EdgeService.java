@@ -187,7 +187,7 @@ public class EdgeService extends AccessibilityService
     public void onAccessibilityEvent(AccessibilityEvent e) {
         if (e == null) return;
         int type = e.getEventType();
-        if (type == AccessibilityEvent.TYPE_VIEW_TEXT_CHANGED) { typed(); return; }
+        if (type == AccessibilityEvent.TYPE_VIEW_TEXT_CHANGED) { typed(); if (screenBtns != null) screenBtns.screenChanged(); return; }
         if (type == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED && e.getPackageName() != null) {
             String pkg = e.getPackageName().toString();
             boolean other = !pkg.equals("com.android.systemui") && !pkg.equals(imePackage());
@@ -204,18 +204,18 @@ public class EdgeService extends AccessibilityService
             }
         }
         checkKeyboard();
+        if (screenBtns != null) screenBtns.screenChanged();
         // The keyboard slides in and out over a moment, and the phone reports it with a delay; look a few
         // more times right away so things that follow the keyboard keep up with it.
         int t = e.getEventType();
-        if (t == AccessibilityEvent.TYPE_WINDOWS_CHANGED || t == AccessibilityEvent.TYPE_VIEW_FOCUSED
-                || t == AccessibilityEvent.TYPE_VIEW_CLICKED || t == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) quickLook();
+        if (t == AccessibilityEvent.TYPE_WINDOWS_CHANGED || t == AccessibilityEvent.TYPE_VIEW_FOCUSED) quickLook();
     }
 
     private final Runnable look = this::checkKeyboard;
 
     private void quickLook() {
         h.removeCallbacks(look);
-        for (int ms : new int[]{40, 90, 160, 260, 400, 600}) h.postDelayed(look, ms);
+        for (int ms : new int[]{60, 180, 380, 650}) h.postDelayed(look, ms);
     }
 
     /** True when the event is a real app screen opening (not a keyboard, popup or suggestion strip). */

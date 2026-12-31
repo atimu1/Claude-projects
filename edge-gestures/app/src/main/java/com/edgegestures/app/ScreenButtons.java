@@ -276,12 +276,28 @@ final class ScreenButtons {
 
     // ---- matching the screen's colors (same way as the voice bubble)
 
+    // Battery: a screenshot is the costly part, so take one only when something on screen changed
+    // (an app opened, scrolled, typed...) and at most every 2.5 s; with nothing happening, once every 20 s;
+    // with the screen off, never.
+    private volatile boolean dirty = true;
+    private long lastShot;
+
+    /** Something on screen changed (called from the service's events). */
+    void screenChanged() { dirty = true; }
+
     private final Runnable sampler = new Runnable() {
         @Override public void run() {
             if (!sampling) return;
-            sample(1);
-            sample(2);
-            h.postDelayed(this, 1500);
+            long now = SystemClock.uptimeMillis();
+            android.os.PowerManager pm = svc.getSystemService(android.os.PowerManager.class);
+            boolean awake = pm == null || pm.isInteractive();
+            if (awake && (dirty || now - lastShot > 20000)) {
+                dirty = false;
+                lastShot = now;
+                sample(1);
+                sample(2);
+            }
+            h.postDelayed(this, awake ? 2500 : 5000);
         }
     };
 

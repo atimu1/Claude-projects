@@ -380,7 +380,11 @@ final class ScreenBtnView extends View {
 
         if (pressing || fading || (b.idle != 0 && b.idle != 0)) {
             if (pressing) postInvalidateOnAnimation();
-            else if (b.idle != 0 || fading) postInvalidateDelayed(40);
+            else if (b.idle != 0 || fading) {
+                // battery: idle effects at ~15 frames a second are plenty, and nothing while the screen is off
+                android.os.PowerManager pm = getContext().getSystemService(android.os.PowerManager.class);
+                postInvalidateDelayed(pm != null && !pm.isInteractive() ? 2000 : fading ? 40 : 66);
+            }
         }
     }
 }

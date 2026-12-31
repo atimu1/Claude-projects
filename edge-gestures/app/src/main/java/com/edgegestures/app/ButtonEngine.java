@@ -420,15 +420,27 @@ final class ButtonEngine {
         tapLogic.wantTriple = set("BT3", on);
         tapLogic.threshold = 1.5f + store.p.getInt("tap_force", 50) * 0.075f;
         shakeAt = 8f + store.p.getInt("shake_force", 50) * 0.2f;
-        if (back || set("SH", on) || set("FD", on)) listen(Sensor.TYPE_ACCELEROMETER, back ? 5000 : 20000, mh);
-        if (set("TW", on)) listen(Sensor.TYPE_GYROSCOPE, 20000, mh);
-        if (set("WV", on)) listen(Sensor.TYPE_PROXIMITY, 20000, mh);
-        if (!on) motionLock.acquire(12 * 3600_000L);
+        boolean batched = true;
+        if (back || set("SH", on) || set("FD", on)) batched &= listen(Sensor.TYPE_ACCELEROMETER, back ? 5000 : 20000, mh, on);
+        if (set("TW", on)) batched &= listen(Sensor.TYPE_GYROSCOPE, 20000, mh, on);
+        if (set("WV", on)) batched &= listen(Sensor.TYPE_PROXIMITY, 20000, mh, on);
+        // Only if a sensor couldn't wake the phone by itself do we keep the phone awake with the screen off.
+        if (!on && !batched) motionLock.acquire(12 * 3600_000L);
     }
 
-    private void listen(int type, int us, Handler mh) {
+    /**
+     * With the screen off, a "wake-up" sensor collects readings on its own chip and wakes the phone for
+     * a moment about every 0.2 s to hand them over (taps are judged by their own timestamps, so nothing
+     * is lost), instead of the phone staying fully awake all night. Returns false if that isn't possible.
+     */
+    private boolean listen(int type, int us, Handler mh, boolean screenOn) {
+        if (!screenOn) {
+            Sensor w = sm.getDefaultSensor(type, true);
+            if (w != null && w.getFifoMaxEventCount() > 0 && sm.registerListener(motion, w, us, 200_000, mh)) return true;
+        }
         Sensor s = sm.getDefaultSensor(type);
         if (s != null) sm.registerListener(motion, s, us, mh);
+        return screenOn;
     }
 
     private void stopMotion() {
