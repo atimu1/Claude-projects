@@ -17,7 +17,7 @@ class H(BaseHTTPRequestHandler):
             return s.out(json.dumps({'text':st.result.text}).encode(),'application/json')
         q=json.loads(b); log.write('CLAUDE '+json.dumps({k:v for k,v in q.items() if k!='system'})+'\n')
         s.send_response(200); s.send_header('Content-Type','text/event-stream'); s.send_header('Connection','close'); s.end_headers()
-        ans='About ten minutes for a firm yolk. Then cool it in cold water, so it peels easily.' if len(q['messages'])==1 else 'Six minutes gives you a soft one.'
+        ans='About ten minutes for a firm yolk. Then cool it in cold water, so it peels easily.' if len(q['messages'])==1 else 'Six minutes gives you a soft one.' if len(q['messages'])<6 else 'Six minutes gives you a soft one. Put it straight into boiling water and start counting from there. A bigger egg needs about a minute more than a small one. Afterwards run it under cold water so it stops cooking.'
         for w in re.findall(r'\S+\s*',ans):
             s.wfile.write(('event: content_block_delta\ndata: '+json.dumps({'type':'content_block_delta','index':0,'delta':{'type':'text_delta','text':w}})+'\n\n').encode()); s.wfile.flush(); time.sleep(.05)
         s.wfile.write(b'data: {"type":"message_stop"}\n\n'); s.close_connection=True

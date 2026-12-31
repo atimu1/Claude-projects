@@ -3,6 +3,7 @@ package com.wristclaude.app
 /** Small text jobs, kept free of Android so they can be tested on a computer. */
 object Words {
     private val CALL = Regex("^\\W*(hey|hay|hi|okay|ok|a)\\W+(claude|clode|claud|clod|cloud|clawed|claw|clyde|claudia)\\b[\\s,.!?:;-]*", RegexOption.IGNORE_CASE)
+    private val LATE = Regex("\\b(hey|hay|hi)\\W+claude\\b[\\s,.!?:;-]*", RegexOption.IGNORE_CASE)
     private val STOP = setOf("stop", "never mind", "nevermind", "cancel", "that's all", "thats all", "that is all", "nothing",
         "no thanks", "no thank you", "thanks", "thank you", "thanks claude", "thank you claude", "stop listening", "be quiet", "quiet", "goodbye", "bye")
     private val FRESH = setOf("new conversation", "start over", "new chat", "forget that", "clear the conversation")
@@ -10,13 +11,21 @@ object Words {
     private fun plain(s: String) = s.lowercase().replace('’', '\'').replace(Regex("[^a-z' ]"), " ").trim().replace(Regex(" +"), " ")
 
     /** "Hey Claude, what's 5 times 6?" becomes "what's 5 times 6?" */
-    fun withoutCall(s: String) = s.trim().replace(CALL, "").trim()
-
-    /** Second opinion after the detector woke up: was somebody calling, or was it other talk? Kind to mishearings. */
-    fun wasCalled(s: String): Boolean {
-        val w = plain(s).split(" ").take(14)
-        return w.any { it.startsWith("cl") || it.startsWith("kl") || it.startsWith("glo") } || w.take(3).any { it in setOf("hey", "hay", "hi") }
+    fun withoutCall(s: String): String {
+        val t = s.trim()
+        if (CALL.containsMatchIn(t)) return t.replace(CALL, "").trim()
+        // The recording can begin with the end of other talk: "...see you then. Hey Claude, how far is it?"
+        val m = LATE.find(t) ?: return t
+        return if (m.range.first < 60) t.substring(m.range.last + 1).trim() else t
     }
+
+    /** Second opinion after the detector woke up: was somebody calling Claude, or was it other talk? */
+    fun wasCalled(s: String): Boolean {
+        val w = plain(s).split(" ")
+        return w.indices.any { i -> w[i].startsWith("claude") || w[i] in NAMES && i > 0 && w[i - 1] in HEYS }
+    }
+    private val HEYS = setOf("hey", "hay", "hi", "he", "a", "ok", "okay", "hate", "hey's", "the")
+    private val NAMES = setOf("claud", "clode", "clod", "cloud", "clouds", "clawed", "clawd", "claw", "clyde", "clad", "glad", "klaud", "klod", "claudia", "quad", "clot", "cod", "god", "laude", "lod")
 
     fun isStop(s: String) = plain(s) in STOP
     fun isFresh(s: String) = plain(s) in FRESH

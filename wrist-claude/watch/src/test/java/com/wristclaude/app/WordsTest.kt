@@ -8,6 +8,7 @@ class WordsTest {
         assertEquals("what's 5 times 6?", Words.withoutCall("Hey Claude, what's 5 times 6?"))
         assertEquals("how long do I boil eggs?", Words.withoutCall(" Hey, Cloud. how long do I boil eggs?"))
         assertEquals("", Words.withoutCall("Hey Claude."))
+        assertEquals("how far is it?", Words.withoutCall("See you then. Hey Claude, how far is it?"))
         assertEquals("Hey there, who was Claude Monet?", Words.withoutCall("Hey there, who was Claude Monet?"))
     }
 
@@ -15,6 +16,13 @@ class WordsTest {
         assertTrue(Words.wasCalled("Hey Claude, what time is it?"))
         assertTrue(Words.wasCalled("so yeah. Hey, Clod."))
         assertFalse(Words.wasCalled("I think we should leave around nine tomorrow."))
+        assertFalse(Words.wasCalled("Hey, clean that up."))
+        assertFalse(Words.wasCalled("Look at that cloud up there."))
+    }
+
+    @Test fun sliderRunsFromCarefulToEager() {
+        assertEquals(2f, Sense.score(0), 0.01f); assertEquals(4f, Sense.score(50), 0.01f); assertEquals(8f, Sense.score(100), 0.01f)
+        assertEquals(0.12f, Sense.threshold(0), 0.005f); assertEquals(0.03f, Sense.threshold(50), 0.002f); assertEquals(0.005f, Sense.threshold(100), 0.0005f)
     }
 
     @Test fun knowsStop() {

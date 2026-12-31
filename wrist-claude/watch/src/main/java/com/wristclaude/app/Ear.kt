@@ -1,8 +1,10 @@
 package com.wristclaude.app
 
 import android.content.Context
+import android.os.SystemClock
 import android.util.Log
 import com.k2fsa.sherpa.onnx.*
+import kotlin.math.pow
 import kotlin.math.sqrt
 
 /**
@@ -22,6 +24,8 @@ object Ear {
         fun called()
         /** null: nobody said anything. */
         fun heard(pcm: ShortArray?)
+        /** After a call, when nothing more was said for a moment: the question may already be in here. */
+        fun maybe(pcm: ShortArray)
         fun broke(why: String)
     }
 
@@ -30,6 +34,9 @@ object Ear {
     @Volatile var level = 0f
         private set
     @Volatile var running = false
+        private set
+    /** Somebody has started on the question being recorded now. */
+    @Volatile var speaking = false
         private set
     val mode get() = want.mode
     lateinit var hears: Hears
@@ -56,7 +63,7 @@ object Ear {
 
     private fun loop(c: Context) {
         var rec: Mic? = null
-        var stream: OnlineStream? = null
+        var ears: Listener? = null
         try {
             rec = Mic(c)
             val buf = ShortArray(STEP)
@@ -74,11 +81,12 @@ object Ear {
                 }
                 if (w !== cur) {
                     cur = w
-                    stream?.release(); stream = null
-                    if (w.mode == Mode.WAKE) { loadSpotter(c); gate.shut() }
+                    ears?.close()
+                    if (w.mode == Mode.WAKE) { val old = spotter; val s = loadSpotter(c); if (ears == null || s !== old) ears = Listener(s); gate.shut() }
                     else {
                         loadVad(c)
                         take = Take(w.waitMs)
+                        speaking = false
                         if (w.keepTail) take.before(tail.all())
                     }
                     Log.i(TAG, "now ${w.mode}")
@@ -96,22 +104,13 @@ object Ear {
                     val was = gate.open
                     val open = gate.hear(rms)
                     if (open) {
-                        val s = spotter!!
-                        if (!was || stream == null) {
-                            stream?.release()
-                            stream = s.createStream()
-                            stream.acceptWaveform(floats(tail.last(RATE / 2)), RATE)
-                        }
-                        stream!!.acceptWaveform(floats(buf, n), RATE)
-                        while (s.isReady(stream)) {
-                            s.decode(stream)
-                            if (s.getResult(stream).keyword.isNotEmpty()) {
-                                Log.i(TAG, "called")
-                                s.reset(stream)
-                                tail.add(buf, n)
-                                if (want === w) hears.called()
-                                break
-                            }
+                        val l = ears!!
+                        if (!was || !l.isOpen) l.open(floats(tail.last(RATE / 2)))
+                        if (l.hear(floats(buf, n))) {
+                            Log.i(TAG, "called")
+                            tail.add(buf, n)
+                            if (want === w) hears.called()
+                            continue
                         }
                     }
                     tail.add(buf, n)
@@ -123,6 +122,8 @@ object Ear {
                     val talking = v.isSpeechDetected()
                     while (!v.empty()) v.pop()
                     val end = take.step(n * 1000 / RATE, talking)
+                    speaking = take.spoke
+                    if (w.keepTail && take.lull()) hears.maybe(take.all())
                     if (end || finishNow) {
                         finishNow = false
                         // Quiet until the next order arrives, still recording into the tail.
@@ -140,7 +141,7 @@ object Ear {
             hears.broke(if (e is IllegalStateException || e is SecurityException) "The watch wouldn't share its microphone. Try again." else "Listening stopped: ${e.javaClass.simpleName}")
         } finally {
             level = 0f
-            try { stream?.release() } catch (e: Exception) { }
+            try { ears?.close() } catch (e: Exception) { }
             rec?.close()
         }
     }
@@ -154,9 +155,9 @@ object Ear {
             sampleRate = RATE, numThreads = 1))
     }
 
-    private fun loadSpotter(c: Context) {
+    private fun loadSpotter(c: Context): KeywordSpotter {
         val sens = Store.int(c, "sens", 50)
-        if (spotter != null && sens == spotterSens) return
+        spotter?.let { if (sens == spotterSens) return it }
         spotter?.release()
         spotterSens = sens
         spotter = KeywordSpotter(c.assets, KeywordSpotterConfig(
@@ -166,6 +167,7 @@ object Ear {
                 tokens = "kws/tokens.txt", numThreads = 1),
             keywordsFile = "kws/keywords.txt", keywordsScore = Sense.score(sens), keywordsThreshold = Sense.threshold(sens), numTrailingBlanks = 1))
         Log.i(TAG, "detector ready")
+        return spotter!!
     }
 
     private fun floats(a: ShortArray, n: Int = a.size) = FloatArray(n) { a[it] / 32768f }
@@ -235,11 +237,55 @@ class Take(private val waitMs: Int) {
         return if (spoke) quiet >= 1000 || ms > 45000 else ms >= waitMs
     }
 
+    /** True once, when nobody has said anything for the first 1.2 seconds. */
+    fun lull(): Boolean = (!spoke && !lulled && ms >= 1200).also { if (it) lulled = true }
+    private var lulled = false
+
     fun all() = a.copyOf(n)
 }
 
-/** The sensitivity slider, 0 to 100, as the detector's own numbers. */
+/** The sensitivity slider, 0 to 100, as the detector's own numbers. The range comes from test/wake.py. */
 object Sense {
-    fun score(s: Int) = 1.5f + s / 100f
-    fun threshold(s: Int) = 0.25f - 0.2f * s / 100f
+    fun score(s: Int) = if (s <= 50) 2f + s / 25f else 4f + (s - 50) * 0.08f
+    fun threshold(s: Int): Float = if (s <= 50) (0.12 * (0.03 / 0.12).pow(s / 50.0)).toFloat() else (0.03 * (0.005 / 0.03).pow((s - 50) / 50.0)).toFloat()
+}
+
+/**
+ * Two copies of the detector, the second a moment behind: it judges sound in fixed blocks, and a call that
+ * falls badly in one copy's blocks falls well in the other's. A watch too slow for both keeps one.
+ */
+class Listener(private val s: KeywordSpotter) {
+    private var both = true
+    private var streams = emptyList<OnlineStream>()
+    private var heardMs = 0L
+    private var workedMs = 0L
+
+    fun open(before: FloatArray) {
+        close()
+        streams = List(if (both) 2 else 1) { j -> s.createStream().also { it.acceptWaveform(FloatArray(1 + j * 2560), Ear.RATE); it.acceptWaveform(before, Ear.RATE) } }
+    }
+
+    val isOpen get() = streams.isNotEmpty()
+
+    fun hear(x: FloatArray): Boolean {
+        val t = SystemClock.elapsedRealtime()
+        var called = false
+        for (st in streams) {
+            st.acceptWaveform(x, Ear.RATE)
+            while (s.isReady(st)) {
+                s.decode(st)
+                if (s.getResult(st).keyword.isNotEmpty()) { called = true; s.reset(st) }
+            }
+        }
+        heardMs += x.size * 1000L / Ear.RATE
+        workedMs += SystemClock.elapsedRealtime() - t
+        if (heardMs >= 10_000) {
+            Log.i("WristEar", "detector used ${workedMs * 100 / heardMs}% of the time")
+            if (both && workedMs * 100 / heardMs > 45) { both = false; streams.drop(1).forEach { it.release() }; streams = streams.take(1) }
+            heardMs = 0; workedMs = 0
+        }
+        return called
+    }
+
+    fun close() { streams.forEach { it.release() }; streams = emptyList() }
 }

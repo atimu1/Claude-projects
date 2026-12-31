@@ -146,6 +146,21 @@ object Talk : Ear.Hears {
         }.start()
     }
 
+    override fun maybe(pcm: ShortArray) {
+        val r = round
+        Thread {
+            try {
+                val (audio, name) = Pack.pack(app, pcm)
+                val s = Groq.transcribe(audio, name, Store.str(app, "groq_key"), Store.str(app, "words"))
+                ui.post {
+                    if (r != round || state != State.LISTENING || Ear.speaking) return@post
+                    // A quick question was already over, or it was never a call. Only the name: keep listening.
+                    if (!Words.wasCalled(s) || Words.withoutCall(s).split(" ").size > 1) said(s)
+                }
+            } catch (e: Exception) { }
+        }.start()
+    }
+
     override fun broke(why: String) { ui.post { if (state == State.LISTENING) fail(why) else { Store.set(app, "problem", why); Link.report(app); EarService.sync(app) } } }
 
     /** Without a Groq key the watch's own speech recognition does it. */
