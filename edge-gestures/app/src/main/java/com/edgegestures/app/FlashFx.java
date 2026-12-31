@@ -96,8 +96,11 @@ final class FlashFx {
             } else if (!showing) hide();
             return;
         }
+        boolean wasFading = fadeAt != 0;
         fadeAt = 0;   // back on during a fade: carry on as normal
         fh.removeCallbacks(fadeStep);
+        // flames that burnt out in a fade are marked finished; light them again
+        if ((!showing || wasFading) && layer != null) layer.relight();
         showing = true;
         Rect s = svc.screen();
         int color = i("fl_color", DEF_COLOR);
@@ -220,6 +223,13 @@ final class FlashFx {
             add.setXfermode(new PorterDuffXfermode(PorterDuff.Mode.ADD));
             for (float[] f : fl) f[4] = -1;
             for (float[] f : sp) f[4] = -1;
+        }
+
+        /** Every flame and ember ready to start again (after a fade burnt them out). */
+        void relight() {
+            for (float[] f : fl) f[4] = -1;
+            for (float[] f : sp) f[4] = -1;
+            last = 0;
         }
 
         void read() {
