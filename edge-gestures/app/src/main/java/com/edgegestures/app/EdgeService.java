@@ -237,6 +237,19 @@ public class EdgeService extends AccessibilityService
         return slash > 0 ? id.substring(0, slash) : id;
     }
 
+    private String homePkg;
+
+    private String homePkg() {
+        if (homePkg == null) {
+            try {
+                android.content.pm.ResolveInfo ri = getPackageManager().resolveActivity(
+                        new android.content.Intent(android.content.Intent.ACTION_MAIN).addCategory(android.content.Intent.CATEGORY_HOME), 0);
+                homePkg = ri != null && ri.activityInfo != null ? ri.activityInfo.packageName : "";
+            } catch (RuntimeException e) { homePkg = ""; }
+        }
+        return homePkg;
+    }
+
     private void checkKeyboard() {
         Rect found = null;
         try {
@@ -249,6 +262,9 @@ public class EdgeService extends AccessibilityService
                 }
             }
         } catch (RuntimeException ignored) { }
+        // In Recents or on the Home Screen the keyboard's window can still be listed (it's part of the
+        // shrunken app card), which left buttons floating where the keyboard used to be. It isn't open there.
+        if (found != null && foreground != null && foreground.equals(homePkg())) found = null;
         boolean changed = (found == null) != (keyboard == null)
                 || (found != null && !found.equals(keyboard));
         if (!changed) { h.removeCallbacks(applyKb); pendingKb = null; return; }
