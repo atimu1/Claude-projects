@@ -256,13 +256,19 @@ public class EdgeService extends AccessibilityService
         // strip changing). Small moves of the top only count once they last, so things above the
         // keyboard don't jump with every key press. Opening, closing and big changes apply at once.
         // only a small wobble of a keyboard that has been sitting still counts; while it opens or closes, follow it
-        boolean small = found != null && keyboard != null && found.bottom == keyboard.bottom
-                && Math.abs(found.top - keyboard.top) < dp(60) && SystemClock.uptimeMillis() - kbSince > 500;
-        if (small) {
+        boolean settled = keyboard != null && SystemClock.uptimeMillis() - kbSince > 700;
+        boolean sameBottom = found != null && keyboard != null && found.bottom == keyboard.bottom;
+        // Some keyboards briefly report themselves taller while they show an inline suggestion (the grey
+        // "of July" text) or a chip above the keys, and buttons that sit above the keyboard jumped up with
+        // it. Once the keyboard has settled, growing taller only counts if it lasts; shrinking counts at once.
+        long wait = 0;
+        if (settled && sameBottom && found.top < keyboard.top) wait = 2500;
+        else if (settled && sameBottom && Math.abs(found.top - keyboard.top) < dp(60)) wait = 600;
+        if (wait > 0) {
             if (pendingKb == null || !pendingKb.equals(found)) {
                 pendingKb = found;
                 h.removeCallbacks(applyKb);
-                h.postDelayed(applyKb, 600);
+                h.postDelayed(applyKb, wait);
             }
             return;
         }
