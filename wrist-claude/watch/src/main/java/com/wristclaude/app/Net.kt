@@ -10,6 +10,11 @@ import org.json.JSONObject
 /** A message the person can read as it is. */
 class Told(msg: String) : IOException(msg)
 
+/** Watches often lose their connection for a moment. Tries once more when the first try never got through. */
+fun <T> twice(f: () -> T): T = try { f() } catch (e: IOException) {
+    if (e is java.net.ConnectException || e is java.net.UnknownHostException || e is java.net.NoRouteToHostException) { Thread.sleep(2000); f() } else throw e
+}
+
 /** Groq's Whisper turns the recording into text. */
 object Groq {
     fun transcribe(audio: ByteArray, name: String, key: String, words: String): String {

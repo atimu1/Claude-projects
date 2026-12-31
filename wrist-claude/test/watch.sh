@@ -9,6 +9,7 @@ adb root; sleep 4; adb wait-for-device
 adb install -r "$1" | tee -a $OUT/steps.txt
 adb shell settings put global stay_on_while_plugged_in 3
 sleep 60   # a new watch is still setting itself up
+adb shell 'ip route; ping -c 1 -W 2 10.0.2.2' | tee -a $OUT/steps.txt
 adb logcat -G 8M; adb logcat -c
 U=$(adb shell stat -c %U $D | tr -d '\r')
 adb shell pm grant $P android.permission.RECORD_AUDIO; adb shell pm grant $P android.permission.POST_NOTIFICATIONS
@@ -30,3 +31,8 @@ note after the app is killed; adb shell kill -9 $(adb shell pidof $P); sleep 12;
 adb shell top -b -n 2 -d 20 | grep -i wristclaude | tail -1 | tee -a $OUT/steps.txt
 adb logcat -d > $OUT/log.txt
 grep -E "Wrist(Ear|Talk|Test)|FATAL|AndroidRuntime|F DEBUG" $OUT/log.txt | cut -c1-200 | tail -150 >> $OUT/steps.txt
+cat $OUT/steps.txt | cut -c1-170
+want(){ n=$(grep -c "$1" $OUT/$3); [ "$n" -ge "$2" ] && echo "ok: $4 ($n)" || { echo "MISSING: $4 ($n of $2)"; bad=1; }; }
+want "CLAUDE .*claude-haiku" 8 servers.txt "questions that reached Claude"; want "not meant for Claude" 3 steps.txt "sound-alikes dropped"
+want "VOICE stopped" 1 steps.txt "interrupted while speaking"; want "VOICE says" 12 steps.txt "sentences spoken"
+grep -q FATAL $OUT/steps.txt && bad=1; exit ${bad:-0}

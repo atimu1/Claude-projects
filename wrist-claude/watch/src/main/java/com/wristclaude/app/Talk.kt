@@ -110,6 +110,8 @@ object Talk : Ear.Hears {
         to(State.IDLE)
         Store.set(app, "problem", why)
         Link.report(app)
+        // Hands are busy, so say it too.
+        if (Store.flag(app, "speak", true)) { Voice.begin(app) { }; Voice.say(app, why); Voice.close() }
     }
 
     private fun to(s: State) {
@@ -139,7 +141,7 @@ object Talk : Ear.Hears {
         Thread {
             try {
                 val (audio, name) = Pack.pack(app, pcm)
-                val s = Groq.transcribe(audio, name, Store.str(app, "groq_key"), Store.str(app, "words"))
+                val s = twice { Groq.transcribe(audio, name, Store.str(app, "groq_key"), Store.str(app, "words")) }
                 ui.post { if (r == round) said(s) }
             } catch (e: Exception) {
                 ui.post { if (r == round) fail(told(e)) }
@@ -228,7 +230,7 @@ object Talk : Ear.Hears {
         Thread {
             var wrong: String? = null
             try {
-                Brain.ask(key, body, { r == round },
+                twice { Brain.ask(key, body, { r == round },
                     onSearch = { ui.post { if (r == round && state == State.THINKING) { note = "Looking it up…"; show() } } },
                     onText = { t -> ui.post {
                         if (r != round) return@post
@@ -240,7 +242,7 @@ object Talk : Ear.Hears {
                             while (n > 0) { Voice.say(app, all.substring(sent, sent + n)); sent += n; n = Words.ready(all.substring(sent)) }
                         }
                         if (aloud && sent > 0 && state != State.SPEAKING) to(State.SPEAKING) else show()
-                    } })
+                    } }) }
             } catch (e: Exception) { wrong = told(e) }
             ui.post {
                 if (r != round) return@post
