@@ -8,6 +8,7 @@ class WordsTest {
         assertEquals("what's 5 times 6?", Words.withoutCall("Hey Claude, what's 5 times 6?"))
         assertEquals("how long do I boil eggs?", Words.withoutCall(" Hey, Cloud. how long do I boil eggs?"))
         assertEquals("", Words.withoutCall("Hey Claude."))
+        assertEquals("", Words.withoutCall("Hey quad"))
         assertEquals("how far is it?", Words.withoutCall("See you then. Hey Claude, how far is it?"))
         assertEquals("Hey there, who was Claude Monet?", Words.withoutCall("Hey there, who was Claude Monet?"))
     }

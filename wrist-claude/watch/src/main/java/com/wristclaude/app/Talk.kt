@@ -124,7 +124,8 @@ object Talk : Ear.Hears {
 
     override fun called() {
         ui.post {
-            if (!Store.wake(app)) return@post
+            // Both copies of the detector can report the same call.
+            if (!Store.wake(app) || state == State.LISTENING) return@post
             Log.i("WristTalk", "called")
             EarService.lightUp(app)
             start(woken = true)

@@ -2,7 +2,7 @@ package com.wristclaude.app
 
 /** Small text jobs, kept free of Android so they can be tested on a computer. */
 object Words {
-    private val CALL = Regex("^\\W*(hey|hay|hi|okay|ok|a)\\W+(claude|clode|claud|clod|cloud|clawed|claw|clyde|claudia)\\b[\\s,.!?:;-]*", RegexOption.IGNORE_CASE)
+    private val CALL = Regex("^\\W*(hey|hay|hi|he|okay|ok|a)\\W+(claude|clode|claud|clod|clouds?|clawed|clawd|claw|clyde|claudia|clad|quad|klaud|klod|laude|clot)\\b[\\s,.!?:;-]*", RegexOption.IGNORE_CASE)
     private val LATE = Regex("\\b(hey|hay|hi)\\W+claude\\b[\\s,.!?:;-]*", RegexOption.IGNORE_CASE)
     private val STOP = setOf("stop", "never mind", "nevermind", "cancel", "that's all", "thats all", "that is all", "nothing",
         "no thanks", "no thank you", "thanks", "thank you", "thanks claude", "thank you claude", "stop listening", "be quiet", "quiet", "goodbye", "bye")
