@@ -1,0 +1,141 @@
+Performing Streamed Install
+Success
+10.0.2.0/24 dev eth0 proto kernel scope link src 10.0.2.15 
+PING 10.0.2.2 (10.0.2.2) 56(84) bytes of data.
+64 bytes from 10.0.2.2: icmp_seq=1 ttl=255 time=0.308 ms
+
+--- 10.0.2.2 ping statistics ---
+1 packets transmitted, 1 received, 0% packet loss, time 0ms
+rtt min/avg/max/mdev = 0.308/0.308/0.308/0.000 ms
+== button press, question, follow-up, goodbye
+com.wristclaude.app/.AssistService
+== ordinary talk, nothing should happen
+== sound-alike 0
+== sound-alike 1
+== sound-alike 2
+== hey claude and question, voice 0
+== hey claude and question, voice 1
+== hey claude and question, voice 2
+== only hey claude, then a pause, then the question
+== interrupt a long answer
+== after the app is killed
+ 4123 u0_a115      -2   0  14G 218M 116M S  0.4   7.3   0:03.73 com.wristclaude.app
+12-31 08:00:59.677  3542  3542 I WristTest: button press, question, follow-up, goodbye
+12-31 08:00:59.986  3548  3576 I WristEar: now LISTEN
+12-31 08:01:01.473  3548  3576 I WristEar: test sound starts
+12-31 08:01:05.012  3548  3580 I WristTest: VOICE says: About ten minutes for a firm yolk.
+12-31 08:01:05.303  3548  3576 I WristEar: detector ready
+12-31 08:01:05.303  3548  3576 I WristEar: now WAKE
+12-31 08:01:06.070  3548  3580 I WristTest: VOICE says: Then cool it in cold water, so it peels easily.
+12-31 08:01:09.872  3548  3576 I WristEar: now LISTEN
+12-31 08:01:13.672  3548  3576 I WristEar: test sound starts
+12-31 08:01:15.974  3548  3576 I WristEar: now WAKE
+12-31 08:01:17.236  3548  3580 I WristTest: VOICE says: Six minutes gives you a soft one.
+12-31 08:01:19.173  3548  3576 I WristEar: now LISTEN
+12-31 08:01:22.972  3548  3576 I WristEar: test sound starts
+12-31 08:01:24.673  3548  3576 I WristEar: now WAKE
+12-31 08:01:30.296  3726  3726 I WristTest: ordinary talk, nothing should happen
+12-31 08:01:30.473  3548  3576 I WristEar: test sound starts
+12-31 08:01:38.473  3548  3576 I WristEar: test sound starts
+12-31 08:01:42.582  3548  3576 I WristEar: detector used 7% of the time
+12-31 08:01:46.573  3548  3576 I WristEar: test sound starts
+12-31 08:01:54.592  3757  3757 I WristTest: sound-alike 0
+12-31 08:01:54.773  3548  3576 I WristEar: test sound starts
+12-31 08:01:55.782  3548  3576 I WristEar: called
+12-31 08:01:55.782  3548  3548 I WristTalk: called
+12-31 08:01:55.872  3548  3576 I WristEar: now LISTEN
+12-31 08:01:58.773  3548  3576 I WristEar: now WAKE
+12-31 08:01:59.872  3548  3548 I WristTalk: not meant for Claude
+12-31 08:02:02.709  3794  3794 I WristTest: sound-alike 1
+12-31 08:02:02.872  3548  3576 I WristEar: test sound starts
+12-31 08:02:03.785  3548  3576 I WristEar: called
+12-31 08:02:03.785  3548  3548 I WristTalk: called
+12-31 08:02:03.886  3548  3576 I WristEar: called
+12-31 08:02:03.887  3548  3576 I WristEar: now LISTEN
+12-31 08:02:05.973  3548  3576 I WristEar: now WAKE
+12-31 08:02:07.059  3548  3548 I WristTalk: not meant for Claude
+12-31 08:02:10.824  3814  3814 I WristTest: sound-alike 2
+12-31 08:02:10.972  3548  3576 I WristEar: test sound starts
+12-31 08:02:11.083  3548  3576 I WristEar: detector used 7% of the time
+12-31 08:02:11.987  3548  3576 I WristEar: called
+12-31 08:02:11.987  3548  3548 I WristTalk: called
+12-31 08:02:12.073  3548  3576 I WristEar: now LISTEN
+12-31 08:02:14.473  3548  3576 I WristEar: now WAKE
+12-31 08:02:15.599  3548  3548 I WristTalk: not meant for Claude
+12-31 08:02:19.152  3839  3839 I WristTest: hey claude and question, voice 0
+12-31 08:02:19.273  3548  3576 I WristEar: test sound starts
+12-31 08:02:20.185  3548  3576 I WristEar: called
+12-31 08:02:20.185  3548  3548 I WristTalk: called
+12-31 08:02:20.286  3548  3576 I WristEar: called
+12-31 08:02:20.287  3548  3576 I WristEar: now LISTEN
+12-31 08:02:22.374  3548  3576 I WristEar: now WAKE
+12-31 08:02:24.000  3548  3580 I WristTest: VOICE says: Six minutes gives you a soft one.
+12-31 08:02:25.972  3548  3576 I WristEar: now LISTEN
+12-31 08:02:31.973  3548  3576 I WristEar: now WAKE
+12-31 08:02:42.553  3877  3877 I WristTest: hey claude and question, voice 1
+12-31 08:02:42.673  3548  3576 I WristEar: test sound starts
+12-31 08:02:43.683  3548  3576 I WristEar: called
+12-31 08:02:43.683  3548  3548 I WristTalk: called
+12-31 08:02:43.773  3548  3576 I WristEar: now LISTEN
+12-31 08:02:45.773  3548  3576 I WristEar: now WAKE
+12-31 08:02:47.050  3548  3580 I WristTest: VOICE says: Six minutes gives you a soft one.
+12-31 08:02:47.951  3548  3580 I WristTest: VOICE says: Put it straight into boiling water and start counting from there.
+12-31 08:02:51.917  3548  3580 I WristTest: VOICE says: A bigger egg needs about a minute more than a small one.
+12-31 08:02:55.339  3548  3580 I WristTest: VOICE says: Afterwards run it under cold water so it stops cooking.
+12-31 08:02:59.598  3548  3576 I WristEar: now LISTEN
+12-31 08:03:05.599  3548  3576 I WristEar: now WAKE
+12-31 08:03:06.005  3930  3930 I WristTest: hey claude and question, voice 2
+12-31 08:03:06.098  3548  3576 I WristEar: test sound starts
+12-31 08:03:06.909  3548  3576 I WristEar: called
+12-31 08:03:06.909  3548  3548 I WristTalk: called
+12-31 08:03:06.998  3548  3576 I WristEar: now LISTEN
+12-31 08:03:09.199  3548  3576 I WristEar: now WAKE
+12-31 08:03:10.518  3548  3580 I WristTest: VOICE says: Six minutes gives you a soft one.
+12-31 08:03:11.392  3548  3580 I WristTest: VOICE says: Put it straight into boiling water and start counting from there.
+12-31 08:03:15.360  3548  3580 I WristTest: VOICE says: A bigger egg needs about a minute more than a small one.
+12-31 08:03:18.761  3548  3580 I WristTest: VOICE says: Afterwards run it under cold water so it stops cooking.
+12-31 08:03:23.098  3548  3576 I WristEar: now LISTEN
+12-31 08:03:29.098  3548  3576 I WristEar: now WAKE
+12-31 08:03:29.404  3971  3971 I WristTest: only hey claude, then a pause, then the question
+12-31 08:03:29.498  3548  3576 I WristEar: test sound starts
+12-31 08:03:30.409  3548  3576 I WristEar: called
+12-31 08:03:30.409  3548  3548 I WristTalk: called
+12-31 08:03:30.499  3548  3576 I WristEar: now LISTEN
+12-31 08:03:34.898  3548  3576 I WristEar: test sound starts
+12-31 08:03:37.399  3548  3576 I WristEar: now WAKE
+12-31 08:03:39.281  3548  3580 I WristTest: VOICE says: Six minutes gives you a soft one.
+12-31 08:03:40.196  3548  3580 I WristTest: VOICE says: Put it straight into boiling water and start counting from there.
+12-31 08:03:44.187  3548  3580 I WristTest: VOICE says: A bigger egg needs about a minute more than a small one.
+12-31 08:03:47.609  3548  3580 I WristTest: VOICE says: Afterwards run it under cold water so it stops cooking.
+12-31 08:03:51.898  3548  3576 I WristEar: now LISTEN
+12-31 08:03:57.899  3548  3576 I WristEar: now WAKE
+12-31 08:03:58.175  4035  4035 I WristTest: interrupt a long answer
+12-31 08:03:58.298  3548  3576 I WristEar: test sound starts
+12-31 08:03:59.212  3548  3576 I WristEar: called
+12-31 08:03:59.212  3548  3548 I WristTalk: called
+12-31 08:03:59.298  3548  3576 I WristEar: now LISTEN
+12-31 08:04:01.398  3548  3576 I WristEar: now WAKE
+12-31 08:04:02.560  3548  3580 I WristTest: VOICE says: Six minutes gives you a soft one.
+12-31 08:04:03.454  3548  3580 I WristTest: VOICE says: Put it straight into boiling water and start counting from there.
+12-31 08:04:06.698  3548  3576 I WristEar: test sound starts
+12-31 08:04:07.420  3548  3580 I WristTest: VOICE says: A bigger egg needs about a minute more than a small one.
+12-31 08:04:07.609  3548  3576 I WristEar: called
+12-31 08:04:07.610  3548  3548 I WristTalk: called
+12-31 08:04:07.612  3548  3548 I WristTest: VOICE stopped
+12-31 08:04:07.711  3548  3576 I WristEar: called
+12-31 08:04:07.712  3548  3576 I WristEar: now LISTEN
+12-31 08:04:10.198  3548  3576 I WristEar: test sound starts
+12-31 08:04:11.899  3548  3576 I WristEar: now WAKE
+12-31 08:04:24.234  4118  4118 I WristTest: after the app is killed
+12-31 08:04:26.277  4123  4142 I WristEar: detector ready
+12-31 08:04:26.277  4123  4142 I WristEar: now WAKE
+12-31 08:04:36.401  4123  4142 I WristEar: test sound starts
+12-31 08:04:37.310  4123  4142 I WristEar: called
+12-31 08:04:37.311  4123  4123 I WristTalk: called
+12-31 08:04:37.426  4123  4142 I WristEar: called
+12-31 08:04:37.449  4123  4142 I WristEar: now LISTEN
+12-31 08:04:39.501  4123  4142 I WristEar: now WAKE
+12-31 08:04:40.988  4123  4156 I WristTest: VOICE says: About ten minutes for a firm yolk.
+12-31 08:04:42.057  4123  4156 I WristTest: VOICE says: Then cool it in cold water, so it peels easily.
+12-31 08:04:45.902  4123  4142 I WristEar: now LISTEN
+12-31 08:04:51.901  4123  4142 I WristEar: now WAKE
