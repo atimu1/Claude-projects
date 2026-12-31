@@ -271,7 +271,7 @@ public class MainActivity extends Activity {
             if (!k.matches("\\d{6}")) { toast("The code has 6 digits"); return; }
             copy(second(a, p, k, as.isChecked()));
         }));
-        col.addView(text("Paste that in Termux while the code is still on the watch. When it says Success, open Wrist Claude on the watch, then turn Wireless debugging off again.", 15, ink, false));
+        col.addView(text("Paste that in Termux while the code is still on the watch. When it says DONE, open Wrist Claude on the watch, then turn Wireless debugging off again.", 15, ink, false));
 
         section("3. The button");
         col.addView(text("On the watch: Settings › Buttons and gestures (or Advanced features › Customize keys) › Double press › Wrist Claude. From then on, two presses and talk.", 15, ink, false));
