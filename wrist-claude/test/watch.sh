@@ -17,9 +17,10 @@ cat > s.xml <<X
 <map><string name="claude_key">sk-ant-test</string><string name="groq_key">gsk_test</string><boolean name="wake" value="true" /></map>
 X
 adb shell mkdir -p $D/shared_prefs; adb push s.xml $D/shared_prefs/s.xml; adb shell chown -R $U:$U $D/shared_prefs; adb shell restorecon -R $D/shared_prefs
+adb shell settings put secure tts_default_synth $P
 note button press, question, follow-up, goodbye
 adb shell am start -W -n $P/.AskActivity | tail -3; sleep 1; play ask0; sleep 1.5; shot 01_listening; sleep 6; shot 02_answering
-sleep 6; shot 03_followup_wait; play more0; sleep 7; shot 04_followup; sleep 5; play stop1; sleep 5; shot 05_after_goodbye
+sleep 4; shot 03_followup_wait; play more0; sleep 6; shot 04_followup; sleep 3; play stop1; sleep 5; shot 05_after_goodbye
 adb shell cmd role add-role-holder android.app.role.ASSISTANT $P; adb shell settings get secure voice_interaction_service | tee -a $OUT/steps.txt
 home; note ordinary talk, nothing should happen; for i in 0 1 2; do play talk$i; sleep 8; done; shot 06_still_watch_face
 for i in 0 1 2; do note hey claude and question, voice $i; play call$i; sleep 7; shot 07_called$i; sleep 14; home; done

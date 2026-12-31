@@ -3,7 +3,7 @@ name: Wrist Claude on a virtual watch
 on:
   push:
     branches: ['claude/wrist-claude*']
-    paths: ['wrist-claude/watch/**', 'wrist-claude/keywords.txt', 'wrist-claude/test/watch.sh', 'wrist-claude/test/say.py', 'wrist-claude/test/servers.py', 'wrist-claude/test/Mic.kt', '.github/workflows/wrist-claude-test.yml']
+    paths: ['wrist-claude/watch/**', 'wrist-claude/keywords.txt', 'wrist-claude/test/watch.sh', 'wrist-claude/test/say.py', 'wrist-claude/test/servers.py', 'wrist-claude/test/Mic.kt', 'wrist-claude/test/FakeTts.kt', '.github/workflows/wrist-claude-test.yml']
   workflow_dispatch:
 
 permissions:
@@ -23,6 +23,8 @@ jobs:
         working-directory: wrist-claude
         run: |
           cp test/Mic.kt watch/src/main/java/com/wristclaude/app/Mic.kt
+          cp test/FakeTts.kt watch/src/main/java/com/wristclaude/app/
+          sed -i 's#</application>#<service android:name=".FakeTts" android:exported="true"><intent-filter><action android:name="android.intent.action.TTS_SERVICE" /><category android:name="android.intent.category.DEFAULT" /></intent-filter></service></application>#' watch/src/main/AndroidManifest.xml
           sed -i 's#https://api.groq.com#http://10.0.2.2:8099#; s#https://api.anthropic.com#http://10.0.2.2:8099#' watch/src/main/java/com/wristclaude/app/Net.kt
           sed -i 's#android:allowBackup="false"#android:allowBackup="false" android:usesCleartextTraffic="true"#' watch/src/main/AndroidManifest.xml
           ./get-voice.sh && ./gradlew --no-daemon -q :watch:assembleDebug -Pabi=x86_64 -Pvc=99999

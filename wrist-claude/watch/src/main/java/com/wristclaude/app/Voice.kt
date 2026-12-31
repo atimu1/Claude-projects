@@ -33,7 +33,12 @@ object Voice {
         var made: TextToSpeech? = null
         made = TextToSpeech(c.applicationContext) { st ->
             ui.post {
-                if (st != TextToSpeech.SUCCESS) { broken = true; waiting.clear(); finishIfDone(); return@post }
+                if (st != TextToSpeech.SUCCESS) {
+                    broken = true; waiting.clear()
+                    Store.set(c, "problem", "This watch has no voice to read answers with. Install Speech Services by Google from its Play Store.")
+                    Link.report(c.applicationContext)
+                    finishIfDone(); return@post
+                }
                 val t = made ?: return@post
                 t.setAudioAttributes(sound)
                 if (t.setLanguage(Locale.getDefault()) < 0) t.setLanguage(Locale.US)

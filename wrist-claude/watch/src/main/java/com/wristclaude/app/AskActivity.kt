@@ -108,7 +108,7 @@ class AskActivity : Activity() {
         col.addView(status)
         val big = 13f + look.text * 9f
         asked = text(big - 1.5f, 0.7f)
-        asked.setPadding(0, dp(8), 0, 0)
+        asked.setPadding(dp(6), dp(6), dp(6), 0)   // it often sits where the round edge is narrow
         col.addView(asked)
         told = text(big, 1f)
         told.setPadding(0, dp(6), 0, dp(6))
@@ -160,7 +160,7 @@ class AskActivity : Activity() {
         wake.setTextColor(if (Store.wake(this)) Look.ink(look.accent) else look.ink)
         if (Talk.question != shown) {
             shown = Talk.question
-            scroll.post { scroll.smoothScrollTo(0, if (shown.isEmpty()) 0 else status.top) }
+            scroll.post { scroll.smoothScrollTo(0, if (shown.isEmpty()) 0 else maxOf(0, status.top - scroll.height / 14)) }
         }
         val busy = s != Talk.State.IDLE
         if (busy) window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON) else window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
