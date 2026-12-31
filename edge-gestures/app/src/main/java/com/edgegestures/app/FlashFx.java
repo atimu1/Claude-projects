@@ -38,6 +38,42 @@ final class FlashFx {
     private TextView pill;
     private boolean showing;
 
+    /** When the flashlight goes off, everything fades over this long instead of vanishing. */
+    static final long FADE_MS = 10_000;
+    private long fadeAt;   // 0 = not fading
+    private final android.os.Handler fh = new android.os.Handler(android.os.Looper.getMainLooper());
+
+    /** 1 while on, falling to 0 over the fade. */
+    float fadeK() {
+        if (fadeAt == 0) return 1f;
+        return Math.max(0f, 1f - (SystemClock.uptimeMillis() - fadeAt) / (float) FADE_MS);
+    }
+
+    boolean fading() { return fadeAt != 0; }
+
+    private final Runnable fadeStep = new Runnable() {
+        @Override public void run() {
+            if (fadeAt == 0) return;
+            float k = fadeK();
+            if (k <= 0f) { hide(); return; }
+            // the yellow bar fades, and the blur eases off so the screen sharpens again
+            if (bar != null && bar.getParent() != null) {
+                int a = Math.round(i("fl_bar_a", 55) * 2.55f * k);
+                bar.setBackgroundColor((a << 24) | (i("fl_color", DEF_COLOR) & 0xFFFFFF));
+            }
+            if (blur != null && blur.getParent() != null && Build.VERSION.SDK_INT >= 31) {
+                Rect s = svc.screen();
+                WindowManager.LayoutParams lp = base(0, 0, s.width(), s.height());
+                lp.flags |= WindowManager.LayoutParams.FLAG_BLUR_BEHIND;
+                int r = Math.round(dp(i("fl_blur_r", 6)) * k * k);
+                if (r < 1) { remove(blur); }
+                else { lp.setBlurBehindRadius(r); lp.dimAmount = 0f; put(blur, lp); }
+            }
+            if (layer != null) layer.invalidate();
+            fh.postDelayed(this, 80);
+        }
+    };
+
     FlashFx(EdgeService svc, WindowManager wm) {
         this.svc = svc;
         this.wm = wm;
@@ -51,7 +87,17 @@ final class FlashFx {
     /** Called when the flashlight turns on or off, and when a setting changes. */
     void update() {
         boolean want = Torch.on || svc.store.p.getBoolean("fl_preview", false);
-        if (!want) { hide(); return; }
+        if (!want) {
+            // fade out slowly: flames stop, embers drift up and die out, the blur clears
+            if (showing && fadeAt == 0) {
+                fadeAt = SystemClock.uptimeMillis();
+                remove(pill);
+                fh.post(fadeStep);
+            } else if (!showing) hide();
+            return;
+        }
+        fadeAt = 0;   // back on during a fade: carry on as normal
+        fh.removeCallbacks(fadeStep);
         showing = true;
         Rect s = svc.screen();
         int color = i("fl_color", DEF_COLOR);
@@ -109,6 +155,8 @@ final class FlashFx {
 
     void hide() {
         showing = false;
+        fadeAt = 0;
+        fh.removeCallbacks(fadeStep);
         remove(layer);
         remove(bar);
         remove(blur);
@@ -207,21 +255,24 @@ final class FlashFx {
             long now = SystemClock.uptimeMillis();
             float dt = last == 0 ? 0.016f : Math.min(0.05f, (now - last) / 1000f);
             last = now;
-            boolean animate = false;
+            float k = fadeK();
+            boolean fadingNow = fading();
+            boolean animate = fadingNow;
 
             if (scope) {
+                int sa = Math.round(scopeA * k);
                 float rad = (float) Math.hypot(W, H) / 2f;
                 paint.setShader(new RadialGradient(W / 2f, H / 2f, rad,
-                        new int[]{0x00000000, 0x00000000, scopeA << 24, Math.min(255, scopeA + 60) << 24},
+                        new int[]{0x00000000, 0x00000000, sa << 24, Math.round(Math.min(255, scopeA + 60) * k) << 24},
                         new float[]{0f, 0.38f, 0.8f, 1f}, Shader.TileMode.CLAMP));
                 c.drawRect(0, 0, W, H, paint);
                 paint.setShader(null);
             }
 
             if (glow) {
-                float k = 1f;
-                if (pulse) { k = 0.6f + 0.4f * (float) (0.5 + 0.5 * Math.sin(now / 1000.0 * Math.PI)); animate = true; }
-                int a = Math.round(glowA * k);
+                float pk = 1f;
+                if (pulse) { pk = 0.6f + 0.4f * (float) (0.5 + 0.5 * Math.sin(now / 1000.0 * Math.PI)); animate = true; }
+                int a = Math.round(glowA * pk * k);
                 int solid = (a << 24) | (color & 0xFFFFFF), clear = color & 0xFFFFFF;
                 paint.setShader(new LinearGradient(0, 0, 0, glowW, solid, clear, Shader.TileMode.CLAMP));
                 c.drawRect(0, 0, W, glowW, paint);
@@ -234,20 +285,28 @@ final class FlashFx {
                 paint.setShader(null);
             }
 
-            if (fire) { flames(c, W, H, dt); animate = true; }
-            if (sparks) { sparks(c, W, H, dt); animate = true; }
+            if (fire) { flames(c, W, H, dt, k, fadingNow); animate = true; }
+            // embers: their own option, plus the ones the flames leave behind as they die out
+            if (sparks || (fadingNow && fire)) { sparks(c, W, H, dt, k, fadingNow); animate = true; }
 
             if (animate) postInvalidateOnAnimation();
             else last = 0;
         }
 
         /** Soft glowing blobs rising from the bottom, white-yellow at the base, orange then red as they fade. */
-        private void flames(Canvas c, float W, float H, float dt) {
+        private void flames(Canvas c, float W, float H, float dt, float k, boolean fadingNow) {
             Bitmap b = dot();
             float top = H * (1f - fireH / 100f);
             float base = W / 9f;
             for (float[] f : fl) {
+                if (f[4] <= -2) continue;   // burnt out during the fade
                 if (f[4] < 0 || f[4] > f[5]) {
+                    if (fadingNow) {
+                        // no new flames: a dying one may leave an ember that keeps drifting up
+                        if (f[4] > f[5] && rnd.nextFloat() < 0.6f * k + 0.15f) ember(f[0], f[1]);
+                        f[4] = -2;
+                        continue;
+                    }
                     f[0] = rnd.nextFloat() * W;
                     f[1] = H + base * 0.3f;
                     f[2] = (rnd.nextFloat() - 0.5f) * 30 * getResources().getDisplayMetrics().density;
@@ -266,7 +325,7 @@ final class FlashFx {
                         : mix(0xFFFF4A10, 0xFF801000, (t - 0.6f) / 0.4f);
                 float fade = t < 0.15f ? t / 0.15f : 1f - (t - 0.15f) / 0.85f;
                 add.setColorFilter(new PorterDuffColorFilter(col, PorterDuff.Mode.MULTIPLY));
-                add.setAlpha(Math.max(0, Math.min(255, Math.round(255 * fireA / 100f * fade))));
+                add.setAlpha(Math.max(0, Math.min(255, Math.round(255 * fireA / 100f * fade * k))));
                 r.set(f[0] - size / 2, f[1] - size * 0.7f, f[0] + size / 2, f[1] + size * 0.7f);
                 c.drawBitmap(b, null, r, add);
             }
@@ -274,10 +333,27 @@ final class FlashFx {
         }
 
         /** Tiny bright embers drifting up and flickering out. */
-        private void sparks(Canvas c, float W, float H, float dt) {
+        /** Starts an ember where a flame burnt out. */
+        private void ember(float x, float y) {
+            float d = getResources().getDisplayMetrics().density;
+            for (float[] f : sp) {
+                if (f[4] >= 0 && f[4] <= f[5]) continue;
+                f[0] = x; f[1] = y;
+                f[2] = (rnd.nextFloat() - 0.5f) * 40 * d;
+                f[3] = -(60 + rnd.nextFloat() * 160) * d;
+                f[5] = 2f + rnd.nextFloat() * 3f;
+                f[4] = 0;
+                f[6] = (1.2f + rnd.nextFloat() * 2f) * d;
+                return;
+            }
+        }
+
+        private void sparks(Canvas c, float W, float H, float dt, float k, boolean fadingNow) {
             float d = getResources().getDisplayMetrics().density;
             for (float[] f : sp) {
                 if (f[4] < 0 || f[4] > f[5]) {
+                    // while fading, fewer and fewer new embers start; flames' leftovers come from ember()
+                    if (fadingNow && (!sparks || rnd.nextFloat() > k * 0.05f)) { f[4] = -3; continue; }
                     f[0] = rnd.nextFloat() * W;
                     f[1] = H - rnd.nextFloat() * H * 0.2f;
                     f[2] = (rnd.nextFloat() - 0.5f) * 60 * d;
@@ -290,7 +366,7 @@ final class FlashFx {
                 f[0] += f[2] * dt + (rnd.nextFloat() - 0.5f) * 2 * d;
                 f[1] += f[3] * dt;
                 float t = f[4] / f[5];
-                int a = Math.round(255 * (1 - t) * (0.6f + 0.4f * rnd.nextFloat()));
+                int a = Math.round(255 * (1 - t) * (0.6f + 0.4f * rnd.nextFloat()) * Math.min(1f, k * 1.4f));
                 paint.setColor((Math.max(0, a) << 24) | (mix(0xFFFFF0A0, 0xFFFF7020, t) & 0xFFFFFF));
                 c.drawCircle(f[0], f[1], f[6], paint);
             }
