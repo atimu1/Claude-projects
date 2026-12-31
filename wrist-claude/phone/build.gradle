@@ -1,0 +1,41 @@
+plugins {
+    id 'com.android.application'
+}
+
+android {
+    namespace 'com.wristclaude.app'
+    compileSdk 35
+
+    defaultConfig {
+        // Same id and key as the watch app: that is what lets the two talk to each other.
+        applicationId 'com.wristclaude.app'
+        minSdk 31
+        targetSdk 35
+        versionCode((project.findProperty('vc') ?: '1') as Integer)
+        versionName '1.0'
+    }
+
+    // Fixed key so each new build installs over the previous one.
+    signingConfigs {
+        debug {
+            storeFile file('../wrist.keystore')
+            storePassword 'wristclaude'
+            keyAlias 'wristclaude'
+            keyPassword 'wristclaude'
+        }
+    }
+
+    buildTypes {
+        // This app holds an API key, so nothing may attach to it and read it.
+        debug { debuggable false }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}
+
+dependencies {
+    implementation 'com.google.android.gms:play-services-wearable:18.2.0'
+}

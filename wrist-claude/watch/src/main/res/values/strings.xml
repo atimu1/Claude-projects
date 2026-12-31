@@ -1,0 +1,4 @@
+<resources>
+    <string name="app_name">Wrist Claude</string>
+    <string name="tile_desc">Tap and ask out loud</string>
+</resources>

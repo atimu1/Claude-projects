@@ -1,0 +1,5 @@
+<resources>
+    <string name="app_name">Wrist Claude</string>
+    <string name="widget_name">Hey Claude switch</string>
+    <string name="widget_desc">Turns "Hey Claude" on your watch on or off, and shows the last answer</string>
+</resources>
