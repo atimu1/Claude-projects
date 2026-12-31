@@ -90,7 +90,7 @@ final class ScreenButtons {
             View touch = touches.get(b.id);
             boolean show = b.on && !(b.kb == 2 && kbOpen);   // the bars' "All" switch doesn't touch these
             if (!show) { remove(pic); remove(touch); continue; }
-            if (b.colorSrc != 0) any = true;
+            if (b.colorSrc == 1 || b.colorSrc == 2) any = true;   // only screen/keyboard matching needs screenshots
             int up = b.kb == 1 && kbOpen ? kbShift(b, s, kb) : 0;
             place(pic, b, s, dp(b.len), dp(b.depth), false, up);
             place(touch, b, s, dp(b.touchLen), dp(b.touchDepth), true, up);

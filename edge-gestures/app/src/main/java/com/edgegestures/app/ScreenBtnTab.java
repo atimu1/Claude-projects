@@ -33,6 +33,7 @@ final class ScreenBtnTab {
             ScreenBtn b = list.get(i);
             rail.addView(a.plainTab((b.on ? "● " : "○ ") + b.name, sel == i, v -> { sel = t; a.build(true); }));
         }
+        rail.addView(a.plainTab("All buttons", sel == ALL, v -> { sel = ALL; a.build(true); }));
         rail.addView(a.plainTab("🔦 Flash­light", sel == FLASH, v -> { sel = FLASH; a.build(true); }));
         rail.addView(a.plainTab("+ Add button", false, v -> {
             list = ScreenBtn.load(a.store.p);
@@ -43,11 +44,12 @@ final class ScreenBtnTab {
         }));
     }
 
-    static final int FLASH = -1;
+    static final int FLASH = -1, ALL = -2;
 
     void pane(LinearLayout pane) {
         list = ScreenBtn.load(a.store.p);
         if (sel == FLASH) { flashPage(pane); return; }
+        if (sel == ALL) { allPage(pane); return; }
         if (list.isEmpty()) {
             pane.addView(a.text("Screen Buttons", 20, a.INK, true));
             pane.addView(a.text("Floating buttons that sit on any edge, like the voice bubble. Each one can open an app, a panel or anything else on a tap, a double tap or a hold.", 13, a.MUTED, false));
@@ -170,10 +172,15 @@ final class ScreenBtnTab {
         // FX: colors
         LinearLayout fx = a.section("sb_fx", "FX · colors & see-through", ScreenBtn.COLOR_SRC[b.colorSrc] + " · " + b.opacity + "% solid");
         if (fx != null) {
-            fx.addView(a.choices(ScreenBtn.COLOR_SRC, b.colorSrc, 2, v -> { b.colorSrc = v; save(); a.build(false); }));
+            fx.addView(a.choices(ScreenBtn.COLOR_SRC, b.colorSrc, 2, v -> pickSource(v, () -> { b.colorSrc = v; save(); a.build(false); })));
+            if (b.colorSrc == ScreenBtn.CYCLE) {
+                fx.addView(a.text("Look", 13, a.MUTED, false));
+                fx.addView(a.choices(ScreenBtn.SCHEMES, b.scheme, 3, v -> { b.scheme = v; save(); a.build(false); }));
+            }
             fx.addView(a.text(b.colorSrc == 0 ? "Your own gradient, from the two colors below."
                     : b.colorSrc == 1 ? "Picks up the main colors on the screen every couple of seconds and fades to them. The two colors below are used in the preview."
                     : b.colorSrc == 2 ? "Picks up the keyboard's colors while it's open. The two colors below are used until then."
+                    : b.colorSrc == ScreenBtn.CYCLE ? "A glowing gradient that slowly drifts through every color, each button at its own pace. Dark glows softly, Bright is vivid, Glossy adds a shine."
                     : "Frosted, see-through glass with a bright rim. Gradient color 1 adds a faint tint.", 11, a.MUTED, false));
             if (b.colorSrc == 1 || b.colorSrc == 2) fx.addView(matchStatusView());
             fx.addView(a.text("Gradient color 1", 13, a.MUTED, false));
@@ -306,6 +313,35 @@ final class ScreenBtnTab {
     }
 
     private boolean flashOpened;
+
+    /** Matching the screen or keyboard takes screenshots every few seconds: ask first. */
+    private void pickSource(int v, Runnable go) {
+        if (v != 1 && v != 2) { go.run(); return; }
+        a.dialog().setTitle("Uses more battery")
+                .setMessage("Matching the " + (v == 1 ? "screen" : "keyboard") + " takes a screenshot every few seconds whenever something on screen changes. "
+                        + "Expect roughly 2–5% more battery a day (a rough estimate). Color cycle looks lively and costs very little.")
+                .setPositiveButton("Use it anyway", (d, w) -> go.run())
+                .setNegativeButton("Cancel", null)
+                .show();
+    }
+
+    /** Change every button at once. */
+    private void allPage(LinearLayout pane) {
+        pane.addView(a.text("All buttons", 20, a.INK, true));
+        pane.addView(a.text("Whatever you set here goes to every screen button at once. You can still change any button on its own afterwards.", 12, a.MUTED, false));
+        if (list.isEmpty()) { pane.addView(a.text("No buttons yet.", 13, a.MUTED, false)); return; }
+        ScreenBtn first = list.get(0);
+        LinearLayout c = a.card();
+        c.addView(a.text("Colors", 13, a.MUTED, false));
+        c.addView(a.choices(ScreenBtn.COLOR_SRC, first.colorSrc, 2, v -> pickSource(v, () -> { for (ScreenBtn x : list) x.colorSrc = v; save(); a.build(false); })));
+        c.addView(a.text("Look (for Color cycle)", 13, a.MUTED, false));
+        c.addView(a.choices(ScreenBtn.SCHEMES, first.scheme, 3, v -> { for (ScreenBtn x : list) { x.scheme = v; x.colorSrc = ScreenBtn.CYCLE; } save(); a.build(false); }));
+        c.addView(a.slider("Button see-through", 5, 100, first.opacity, v -> v + "% solid", v -> { for (ScreenBtn x : list) x.opacity = v; save(); }));
+        c.addView(a.slider("Symbol see-through", 0, 100, first.symOpacity, v -> v == 0 ? "hidden" : v + "% solid", v -> { for (ScreenBtn x : list) x.symOpacity = v; save(); }));
+        c.addView(a.text("Shapes and sizes", 13, a.MUTED, false));
+        c.addView(a.choices(ScreenBtn.SHAPES, first.shape, 2, v -> { for (ScreenBtn x : list) x.shape = v; save(); a.build(false); }));
+        pane.addView(c);
+    }
 
     private String label(String code) {
         return code == null || code.isEmpty() ? "—" : Actions.label(a, code);

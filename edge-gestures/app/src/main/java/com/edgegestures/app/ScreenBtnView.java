@@ -229,6 +229,7 @@ final class ScreenBtnView extends View {
 
         int top, bottom;
         boolean glass = b.colorSrc == 3;
+        boolean cycling = b.colorSrc == ScreenBtn.CYCLE;
         boolean useAuto = auto && (b.colorSrc == 1 || b.colorSrc == 2);
         if (useAuto) {
             int nt = mix(curTop, autoTop, 0.12f), nb = mix(curBottom, autoBottom, 0.12f);
@@ -241,6 +242,16 @@ final class ScreenBtnView extends View {
             top = b.c1; bottom = b.c2;
         }
 
+        if (cycling) {
+            // each button drifts through the colors at its own pace, from its own starting point
+            int seed = b.id.hashCode();
+            double sp = 7 + Math.abs(seed % 9);                         // degrees a second
+            float hue = (float) (((seed & 0xFFFF) % 360 + t / 1000.0 * sp + 25 * Math.sin(t / 5300.0 + seed)) % 360);
+            if (hue < 0) hue += 360;
+            float sat = b.scheme == 0 ? 0.9f : 0.8f, val = b.scheme == 0 ? 0.42f : 1f;
+            top = Color.HSVToColor(new float[]{hue, sat, val});
+            bottom = Color.HSVToColor(new float[]{(hue + 45) % 360, sat, b.scheme == 0 ? 0.18f : 0.7f});
+        }
         // bright yellow while the flashlight is on
         boolean lit = b.flashY && Torch.on;
         if (lit) {
@@ -290,6 +301,7 @@ final class ScreenBtnView extends View {
             }
         }
         int alpha = Math.round((lit ? Math.max(b.opacity, 95) : b.opacity) * 2.55f * alphaMul);
+        if (cycling && b.scheme == 0) glowAmt = Math.max(glowAmt, 0.55f);   // dark: a soft glow of its color
         if (lit) glowAmt = Math.max(glowAmt, 0.8f);
 
         c.save();
@@ -355,6 +367,16 @@ final class ScreenBtnView extends View {
             c.drawRect(0, 0, w, h, shine);
             c.restore();
         }
+        if (cycling && b.scheme == 2) {
+            // glossy: a bright reflection across the outer half
+            shine.setShader(new LinearGradient(w, 0, w * 0.35f, 0,
+                    new int[]{withAlpha(0xFFFFFFFF, Math.round(alpha * 0.55f)), withAlpha(0xFFFFFFFF, Math.round(alpha * 0.12f)), 0x00FFFFFF},
+                    new float[]{0f, 0.45f, 1f}, Shader.TileMode.CLAMP));
+            c.save();
+            c.clipPath(body);
+            c.drawRect(0, 0, w, h, shine);
+            c.restore();
+        }
         if (b.rim || glass) {
             rim.setStrokeWidth((glass ? 1.4f : 1.2f) * d);
             rim.setShader(new LinearGradient(0, 0, 0, h,
@@ -378,12 +400,12 @@ final class ScreenBtnView extends View {
         }
         c.restore();
 
-        if (pressing || fading || (b.idle != 0 && b.idle != 0)) {
+        if (pressing || fading || b.idle != 0 || cycling) {
             if (pressing) postInvalidateOnAnimation();
-            else if (b.idle != 0 || fading) {
+            else if (b.idle != 0 || fading || cycling) {
                 // battery: idle effects at ~15 frames a second are plenty, and nothing while the screen is off
                 android.os.PowerManager pm = getContext().getSystemService(android.os.PowerManager.class);
-                postInvalidateDelayed(pm != null && !pm.isInteractive() ? 2000 : fading ? 40 : 66);
+                postInvalidateDelayed(pm != null && !pm.isInteractive() ? 2000 : fading ? 40 : b.idle != 0 ? 66 : 120);
             }
         }
     }

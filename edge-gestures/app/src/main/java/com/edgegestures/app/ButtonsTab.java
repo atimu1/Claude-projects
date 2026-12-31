@@ -70,6 +70,20 @@ final class ButtonsTab {
         String intro = intro();
         if (intro != null) pane.addView(a.text(intro, 12, a.MUTED, false));
         if (tab <= Btn.G_COMBO) shizuku(pane, false);
+        if (tab == Btn.G_BACK) {
+            boolean bon = store().p.getBoolean("bt_on", false);
+            pane.addView(a.toggle("Back taps", bon, c -> {
+                if (!c) { store().setBool("bt_on", false); a.build(false); return; }
+                a.dialog().setTitle("Turn on back taps?")
+                        .setMessage("To feel taps on the back, the phone's motion sensor has to run all the time, even with the screen off. "
+                                + "Expect roughly 3–8% more battery a day (a rough estimate; it depends on the phone).")
+                        .setPositiveButton("Turn on", (d, w) -> { store().setBool("bt_on", true); a.build(false); })
+                        .setNegativeButton("Keep off", (d, w) -> a.build(false))
+                        .setOnCancelListener(d -> a.build(false))
+                        .show();
+            }));
+            if (!bon) pane.addView(a.text("Off to save battery. Your back-tap actions are kept and come back when you turn this on.", 11, a.MUTED, false));
+        }
         for (Btn b : Btn.group(store(), tab)) card(pane, b);
         if (tab == Btn.G_POWER) {
             pane.addView(a.button("Choose the phone's assistant app", v -> openSettings(Settings.ACTION_VOICE_INPUT_SETTINGS), false));

@@ -109,7 +109,11 @@ final class ButtonEngine {
 
     private boolean master() { return store.p.getBoolean("btn_master", true); }
 
-    boolean set(String id, boolean on) { return master() && !store.btn(id, on).isEmpty(); }
+    boolean set(String id, boolean on) {
+        // back taps keep the motion sensor running nonstop, so they're off unless switched on on purpose
+        if ((id.equals("BT2") || id.equals("BT3")) && !store.p.getBoolean("bt_on", false)) return false;
+        return master() && !store.btn(id, on).isEmpty();
+    }
 
     static void note(String s) {
         String at = new java.text.SimpleDateFormat("h:mm:ss a", java.util.Locale.US).format(new java.util.Date());
