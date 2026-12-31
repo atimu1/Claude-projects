@@ -11,6 +11,12 @@ class WordsTest {
         assertEquals("Hey there, who was Claude Monet?", Words.withoutCall("Hey there, who was Claude Monet?"))
     }
 
+    @Test fun checksItWasCalled() {
+        assertTrue(Words.wasCalled("Hey Claude, what time is it?"))
+        assertTrue(Words.wasCalled("so yeah. Hey, Clod."))
+        assertFalse(Words.wasCalled("I think we should leave around nine tomorrow."))
+    }
+
     @Test fun knowsStop() {
         assertTrue(Words.isStop("Never mind."))
         assertTrue(Words.isStop("That’s all!"))

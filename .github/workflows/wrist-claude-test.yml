@@ -3,7 +3,7 @@ name: Wrist Claude on a virtual watch
 on:
   push:
     branches: ['claude/wrist-claude*']
-    paths: ['wrist-claude/watch/**', 'wrist-claude/keywords.txt', 'wrist-claude/test/watch.sh', 'wrist-claude/test/say.py', '.github/workflows/wrist-claude-test.yml']
+    paths: ['wrist-claude/watch/**', 'wrist-claude/keywords.txt', 'wrist-claude/test/watch.sh', 'wrist-claude/test/say.py', 'wrist-claude/test/servers.py', 'wrist-claude/test/Mic.kt', '.github/workflows/wrist-claude-test.yml']
   workflow_dispatch:
 
 permissions:
@@ -21,18 +21,20 @@ jobs:
         with: {python-version: '3.12'}
       - name: Build for the virtual watch
         working-directory: wrist-claude
-        run: ./get-voice.sh && ./gradlew --no-daemon -q :watch:assembleDebug -Pabi=x86_64 -Pvc=99999
-      - name: Voices and a microphone
+        run: |
+          cp test/Mic.kt watch/src/main/java/com/wristclaude/app/Mic.kt
+          sed -i 's#https://api.groq.com#http://10.0.2.2:8099#; s#https://api.anthropic.com#http://10.0.2.2:8099#' watch/src/main/java/com/wristclaude/app/Net.kt
+          sed -i 's#android:allowBackup="false"#android:allowBackup="false" android:usesCleartextTraffic="true"#' watch/src/main/AndroidManifest.xml
+          ./get-voice.sh && ./gradlew --no-daemon -q :watch:assembleDebug -Pabi=x86_64 -Pvc=99999
+      - name: Voices and stand-in servers
         run: |
           pip -q install sherpa-onnx==1.13.6 numpy soundfile
+          which ffmpeg || (sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg)
           curl -fsSL https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-en_US-libritts_r-medium.tar.bz2 | tar xj
           python wrist-claude/test/say.py
-          sudo apt-get update -qq && sudo apt-get install -y -qq pulseaudio pulseaudio-utils imagemagick >/dev/null
-          pulseaudio --start --exit-idle-time=-1; sleep 2
-          pactl load-module module-null-sink sink_name=mic; pactl set-default-sink mic; pactl set-default-source mic.monitor
-          pactl load-module module-native-protocol-tcp auth-ip-acl=127.0.0.1 port=4713
-          echo PULSE_SERVER=tcp:127.0.0.1:4713 >> $GITHUB_ENV
-          echo QEMU_AUDIO_DRV=pa >> $GITHUB_ENV
+          for f in *.wav; do ffmpeg -loglevel error -y -i $f -ar 16000 -ac 1 -f s16le ${f%.wav}.pcm; done
+          curl -fsSL https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/sherpa-onnx-whisper-base.en.tar.bz2 | tar xj
+          mkdir -p /tmp/shots; nohup python wrist-claude/test/servers.py > /tmp/shots/servers.err 2>&1 &
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
       - uses: reactivecircus/android-emulator-runner@v2
@@ -44,7 +46,7 @@ jobs:
           cores: 4
           ram-size: 3072M
           disable-animations: false
-          emulator-options: -no-window -gpu swiftshader_indirect -no-boot-anim -allow-host-audio
+          emulator-options: -no-window -gpu swiftshader_indirect -no-boot-anim -noaudio
           script: OUT=/tmp/shots bash wrist-claude/test/watch.sh wrist-claude/watch/build/outputs/apk/debug/watch-debug.apk
       - name: Hand over the pictures
         if: always()

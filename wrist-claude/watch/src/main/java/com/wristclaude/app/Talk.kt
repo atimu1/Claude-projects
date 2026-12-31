@@ -41,6 +41,8 @@ object Talk : Ear.Hears {
     /** Goes up whenever something new starts, so late replies from the old one are dropped. */
     @Volatile private var round = 0
     private var retried = false
+    /** Woken by voice and not yet confirmed by the words that were heard. */
+    private var doubt = false
     private var system: SpeechRecognizer? = null
 
     fun setUp(c: Context) {
@@ -61,6 +63,7 @@ object Talk : Ear.Hears {
         quiet()
         if (System.currentTimeMillis() - last > FORGET_MS) turns.clear()
         retried = false
+        doubt = woken
         question = ""; answer = ""
         buzz(if (woken) 2 else 1)
         listen(7000, woken)
@@ -180,6 +183,8 @@ object Talk : Ear.Hears {
     // ---- the question and the answer
 
     private fun said(raw: String) {
+        if (doubt && !Words.wasCalled(raw)) { Log.i("WristTalk", "not meant for Claude"); stop(); return }
+        doubt = false
         val s = Words.withoutCall(raw)
         if (s.isEmpty() || s.none { it.isLetterOrDigit() }) {
             // Only "Hey Claude" so far: the question is still coming.

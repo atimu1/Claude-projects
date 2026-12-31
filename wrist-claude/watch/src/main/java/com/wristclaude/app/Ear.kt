@@ -1,13 +1,8 @@
 package com.wristclaude.app
 
-import android.annotation.SuppressLint
 import android.content.Context
-import android.media.AudioFormat
-import android.media.AudioRecord
-import android.media.MediaRecorder
 import android.util.Log
 import com.k2fsa.sherpa.onnx.*
-import kotlin.math.max
 import kotlin.math.sqrt
 
 /**
@@ -59,24 +54,13 @@ object Ear {
         }
     }
 
-    @SuppressLint("MissingPermission")
-    private fun open(): AudioRecord {
-        val min = AudioRecord.getMinBufferSize(RATE, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT)
-        // Room for four seconds, so nothing is lost while the detector loads.
-        val r = AudioRecord(MediaRecorder.AudioSource.VOICE_RECOGNITION, RATE, AudioFormat.CHANNEL_IN_MONO,
-            AudioFormat.ENCODING_PCM_16BIT, max(min, RATE * 2 * 4))
-        if (r.state != AudioRecord.STATE_INITIALIZED) { r.release(); throw IllegalStateException("busy") }
-        r.startRecording()
-        return r
-    }
-
     private fun loop(c: Context) {
-        var rec: AudioRecord? = null
+        var rec: Mic? = null
         var stream: OnlineStream? = null
         try {
-            rec = open()
+            rec = Mic(c)
             val buf = ShortArray(STEP)
-            val tail = Tail(RATE * 3 / 2)
+            val tail = Tail(RATE * 2)
             val gate = Gate()
             var cur: Want? = null
             var take = Take(0)
@@ -99,7 +83,7 @@ object Ear {
                     }
                     Log.i(TAG, "now ${w.mode}")
                 }
-                val n = rec.read(buf, 0, STEP)
+                val n = rec.read(buf, STEP)
                 if (n <= 0) { if (++bad > 20) throw IllegalStateException("read $n"); Thread.sleep(50); continue }
                 bad = 0
                 var sum = 0.0
@@ -157,8 +141,7 @@ object Ear {
         } finally {
             level = 0f
             try { stream?.release() } catch (e: Exception) { }
-            try { rec?.stop() } catch (e: Exception) { }
-            rec?.release()
+            rec?.close()
         }
     }
 

@@ -12,6 +12,12 @@ object Words {
     /** "Hey Claude, what's 5 times 6?" becomes "what's 5 times 6?" */
     fun withoutCall(s: String) = s.trim().replace(CALL, "").trim()
 
+    /** Second opinion after the detector woke up: was somebody calling, or was it other talk? Kind to mishearings. */
+    fun wasCalled(s: String): Boolean {
+        val w = plain(s).split(" ").take(14)
+        return w.any { it.startsWith("cl") || it.startsWith("kl") || it.startsWith("glo") } || w.take(3).any { it in setOf("hey", "hay", "hi") }
+    }
+
     fun isStop(s: String) = plain(s) in STOP
     fun isFresh(s: String) = plain(s) in FRESH
 
