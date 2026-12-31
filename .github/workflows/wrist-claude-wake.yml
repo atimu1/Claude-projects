@@ -10,6 +10,16 @@ permissions:
   contents: read
 
 jobs:
+  parts:
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          R=https://github.com/k2-fsa/sherpa-onnx/releases/download
+          curl -fsSL $R/kws-models/sherpa-onnx-kws-zipformer-gigaspeech-3.3M-2024-01-01.tar.bz2 | tar xj && mv sherpa-onnx-kws* kws; ls -la kws
+          curl -fsSLO $R/v1.13.6/sherpa-onnx-1.13.6.aar; sha256sum *.aar
+          curl -fsSL -o silero_vad.onnx $R/asr-models/silero_vad.onnx; sha256sum silero_vad.onnx kws/*.onnx; ls -l silero_vad.onnx
+          mkdir a && cd a && unzip -q ../*.aar && find . -name '*.so' -size +1k | xargs ls -l
+          for c in KeywordSpotter KeywordSpotterConfig KeywordSpotterResult OnlineModelConfig OnlineTransducerModelConfig FeatureConfig OnlineStream Vad VadModelConfig SileroVadModelConfig SpeechSegment; do javap -cp classes.jar com.k2fsa.sherpa.onnx.$c; done
   wake:
     runs-on: ubuntu-latest
     timeout-minutes: 60
@@ -25,9 +35,5 @@ jobs:
           curl -fsSL $R/tts-models/vits-piper-en_US-libritts_r-medium.tar.bz2 | tar xj
           curl -fsSL https://www.openslr.org/resources/12/dev-clean.tar.gz | tar xz
           ls -la kws
-          curl -fsSLO $R/v1.13.6/sherpa-onnx-1.13.6.aar; sha256sum *.aar
-          curl -fsSL -o silero_vad.onnx $R/asr-models/silero_vad.onnx; sha256sum silero_vad.onnx kws/*.onnx; ls -l silero_vad.onnx
-          mkdir a && cd a && unzip -q ../*.aar && find . -name '*.so' -size +1k | xargs ls -l
-          for c in KeywordSpotter KeywordSpotterConfig KeywordSpotterResult OnlineModelConfig OnlineTransducerModelConfig FeatureConfig OnlineStream Vad VadModelConfig SileroVadModelConfig SpeechSegment; do javap -cp classes.jar com.k2fsa.sherpa.onnx.$c; done
       - name: Listen
         run: python wrist-claude/test/wake.py

@@ -1,5 +1,5 @@
 """How well does the offline detector hear "Hey Claude"? Many made-up voices, noise, and hours of ordinary speech."""
-import glob, sys, time, subprocess, numpy as np, sherpa_onnx as so, soundfile as sf
+import glob, os, sys, time, subprocess, numpy as np, sherpa_onnx as so, soundfile as sf
 K='kws'; rng=np.random.default_rng(1)
 enc=glob.glob(f'{K}/encoder*int8.onnx')[0]; dec=[f for f in glob.glob(f'{K}/decoder*.onnx') if 'int8' not in f][0]; joi=glob.glob(f'{K}/joiner*int8.onnx')[0]
 def tokens(phrases):
@@ -8,8 +8,8 @@ def tokens(phrases):
     return [l.strip() for l in open('kw.txt')]
 SETS={'claude':['HEY CLAUDE'],'more':['HEY CLAUDE','HEY CLOD','HEY CLAWED','HEY CLAUD','HEY CLOUD'],'snd':['HEY CLAUDE','HEY CLOD','HEY CLAWED','HEY CLAUD']}
 def spotter(lines,score,thr):
-    open('k.txt','w').write('\n'.join(lines)+'\n')
-    return so.KeywordSpotter(tokens=f'{K}/tokens.txt',encoder=enc,decoder=dec,joiner=joi,num_threads=1,keywords_file='k.txt',keywords_score=score,keywords_threshold=thr,num_trailing_blanks=1)
+    kf=f'k{os.getpid()}.txt'; open(kf,'w').write('\n'.join(lines)+'\n')
+    return so.KeywordSpotter(tokens=f'{K}/tokens.txt',encoder=enc,decoder=dec,joiner=joi,num_threads=1,keywords_file=kf,keywords_score=score,keywords_threshold=thr,num_trailing_blanks=1)
 def hits(s,x):
     st=s.create_stream(); n=0
     for i in range(0,len(x),1600):
@@ -25,7 +25,7 @@ def say(t,sid,speed=1.0):
     m=int(len(x)*16000/a.sample_rate); x=np.interp(np.linspace(0,len(x)-1,m),np.arange(len(x)),x).astype(np.float32)
     return x/max(1e-6,abs(x).max())*.4
 def pad(x): return np.concatenate([np.zeros(int(rng.integers(8000,24000)),np.float32),x,np.zeros(16000,np.float32)])
-files=sorted(glob.glob('LibriSpeech/dev-clean/*/*/*.flac'))
+files=sorted(glob.glob('LibriSpeech/dev-clean/*/*/*.flac'))[::2]
 talk=[sf.read(f,dtype='float32')[0] for f in files]; hours=sum(map(len,talk))/16000/3600
 bab=np.concatenate(talk[:200])
 def noisy(x,snr,kind):
@@ -40,8 +40,12 @@ sets={k:tokens(v) for k,v in SETS.items()}
 for k,v in sets.items(): print(k,v)
 P={'clean':pos,'white10':[noisy(x,10,'w') for x in pos],'babble10':[noisy(x,10,'babble') for x in pos],'babble5':[noisy(x,5,'babble') for x in pos]}
 print(f'{len(pos)} calls, {hours:.1f} h of ordinary speech, {len(neg)} sound-alikes',flush=True)
-for k in sets:
-  for score,thr in [(1.5,.25),(1.5,.15),(2.5,.15),(2.5,.08),(3.5,.05)]:
+def trial(a):
+    k,score,thr=a
     s=spotter(sets[k],score,thr); r={n:sum(hits(s,x)>0 for x in v)/len(v) for n,v in P.items()}
     t=time.time(); fa=sum(hits(s,x) for x in talk); t=time.time()-t
-    print(k,score,thr,' '.join(f'{n} {v:.0%}' for n,v in r.items()),f'| sound-alikes {sum(hits(s,x)>0 for x in neg)}/{len(neg)} | false {fa} = {fa/hours:.2f}/h | cpu {t/hours/36:.2f}%',flush=True)
+    return f"{k} {score} {thr} "+' '.join(f'{n} {v:.0%}' for n,v in r.items())+f' | sound-alikes {sum(hits(s,x)>0 for x in neg)}/{len(neg)} | false {fa} = {fa/hours:.2f}/h | cpu {t/hours/36:.2f}%'
+import multiprocessing as mp
+if __name__=='__main__':
+    with mp.get_context('fork').Pool(4) as p:
+        for line in p.imap(trial,[(k,*c) for k in sets for c in [(1.5,.25),(1.5,.12),(2.5,.12),(3.0,.05)]]): print(line,flush=True)
