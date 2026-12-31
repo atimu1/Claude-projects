@@ -1,0 +1,51 @@
+name: Wrist Claude on a virtual watch
+
+on:
+  push:
+    branches: ['claude/wrist-claude*']
+    paths: ['wrist-claude/watch/**', 'wrist-claude/keywords.txt', 'wrist-claude/test/watch.sh', 'wrist-claude/test/say.py', '.github/workflows/wrist-claude-test.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: {distribution: temurin, java-version: '17'}
+      - uses: actions/setup-python@v5
+        with: {python-version: '3.12'}
+      - name: Build for the virtual watch
+        working-directory: wrist-claude
+        run: ./get-voice.sh && ./gradlew --no-daemon -q :watch:assembleDebug -Pabi=x86_64 -Pvc=99999
+      - name: Voices and a microphone
+        run: |
+          pip -q install sherpa-onnx==1.13.6 numpy soundfile
+          curl -fsSL https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-en_US-libritts_r-medium.tar.bz2 | tar xj
+          python wrist-claude/test/say.py
+          sudo apt-get update -qq && sudo apt-get install -y -qq pulseaudio pulseaudio-utils imagemagick >/dev/null
+          pulseaudio --start --exit-idle-time=-1; sleep 2
+          pactl load-module module-null-sink sink_name=mic; pactl set-default-sink mic; pactl set-default-source mic.monitor
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          target: android-wear
+          arch: x86_64
+          profile: wearos_large_round
+          cores: 4
+          ram-size: 3072M
+          disable-animations: false
+          emulator-options: -no-window -gpu swiftshader_indirect -no-boot-anim -allow-host-audio
+          script: OUT=/tmp/shots bash wrist-claude/test/watch.sh wrist-claude/watch/build/outputs/apk/debug/watch-debug.apk
+      - name: Hand over the pictures
+        if: always()
+        run: |
+          mkdir -p /tmp/shots && cd /tmp/shots && gzip -f log.txt || true
+          git init -q . && git config user.name ci && git config user.email ci@users.noreply.github.com && git add -A && git commit -qm shots
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" HEAD:refs/heads/wrist-claude-shots

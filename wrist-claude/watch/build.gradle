@@ -16,7 +16,7 @@ android {
         versionName '1.0'
         ndk {
             // Galaxy Watch 4 to 6 run 32-bit apps only. -Pabi=x86_64 is for the test watch on a computer.
-            abiFilters((project.findProperty('abi') ?: 'armeabi-v7a,arm64-v8a').toString().split(','))
+            abiFilters((project.findProperty('abi') ?: 'armeabi-v7a').toString().split(','))
         }
     }
 
@@ -32,6 +32,13 @@ android {
     buildTypes {
         // This app holds an API key, so nothing may attach to it and read it.
         debug { debuggable false }
+    }
+
+    packaging {
+        jniLibs {
+            useLegacyPackaging true   // squeezed, so the download to the watch is smaller
+            excludes += ['**/libsherpa-onnx-c-api.so', '**/libsherpa-onnx-cxx-api.so']
+        }
     }
 
     // Stored as they are, so the detector can read them straight from the APK.
