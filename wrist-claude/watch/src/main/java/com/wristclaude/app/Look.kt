@@ -7,7 +7,7 @@ class Look(c: Context) {
     val accent = Store.int(c, "accent", 0xFFE8A15C.toInt())
     val bg = Store.int(c, "watch_bg", 0xFF17131F.toInt())
     /** 0 = the watch face shows fully, 1 = solid. */
-    val solid = Store.int(c, "watch_opacity", 92) / 100f
+    val solid = Store.int(c, "watch_opacity", 100) / 100f
     val glow = Store.int(c, "fx_glow", 60) / 100f
     val motion = Store.int(c, "fx_motion", 60) / 100f
     val size = Store.int(c, "fx_size", 50) / 100f

@@ -7,6 +7,7 @@ play(){ paplay --device=mic "$1"; }
 adb root; sleep 4; adb wait-for-device; adb emu avd hostmicon
 adb install -r "$1" | tee -a $OUT/steps.txt
 adb shell settings put global stay_on_while_plugged_in 3
+sleep 60   # a new watch is still setting itself up
 adb logcat -G 8M; adb logcat -c
 adb shell am start -W -n $P/.AskActivity | tail -3; sleep 4; shot 00_first_open
 adb shell am force-stop $P
@@ -19,8 +20,9 @@ cat > s.xml <<X
 <string name="last_q">x</string></map>
 X
 U=$(adb shell stat -c %U /data/data/$P | tr -d '\r'); adb shell mkdir -p $S; adb push s.xml $S/s.xml; adb shell chown -R $U:$U $S; adb shell restorecon -R $S
+pactl list short source-outputs | tee -a $OUT/steps.txt
 note button press, then a question
-adb shell am start -W -n $P/.AskActivity | tail -3; sleep 2; shot 02_listening; play ask0.wav; sleep 1.5; shot 03_after_question; sleep 5; shot 04_result
+adb shell am start -W -n $P/.AskActivity | tail -3; sleep 2; pactl list short source-outputs | tee -a $OUT/steps.txt; shot 02_listening; play ask0.wav; sleep 1.5; shot 03_after_question; sleep 5; shot 04_result
 adb shell cmd role add-role-holder android.app.role.ASSISTANT $P; adb shell cmd role get-role-holders android.app.role.ASSISTANT | tee -a $OUT/steps.txt
 adb shell settings get secure voice_interaction_service | tee -a $OUT/steps.txt
 adb shell input keyevent KEYCODE_HOME; sleep 4; shot 05_watch_face

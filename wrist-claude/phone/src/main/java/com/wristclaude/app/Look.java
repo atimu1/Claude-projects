@@ -26,7 +26,7 @@ final class Look {
     int appOpacity() { return num("app_opacity", 88); }
     int accent() { return num("accent", DEF_ACCENT); }
     int watchBg() { return num("watch_bg", DEF_BG); }
-    int watchOpacity() { return num("watch_opacity", 92); }
+    int watchOpacity() { return num("watch_opacity", 100); }
     int widgetBg() { return num("widget_bg", DEF_BG); }
     int widgetOpacity() { return num("widget_opacity", 82); }
 
