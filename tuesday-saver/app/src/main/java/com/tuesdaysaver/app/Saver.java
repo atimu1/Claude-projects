@@ -85,7 +85,9 @@ public class Saver extends AccessibilityService implements Brain.Phone {
         @Override public void run() {
             maybe(false);
             background();
-            ui.postDelayed(this, 5 * 60000);
+            // every 5 minutes only matters on Tuesdays; unlocking the phone and the alarm check too
+            boolean tuesday = LocalDate.now(Rules.NY).getDayOfWeek() == java.time.DayOfWeek.TUESDAY;
+            ui.postDelayed(this, (tuesday ? 5 : 26) * 60000L);
         }
     };
 

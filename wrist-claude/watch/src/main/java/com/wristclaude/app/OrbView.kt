@@ -30,7 +30,7 @@ class OrbView(c: Context, private val look: Look) : View(c) {
             Talk.State.SPEAKING -> 0.55f + 0.35f * sin(t * 9f) * sin(t * 3.7f)
             else -> 0.2f
         }.coerceIn(0.12f, 1f)
-        loud += (aim - loud) * 0.25f
+        loud += (aim - loud) * 0.44f   // at 30 frames a second
         if (look.glow > 0.01f) {
             val g = r * (0.75f + 0.45f * loud * look.motion + 0.1f)
             glow.shader = RadialGradient(cx, cy, g, intArrayOf(Look.alpha(look.accent, 0.55f * look.glow), Look.alpha(look.accent, 0.16f * look.glow), Look.alpha(look.accent, 0f)),
@@ -54,6 +54,6 @@ class OrbView(c: Context, private val look: Look) : View(c) {
             k.drawLine(x, cy - h, x, cy + h, p)
         }
         // Still when nothing is going on, so the picture costs no battery.
-        if (st != Talk.State.IDLE || kotlin.math.abs(aim - loud) > 0.01f) postInvalidateOnAnimation()
+        if (st != Talk.State.IDLE || kotlin.math.abs(aim - loud) > 0.01f) postInvalidateDelayed(33)
     }
 }

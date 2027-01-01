@@ -307,9 +307,18 @@ public class DictateService extends AccessibilityService implements Panel.Listen
                 if (src != null && src.isEditable() && !src.isPassword()) lastBox = src;
             } catch (RuntimeException ignored) { }
         }
+        if (t == AccessibilityEvent.TYPE_VIEW_TEXT_CHANGED || t == AccessibilityEvent.TYPE_VIEW_TEXT_SELECTION_CHANGED) {
+            // every key press lands here; the bubble doesn't move while you type, so look once you pause
+            main.removeCallbacks(typedLook);
+            main.postDelayed(typedLook, 400);
+            return;
+        }
+        screenDirty = true;
         main.removeCallbacks(reposition);
         main.postDelayed(reposition, 60);
     }
+
+    private final Runnable typedLook = this::reposition;
 
     @Override
     public void onInterrupt() { }
@@ -415,12 +424,21 @@ public class DictateService extends AccessibilityService implements Panel.Listen
     // ---- colors that follow the screen or the keyboard
 
     private final java.util.concurrent.ExecutorService colorWork = Executors.newSingleThreadExecutor();
-    private boolean sampling, sampleBusy;
+    private boolean sampling, sampleBusy, screenDirty = true;
+    private long lastShot;
     private final Runnable sampler = new Runnable() {
         @Override public void run() {
             if (!sampling) return;
-            sampleColors();
-            main.postDelayed(this, 1500);
+            // battery: a screenshot only when something on screen changed, otherwise every 10 s; none with the screen off
+            long now = SystemClock.uptimeMillis();
+            android.os.PowerManager pm = getSystemService(android.os.PowerManager.class);
+            boolean awake = pm == null || pm.isInteractive();
+            if (awake && (screenDirty || now - lastShot > 10000)) {
+                screenDirty = false;
+                lastShot = now;
+                sampleColors();
+            }
+            main.postDelayed(this, awake ? 1500 : 5000);
         }
     };
 

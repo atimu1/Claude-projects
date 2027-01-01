@@ -82,6 +82,7 @@ public class MainActivity extends Activity implements SharedPreferences.OnShared
         route(getIntent());
         build(false);
         Tasks.prefs(this).registerOnSharedPreferenceChangeListener(this);
+        rikka.shizuku.Shizuku.addRequestPermissionResultListener(shizukuSaid);
         new Thread(() -> {
             boolean r = Updater.latestVersion() > Updater.currentVersion(this);
             runOnUiThread(() -> { if (r) { updateReady = true; if (!typing()) build(true); } });
@@ -112,6 +113,7 @@ public class MainActivity extends Activity implements SharedPreferences.OnShared
     @Override
     protected void onDestroy() {
         Tasks.prefs(this).unregisterOnSharedPreferenceChangeListener(this);
+        rikka.shizuku.Shizuku.removeRequestPermissionResultListener(shizukuSaid);
         super.onDestroy();
     }
 
@@ -216,6 +218,13 @@ public class MainActivity extends Activity implements SharedPreferences.OnShared
             return;
         }
         if (st == Health.RUNNING) return;
+        if (st == Health.STUCK && Repair.allowed(this)) Repair.start(this, () -> { if (!isDestroyed() && tab < 4 && !typing()) build(true); });
+        if (Repair.busy()) {
+            LinearLayout w = card();
+            w.addView(text("Starting the floating button again…", 16, INK, true));
+            w.addView(text("Your phone had closed it. This takes a few seconds.", 14, INK, false));
+            return;
+        }
         LinearLayout c = card();
         GradientDrawable g = round(0x26FF5A5A, 14);
         g.setStroke(dp(1), 0xFFFF6B6B);
@@ -224,6 +233,7 @@ public class MainActivity extends Activity implements SharedPreferences.OnShared
         c.addView(text(st == Health.OFF ? "Your phone has Black Hole turned off in Accessibility settings, so the button can't show. Turn it on under Installed apps › Black Hole."
                 : "It's on in Accessibility settings, but it isn't running. Turn Black Hole off there, then on again.", 14, INK, false));
         c.addView(btn("Open Accessibility settings", true, v -> startActivity(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))));
+        if (!Repair.allowed(this)) c.addView(btn("Make it fix itself from now on", false, v -> { tab = 3; build(false); }));
         String why = Health.why(this);
         if (!why.isEmpty()) {
             boolean on = open.contains("why");
@@ -761,6 +771,7 @@ public class MainActivity extends Activity implements SharedPreferences.OnShared
         s.addView(note("Turn on Black Hole under Installed apps. If it's greyed out, open app info below, tap ⋮ › Allow restricted settings, and try again."));
         s.addView(btn("Open app info", false, v -> appInfo()));
         s.addView(note("If your phone switches it off by itself, open app info › Battery and let it run in the background."));
+        selfRepair();
         String why = Health.why(this);
         if (!why.isEmpty()) {
             s = section("why2", "Why it stopped", "The last times the phone closed Black Hole");
@@ -772,6 +783,48 @@ public class MainActivity extends Activity implements SharedPreferences.OnShared
         }
         col.addView(note("Speech goes to Groq to become text and points. The list itself stays on this phone. Version " + Updater.versionName(this) + "."));
     }
+
+    /** One tap, once: after that the button switches itself back on when the phone closes it. */
+    private void selfRepair() {
+        boolean ok = Repair.allowed(this);
+        LinearLayout s = card();
+        s.addView(text((ok ? "✓ " : "4 · ") + "Self-repair", 16, ok ? OK : INK, true));
+        if (ok) {
+            long at = Repair.last(this);
+            s.addView(note("If your phone closes Black Hole, the button comes back by itself: when you unlock (with PyroPhone running), when you open this app, or within about half an hour."
+                    + (at == 0 ? "" : "\nLast brought back " + java.text.DateFormat.getDateTimeInstance(java.text.DateFormat.SHORT, java.text.DateFormat.SHORT).format(new java.util.Date(at)) + ".")));
+            return;
+        }
+        int st = Shell.state(this);
+        s.addView(note("Lets Black Hole switch its own button back on after your phone closes it. Needs Shizuku once; afterwards Shizuku doesn't have to be running."));
+        if (st == Shell.NOT_INSTALLED) s.addView(note("Shizuku isn't installed on this phone."));
+        else if (st == Shell.NOT_RUNNING) s.addView(btn("Start Shizuku first", true, v -> {
+            Intent i = getPackageManager().getLaunchIntentForPackage(Shell.PKG);
+            if (i != null) startActivity(i);
+        }));
+        else s.addView(btn("Turn on self-repair", true, v -> {
+            if (Shell.state(this) != Shell.READY) {
+                try { rikka.shizuku.Shizuku.requestPermission(5); } catch (RuntimeException e) { build(true); }
+                return;
+            }
+            grantRepair();
+        }));
+    }
+
+    private void grantRepair() {
+        new Thread(() -> {
+            String bad = Repair.grant(this);
+            h.post(() -> {
+                if (isDestroyed()) return;
+                Toast.makeText(this, bad.isEmpty() ? "Self-repair is on" : bad, Toast.LENGTH_LONG).show();
+                build(true);
+            });
+        }).start();
+    }
+
+    private final rikka.shizuku.Shizuku.OnRequestPermissionResultListener shizukuSaid = (code, r) -> {
+        if (r == PackageManager.PERMISSION_GRANTED) grantRepair(); else h.post(() -> build(true));
+    };
 
     private void appInfo() {
         startActivity(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + getPackageName())));

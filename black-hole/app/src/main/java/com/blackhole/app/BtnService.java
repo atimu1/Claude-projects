@@ -58,8 +58,15 @@ public class BtnService extends AccessibilityService implements SharedPreference
         btn = new ScreenButtons(this, wm);
         instance = this;
         registerReceiver(gesture, new android.content.IntentFilter("com.blackhole.app.EDGE_GESTURE"), Context.RECEIVER_EXPORTED);
+        android.content.IntentFilter f = new android.content.IntentFilter(Intent.ACTION_SCREEN_OFF);
+        f.addAction(Intent.ACTION_SCREEN_ON);
+        f.addAction(Intent.ACTION_USER_PRESENT);
+        registerReceiver(power, f);
         listening = true;
-        later(300);
+        dark = !getSystemService(android.os.PowerManager.class).isInteractive();
+        if (!dark) later(300);
+        RepairJob.plan(this);
+        Repair.running(this);
         Inbox.run(this, true);
     }
 
@@ -73,11 +80,12 @@ public class BtnService extends AccessibilityService implements SharedPreference
     }
 
     @Override public void onAccessibilityEvent(AccessibilityEvent e) {
+        if (btn != null) btn.screenChanged();
         h.removeCallbacks(kbCheck);
         h.postDelayed(kbCheck, 60);
         if (e.getEventType() == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) {   // the phone may have cleared our graphics
             h.removeCallbacks(poke);
-            h.postDelayed(poke, 600);
+            if (!dark) h.postDelayed(poke, 600);
         }
     }
 
@@ -93,7 +101,10 @@ public class BtnService extends AccessibilityService implements SharedPreference
     @Override public void onDestroy() { shutdown(); super.onDestroy(); }
 
     private void shutdown() {
-        if (listening) try { unregisterReceiver(gesture); } catch (RuntimeException ignored) { }
+        if (listening) {
+            try { unregisterReceiver(gesture); } catch (RuntimeException ignored) { }
+            try { unregisterReceiver(power); } catch (RuntimeException ignored) { }
+        }
         listening = false;
         instance = null;
         if (prefs != null) prefs.unregisterOnSharedPreferenceChangeListener(this);
@@ -214,6 +225,31 @@ public class BtnService extends AccessibilityService implements SharedPreference
      */
     private final Runnable load = this::load;
 
+    // A full-screen animation kept ready takes a lot of memory, which makes the phone pick this app when it
+    // needs some. So it's let go while the screen is off (or memory is short) and loaded again at unlock.
+    private boolean dark;
+    private final Runnable letGo = () -> { if (dark) discard(); };
+    private final android.content.BroadcastReceiver power = new android.content.BroadcastReceiver() {
+        @Override public void onReceive(Context c, Intent i) {
+            String a = i.getAction();
+            if (Intent.ACTION_SCREEN_OFF.equals(a)) {
+                dark = true;
+                h.removeCallbacks(load);
+                h.postDelayed(letGo, 3000);
+                return;
+            }
+            dark = false;
+            h.removeCallbacks(letGo);
+            android.app.KeyguardManager k = getSystemService(android.app.KeyguardManager.class);
+            if (ready == null && (Intent.ACTION_USER_PRESENT.equals(a) || !k.isKeyguardLocked())) later(400);
+        }
+    };
+
+    @Override public void onTrimMemory(int level) {
+        super.onTrimMemory(level);
+        if (talk == null && (level == TRIM_MEMORY_RUNNING_LOW || level == TRIM_MEMORY_RUNNING_CRITICAL || level >= TRIM_MEMORY_MODERATE)) discard();
+    }
+
     private void load() {
         if (wm == null || instance != this) return;
         if (talk != null) { later(800); return; }
@@ -225,7 +261,7 @@ public class BtnService extends AccessibilityService implements SharedPreference
 
     private void later(long ms) {
         h.removeCallbacks(load);
-        h.postDelayed(load, ms);
+        if (!dark) h.postDelayed(load, ms);
     }
 
     private void discard() {

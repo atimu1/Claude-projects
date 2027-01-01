@@ -239,6 +239,10 @@ final class Panel extends LinearLayout {
     private static final class Dots extends View {
         private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
         float level;
+    private final Awake awake = new Awake(this);
+
+    @Override protected void onAttachedToWindow() { super.onAttachedToWindow(); awake.start(); }
+    @Override protected void onDetachedFromWindow() { awake.stop(); super.onDetachedFromWindow(); }
 
         Dots(Context c, int color) {
             super(c);
@@ -258,7 +262,7 @@ final class Panel extends LinearLayout {
                 c.drawCircle(step * (i + 1), h / 2f - rise, r, p);
             }
             level *= 0.92f;
-            postInvalidateOnAnimation();
+            if (awake.on) postInvalidateDelayed(16);   // a long memo with the screen off draws nothing
         }
     }
 }

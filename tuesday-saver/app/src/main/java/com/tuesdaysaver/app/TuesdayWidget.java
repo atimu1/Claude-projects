@@ -15,6 +15,7 @@ import java.util.List;
 public class TuesdayWidget extends AppWidgetProvider {
     @Override
     public void onUpdate(Context c, AppWidgetManager m, int[] ids) {
+        WidgetJob.plan(c);
         redraw(c);
         PendingResult r = goAsync();
         Context app = c.getApplicationContext();

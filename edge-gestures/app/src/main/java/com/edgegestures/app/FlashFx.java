@@ -218,6 +218,11 @@ final class FlashFx {
         private final float[][] fl = new float[FN][7], sp = new float[SN][7];
         private long last;
 
+    private final Awake awake = new Awake(this);
+
+    @Override protected void onAttachedToWindow() { super.onAttachedToWindow(); awake.start(); }
+    @Override protected void onDetachedFromWindow() { awake.stop(); super.onDetachedFromWindow(); }
+
         FxLayer() {
             super(svc);
             add.setXfermode(new PorterDuffXfermode(PorterDuff.Mode.ADD));
@@ -299,8 +304,10 @@ final class FlashFx {
             // embers: their own option, plus the ones the flames leave behind as they die out
             if (sparks || (fadingNow && fire)) { sparks(c, W, H, dt, k, fadingNow); animate = true; }
 
-            if (animate) postInvalidateOnAnimation();
-            else last = 0;
+            // battery: this covers the whole screen. Moving flames and embers get 60 frames a second, the slow
+            // pulse 20, and nothing is drawn while the screen is off.
+            if (!animate || !awake.on) last = 0;
+            else postInvalidateDelayed(fire || sparks ? 16 : 50);
         }
 
         /** Soft glowing blobs rising from the bottom, white-yellow at the base, orange then red as they fade. */

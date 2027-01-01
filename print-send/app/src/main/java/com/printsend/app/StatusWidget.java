@@ -22,26 +22,29 @@ public class StatusWidget extends AppWidgetProvider {
     }
 
     private static void refresh(Context c, StatusWidget self) {
+        WidgetJob.plan(c);
+        final PendingResult pend = self.goAsync();
+        Context app = c.getApplicationContext();
+        new Thread(() -> {
+            try { refresh(app); } finally { if (pend != null) pend.finish(); }
+        }).start();
+    }
+
+    /** Blocking: asks the printer and draws the answer. */
+    static void refresh(Context c) {
         Printer pr = new Printer(c);
         if (!pr.ready()) { draw(c, "Print Send", "Open the app to set up"); return; }
         draw(c, pr.lastBig(), "Checking…");
-        final android.content.BroadcastReceiver.PendingResult pend = self == null ? null : self.goAsync();
-        new Thread(() -> {
-            try {
-                Printer.Reply r = pr.detail();
-                if (r.ok() && r.json != null) {
-                    org.json.JSONObject d = r.json.optJSONObject("detail");
-                    String big = Printer.statusLine(d);
-                    String small = Printer.detailLines(d).replace('\n', ' ').trim();
-                    pr.remember(big, small);
-                    draw(c, big, pr.label() + " · " + small);
-                } else {
-                    draw(c, "Offline", r.why());
-                }
-            } finally {
-                if (pend != null) pend.finish();
-            }
-        }).start();
+        Printer.Reply r = pr.detail();
+        if (r.ok() && r.json != null) {
+            org.json.JSONObject d = r.json.optJSONObject("detail");
+            String big = Printer.statusLine(d);
+            String small = Printer.detailLines(d).replace('\n', ' ').trim();
+            pr.remember(big, small);
+            draw(c, big, pr.label() + " · " + small);
+        } else {
+            draw(c, "Offline", r.why());
+        }
     }
 
     /** Redraws from the last saved status (no network). */

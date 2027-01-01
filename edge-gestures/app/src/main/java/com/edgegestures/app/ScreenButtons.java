@@ -141,6 +141,11 @@ final class ScreenButtons {
         WindowManager.LayoutParams lp = svc.params(x, y, Math.max(1, w), Math.max(1, hgt));
         lp.flags &= ~WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE;
         if (!touchable) lp.flags |= WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE;
+        // battery: asking the phone to lay a window out again when nothing moved costs as much as moving it
+        if (v.getParent() != null && v.getLayoutParams() instanceof WindowManager.LayoutParams) {
+            WindowManager.LayoutParams o = (WindowManager.LayoutParams) v.getLayoutParams();
+            if (o.x == lp.x && o.y == lp.y && o.width == lp.width && o.height == lp.height && o.flags == lp.flags) return;
+        }
         try {
             if (v.getParent() != null) wm.updateViewLayout(v, lp);
             else wm.addView(v, lp);

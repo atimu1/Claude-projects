@@ -43,6 +43,36 @@ public class GuardService extends AccessibilityService {
         prefs = new Prefs(this);
         audio = (AudioManager) getSystemService(Context.AUDIO_SERVICE);
         running = true;
+        watch(false);
+        look();
+    }
+
+    /**
+     * Battery: every scroll and redraw in every app used to be sent here. Now those only come while Instagram
+     * or Facebook is open; the rest of the time this hears only that a different window came up.
+     */
+    private boolean watching = true;
+    private long lastOurs;
+
+    private void watch(boolean on) {
+        if (on == watching) return;
+        android.accessibilityservice.AccessibilityServiceInfo i = getServiceInfo();
+        if (i == null) return;
+        int few = AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED | AccessibilityEvent.TYPE_WINDOWS_CHANGED;
+        i.eventTypes = on ? few | AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED | AccessibilityEvent.TYPE_VIEW_SCROLLED : few;
+        setServiceInfo(i);
+        watching = on;
+    }
+
+    private static boolean ours(CharSequence p) { return p != null && (Rules.IG.contentEquals(p) || Rules.FB.contentEquals(p)); }
+
+    private final Runnable again = this::evaluate;
+
+    /** A window change can be reported before the new app is really in front, so look again shortly after. */
+    private void look() {
+        h.removeCallbacks(again);
+        h.postDelayed(again, 400);
+        h.postDelayed(again, 1200);
     }
 
     @Override public void onAccessibilityEvent(AccessibilityEvent e) {
@@ -50,6 +80,8 @@ public class GuardService extends AccessibilityService {
         CharSequence pkg = e.getPackageName();
         if (pkg != null && getPackageName().contentEquals(pkg)) return;
         int type = e.getEventType();
+        if (ours(pkg)) { lastOurs = SystemClock.uptimeMillis(); watch(true); }
+        if (!watching) look();
         if (type == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED && pkg != null
                 && Rules.FB.contentEquals(pkg) && e.getClassName() != null) {
             String cls = e.getClassName().toString();
@@ -86,8 +118,13 @@ public class GuardService extends AccessibilityService {
             inReel = false;
             candidateKey = null;
             prevWhy = "";
+            if (watching) {
+                if (SystemClock.uptimeMillis() - lastOurs > 2500) watch(false);
+                else { h.removeCallbacks(again); h.postDelayed(again, 1000); }   // just opening or just left: check once more
+            }
             return;
         }
+        watch(true);
 
         DisplayMetrics dm = new DisplayMetrics();
         ((WindowManager) getSystemService(WINDOW_SERVICE)).getDefaultDisplay().getRealMetrics(dm);

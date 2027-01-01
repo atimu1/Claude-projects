@@ -440,14 +440,48 @@ final class ButtonEngine {
     private boolean listen(int type, int us, Handler mh, boolean screenOn) {
         if (!screenOn) {
             Sensor w = sm.getDefaultSensor(type, true);
-            if (w != null && w.getFifoMaxEventCount() > 0 && sm.registerListener(motion, w, us, 200_000, mh)) return true;
+            if (w != null && w.getFifoMaxEventCount() > 0 && sm.registerListener(motion, w, us, 200_000, mh)) {
+                // back taps need quick answers, and the wave sensor only reports changes: those stay as they are
+                if (us >= 20000 && type != Sensor.TYPE_PROXIMITY) synchronized (batches) { batches.put(w, us); batchHandler = mh; }
+                return true;
+            }
         }
         Sensor s = sm.getDefaultSensor(type);
         if (s != null) sm.registerListener(motion, s, us, mh);
         return screenOn;
     }
 
+    // Lying still for two minutes: readings are handed over once a second instead of five times, so the phone
+    // sleeps more. The first movement (you picking it up) switches back.
+    private final java.util.Map<Sensor, Integer> batches = new java.util.HashMap<>();
+    private Handler batchHandler;
+    private boolean resting;
+    private long stirredAt;
+    private final float[] lastSeen = new float[3];
+
+    /** On the motion thread. */
+    private void stir(int type, long ms, float[] v) {
+        boolean moved;
+        if (type == Sensor.TYPE_GYROSCOPE) moved = Math.abs(v[0]) + Math.abs(v[1]) + Math.abs(v[2]) > 0.4f;
+        else {
+            moved = Math.abs(v[0] - lastSeen[0]) + Math.abs(v[1] - lastSeen[1]) + Math.abs(v[2] - lastSeen[2]) > 0.8f;
+            System.arraycopy(v, 0, lastSeen, 0, 3);
+        }
+        if (moved || stirredAt == 0) stirredAt = ms;
+        boolean rest = ms - stirredAt > 120_000;
+        if (rest == resting) return;
+        synchronized (batches) {
+            if (batches.isEmpty()) return;
+            resting = rest;
+            for (java.util.Map.Entry<Sensor, Integer> b : batches.entrySet()) {
+                sm.unregisterListener(motion, b.getKey());
+                sm.registerListener(motion, b.getKey(), b.getValue(), rest ? 1_000_000 : 200_000, batchHandler);
+            }
+        }
+    }
+
     private void stopMotion() {
+        synchronized (batches) { batches.clear(); resting = false; stirredAt = 0; }
         sm.unregisterListener(motion);
         if (motionThread != null) motionThread.quitSafely();
         motionThread = null;
@@ -470,6 +504,7 @@ final class ButtonEngine {
         @Override public void onSensorChanged(SensorEvent e) {
             long ms = e.timestamp / 1_000_000L;
             float[] v = e.values;
+            if (!motionOn && e.sensor.getType() != Sensor.TYPE_PROXIMITY) stir(e.sensor.getType(), ms, v);
             switch (e.sensor.getType()) {
                 case Sensor.TYPE_ACCELEROMETER:
                     // our own buzz would feel like tapping

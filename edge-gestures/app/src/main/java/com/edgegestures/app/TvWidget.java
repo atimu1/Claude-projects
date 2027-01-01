@@ -18,8 +18,9 @@ public class TvWidget extends AppWidgetProvider {
 
     @Override
     public void onUpdate(Context c, AppWidgetManager m, int[] ids) {
+        WidgetJob.plan(c);
         draw(c, m, ids);
-        Tv.check(c);   // every half hour (and when added): ask the TV whether it's on
+        Tv.check(c);   // when added or updated; WidgetJob does it every half hour on Wi-Fi: ask the TV whether it's on
     }
 
     @Override

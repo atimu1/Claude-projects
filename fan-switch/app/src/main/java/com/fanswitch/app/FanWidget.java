@@ -18,6 +18,7 @@ public class FanWidget extends AppWidgetProvider {
 
     @Override
     public void onUpdate(Context c, AppWidgetManager m, int[] ids) {
+        WidgetJob.plan(c);
         redraw(c);
         if (Fans.signedIn(c)) FanJob.start(c, "", false);
     }

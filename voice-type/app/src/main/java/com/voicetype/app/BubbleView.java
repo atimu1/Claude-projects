@@ -68,6 +68,11 @@ final class BubbleView extends View {
         zone.setPathEffect(dash);
     }
 
+    private final Awake awake = new Awake(this);
+
+    @Override protected void onAttachedToWindow() { super.onAttachedToWindow(); awake.start(); }
+    @Override protected void onDetachedFromWindow() { awake.stop(); super.onDetachedFromWindow(); }
+
     void setState(int s) {
         state = s;
         if (s != LISTENING) level = 0;
@@ -386,8 +391,11 @@ final class BubbleView extends View {
         drawIcon(c, t, voice, alphaMul);
         c.restore();
 
-        if (busy) postInvalidateOnAnimation();
-        else if (anim != 0 || fading) postInvalidateDelayed(40);   // ~25 frames a second while waiting
+        // battery: 60 frames a second while you talk, ~15 while waiting, none with the screen off
+        if (!awake.on) return;
+        if (busy) postInvalidateDelayed(16);
+        else if (fading) postInvalidateDelayed(40);
+        else if (anim != 0) postInvalidateDelayed(66);
     }
 
     // ---- icons

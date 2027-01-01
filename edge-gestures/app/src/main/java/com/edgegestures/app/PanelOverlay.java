@@ -734,6 +734,9 @@ final class PanelOverlay {
     }
 
     /** Loads the list and every icon ahead of time, off the main thread. */
+    /** Memory is short: app icons load again when a panel needs them. */
+    static void dropIcons() { ICONS.clear(); }
+
     static void warmUp(Context c) {
         new Thread(() -> {
             try {

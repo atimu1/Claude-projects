@@ -117,18 +117,25 @@ final class Tv {
     static void check(Context any) {
         Context c = any.getApplicationContext();
         if (!paired(c) || busy || checking) return;
-        checking = true;
-        new Thread(() -> {
-            int s = -2;
-            try {
-                s = AtvLink.isOn(id(c), prefs(c).getString("host", "")) ? 1 : 0;
-            } catch (Exception ignored) { }
-            int r = s;
-            H.post(() -> {
-                checking = false;
-                if (r >= 0) setState(c, r);
-            });
-        }).start();
+        new Thread(() -> ask(c)).start();
+    }
+
+    /** The same, blocking; off the main thread. */
+    static void ask(Context any) {
+        Context c = any.getApplicationContext();
+        synchronized (Tv.class) {
+            if (!paired(c) || busy || checking) return;
+            checking = true;
+        }
+        int s = -2;
+        try {
+            s = AtvLink.isOn(id(c), prefs(c).getString("host", "")) ? 1 : 0;
+        } catch (Exception ignored) { }
+        int r = s;
+        H.post(() -> {
+            checking = false;
+            if (r >= 0) setState(c, r);
+        });
     }
 
     /** Checks again if what's known is more than a minute old. */

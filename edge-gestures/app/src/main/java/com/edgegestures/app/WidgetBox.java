@@ -158,7 +158,8 @@ final class WidgetBox extends FrameLayout {
     private final Runnable tick = new Runnable() {
         @Override public void run() {
             if (!isAttachedToWindow()) return;
-            reload();
+            android.os.PowerManager pm = getContext().getSystemService(android.os.PowerManager.class);
+            if (pm == null || pm.isInteractive()) reload();   // nobody is looking while the screen is off
             h.postDelayed(this, 15000);
         }
     };

@@ -86,6 +86,8 @@ public class EdgeService extends AccessibilityService
         buttons = new ButtonEngine(this, store);
         screenBtns = new ScreenButtons(this, wm);
         flashFx = new FlashFx(this, wm);
+        registerReceiver(unlocked, new android.content.IntentFilter(android.content.Intent.ACTION_USER_PRESENT));
+        unlockedOn = true;
         Torch.init(this);
         h.postDelayed(this::torchChanged, 500);   // in case the flashlight was already on
     }
@@ -119,7 +121,24 @@ public class EdgeService extends AccessibilityService
         super.onDestroy();
     }
 
+    /** At unlock, asks Black Hole to check that its button is still running (it repairs itself if the phone closed it). */
+    private boolean unlockedOn;
+    private final android.content.BroadcastReceiver unlocked = new android.content.BroadcastReceiver() {
+        @Override public void onReceive(Context c, android.content.Intent i) {
+            try {
+                sendBroadcast(new android.content.Intent("com.blackhole.app.CHECK").setClassName("com.blackhole.app", "com.blackhole.app.CheckReceiver"));
+            } catch (RuntimeException ignored) { }
+        }
+    };
+
+    @Override public void onTrimMemory(int level) {
+        super.onTrimMemory(level);
+        if (level == TRIM_MEMORY_RUNNING_LOW || level == TRIM_MEMORY_RUNNING_CRITICAL || level >= TRIM_MEMORY_MODERATE) PanelOverlay.dropIcons();
+    }
+
     private void shutdown() {
+        if (unlockedOn) try { unregisterReceiver(unlocked); } catch (RuntimeException ignored) { }
+        unlockedOn = false;
         if (store != null) store.p.unregisterOnSharedPreferenceChangeListener(this);
         h.removeCallbacksAndMessages(null);
         if (buttons != null) buttons.shutdown();
@@ -410,6 +429,10 @@ public class EdgeService extends AccessibilityService
     private void attach(ZoneView v, int x, int y, int w, int hgt) {
         WindowManager.LayoutParams lp = params(x, y, w, hgt);
         if (v == opened || overKeys(y, hgt)) lp.flags |= WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE;
+        if (v.attached && v.getLayoutParams() instanceof WindowManager.LayoutParams) {   // nothing moved: leave it alone
+            WindowManager.LayoutParams o = (WindowManager.LayoutParams) v.getLayoutParams();
+            if (o.x == lp.x && o.y == lp.y && o.width == lp.width && o.height == lp.height && o.flags == lp.flags) return;
+        }
         try {
             if (v.attached) wm.updateViewLayout(v, lp);
             else {

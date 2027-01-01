@@ -58,6 +58,11 @@ final class ScreenBtnView extends View {
         ink.setTypeface(Typeface.DEFAULT_BOLD);
     }
 
+    private final Awake awake = new Awake(this);
+
+    @Override protected void onAttachedToWindow() { super.onAttachedToWindow(); awake.start(); }
+    @Override protected void onDetachedFromWindow() { awake.stop(); super.onDetachedFromWindow(); }
+
     void set(ScreenBtn nb) {
         if (nb.shape != b.shape || nb.edge != b.edge) lastW = -1;
         b = nb;
@@ -400,13 +405,11 @@ final class ScreenBtnView extends View {
         }
         c.restore();
 
-        if (pressing || fading || b.idle != 0 || cycling) {
-            if (pressing) postInvalidateOnAnimation();
-            else if (b.idle != 0 || fading || cycling) {
-                // battery: idle effects at ~15 frames a second are plenty, and nothing while the screen is off
-                android.os.PowerManager pm = getContext().getSystemService(android.os.PowerManager.class);
-                postInvalidateDelayed(pm != null && !pm.isInteractive() ? 2000 : fading ? 40 : b.idle != 0 ? 66 : 120);
-            }
-        }
+        // battery: idle effects at ~15 frames a second are plenty, and nothing at all while the screen is off
+        if (!awake.on) return;
+        if (pressing) postInvalidateOnAnimation();
+        else if (fading) postInvalidateDelayed(40);
+        else if (b.idle != 0) postInvalidateDelayed(66);
+        else if (cycling) postInvalidateDelayed(120);
     }
 }

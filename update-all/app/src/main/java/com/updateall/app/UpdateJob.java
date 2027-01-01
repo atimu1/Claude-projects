@@ -24,8 +24,9 @@ public class UpdateJob extends JobService {
     /** Sets up the regular jobs; leaves ones that are already waiting alone. */
     static void schedule(Context c) {
         JobScheduler js = c.getSystemService(JobScheduler.class);
-        if (js.getPendingJob(CHECK) == null) {
-            js.schedule(job(c, CHECK).setPeriodic(3 * HOUR).setPersisted(true).build());
+        JobInfo old = js.getPendingJob(CHECK);
+        if (old == null || old.getIntervalMillis() != 6 * HOUR) {
+            js.schedule(job(c, CHECK).setPeriodic(6 * HOUR).setPersisted(true).build());
         }
         // Idle only, so an app never restarts while it's being used.
         if (!Apps.auto(c)) js.cancel(IDLE_INSTALL);

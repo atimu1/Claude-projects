@@ -142,6 +142,11 @@ final class ScreenButtons {
         WindowManager.LayoutParams lp = svc.params(x, y, Math.max(1, w), Math.max(1, hgt));
         lp.flags &= ~WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE;
         if (!touchable || svc.passer.busy()) lp.flags |= WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE;
+        // battery: asking the phone to lay a window out again when nothing moved costs as much as moving it
+        if (v.getParent() != null && v.getLayoutParams() instanceof WindowManager.LayoutParams) {
+            WindowManager.LayoutParams o = (WindowManager.LayoutParams) v.getLayoutParams();
+            if (o.x == lp.x && o.y == lp.y && o.width == lp.width && o.height == lp.height && o.flags == lp.flags) return;
+        }
         try {
             if (v.getParent() != null) wm.updateViewLayout(v, lp);
             else wm.addView(v, lp);
@@ -306,12 +311,26 @@ final class ScreenButtons {
 
     // ---- matching the screen's colors (same way as the voice bubble)
 
+    // Battery: a screenshot is the costly part, so take one only when a window opened or changed, otherwise
+    // once every 10 s, and never with the screen off.
+    private boolean dirty = true;
+    private long lastShot;
+
+    void screenChanged() { dirty = true; }
+
     private final Runnable sampler = new Runnable() {
         @Override public void run() {
             if (!sampling) return;
-            sample(1);
-            sample(2);
-            h.postDelayed(this, 1500);
+            long now = android.os.SystemClock.uptimeMillis();
+            android.os.PowerManager pm = svc.getSystemService(android.os.PowerManager.class);
+            boolean awake = pm == null || pm.isInteractive();
+            if (awake && (dirty || now - lastShot > 10000)) {
+                dirty = false;
+                lastShot = now;
+                sample(1);
+                sample(2);
+            }
+            h.postDelayed(this, awake ? 1500 : 5000);
         }
     };
 
