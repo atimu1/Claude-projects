@@ -1,0 +1,39 @@
+restarting adbd as root
+black-hole-app-debug.apk: Success
+edge-gestures-app-debug.apk: Success
+voice-type-app-debug.apk: Success
+wrist-claude-phone-debug.apk: Success
+f.xml: 1 file pushed, 0 skipped. 2.4 MB/s (267 bytes in 0.000s)
+SELinux: Loaded file context from:
+		/system/etc/selinux/plat_file_contexts
+		/system_ext/etc/selinux/system_ext_file_contexts
+		/vendor/etc/selinux/vendor_file_contexts
+f.xml: 1 file pushed, 0 skipped. 0.7 MB/s (90 bytes in 0.000s)
+SELinux: Loaded file context from:
+		/system/etc/selinux/plat_file_contexts
+		/system_ext/etc/selinux/system_ext_file_contexts
+		/vendor/etc/selinux/vendor_file_contexts
+shake set, switch off (want 0): 0
+Starting: Intent { act=android.settings.APP_SEARCH_SETTINGS }
+bh cpu ticks: 106 375
+after 30s visible: 133 439
+off: 134 453
+20s off: 134 453
+f.xml: 1 file pushed, 0 skipped. 1.7 MB/s (127 bytes in 0.000s)
+SELinux: Loaded file context from:
+		/system/etc/selinux/plat_file_contexts
+		/system_ext/etc/selinux/system_ext_file_contexts
+		/vendor/etc/selinux/vendor_file_contexts
+switch on (want more): 1
+Performing Streamed Install
+Success
+after the update:
+<?xml version='1.0' encoding='utf-8' standalone='yes' ?>
+<map>
+    <long name="wake_at" value="1798826065314" />
+    <boolean name="quiet_jan27" value="true" />
+    <boolean name="wake_want" value="false" />
+</map>
+Status: ok
+Status: ok
+--- crashes

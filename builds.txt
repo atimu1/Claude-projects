@@ -1,0 +1,12 @@
+== /tmp/in/black-hole.log
+BUILD SUCCESSFUL in 36s
+38 actionable tasks: 38 executed
+== /tmp/in/edge-gestures.log
+BUILD SUCCESSFUL in 50s
+38 actionable tasks: 38 executed
+== /tmp/in/voice-type.log
+BUILD SUCCESSFUL in 35s
+38 actionable tasks: 38 executed
+== /tmp/in/wrist-claude.log
+BUILD SUCCESSFUL in 1m 24s
+97 actionable tasks: 97 executed
