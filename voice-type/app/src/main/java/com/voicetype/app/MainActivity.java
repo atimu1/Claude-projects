@@ -839,33 +839,20 @@ public class MainActivity extends Activity {
                 + "\"Glow with voice\" and the icons react to how loud you talk.", 13, MUTED, false));
 
         section("Colors");
-        // Where the bubble's colors come from: one of three
-        Switch[] src = new Switch[3];
-        String[] srcNames = {"My colors (the sliders below)",
-                "Match the screen: takes on the main colors of whatever's on screen, live",
-                "Match the keyboard: takes after your keyboard's colors"};
-        boolean[] busySwitch = new boolean[1];
-        for (int i = 0; i < 3; i++) {
-            int which = i;
-            src[i] = toggle(srcNames[i], look.colorSource() == i, on -> {
-                if (busySwitch[0]) return;
-                busySwitch[0] = true;
-                int pick = on ? which : 0;            // turning one off goes back to your colors
-                look.set("color_source", pick);
-                for (int j = 0; j < 3; j++) src[j].setChecked(j == pick);
-                busySwitch[0] = false;
-            });
-            col.addView(src[i]);
-        }
-        col.addView(text("Matching needs Android 11 or newer. The app looks at the screen every 1.5 seconds "
-                + "only while the bubble is showing; nothing is saved or sent anywhere. The previews here "
-                + "always show your own colors. If matching doesn't kick in after updating, turn Voice Type "
-                + "off and on again in Accessibility.", 13, MUTED, false));
+        col.addView(toggle("Dark glow", look.darkGlow(), on -> { look.set("dark_glow", on ? 1 : 0); redrawPreviews(); }));
+        col.addView(text("Dark red, purple, black, gray and silver flowing into each other. Turn it off to use your own two colors below.",
+                13, MUTED, false));
+        TextView gl = text("", 15, INK, false);
+        sub("Glow");
+        col.addView(gl);
+        gl.setText(look.glow() + "%");
+        col.addView(slider(20, look.glow() / 5, v -> { look.set("glow", v * 5); gl.setText(v * 5 + "%"); redrawPreviews(); }, false));
+        speed("Wave speed", look.wave(), "wave");
         sub("Bubble color · top");
         col.addView(colorSlider(look.curve1(), c -> { look.set("curve1", c); redrawPreviews(); }, false));
         sub("Bubble color · bottom");
         col.addView(colorSlider(look.curve2(), c -> { look.set("curve2", c); redrawPreviews(); }, false));
-        col.addView(text("The two colors blend into a smooth gradient across the curve.", 13, MUTED, false));
+        col.addView(text("Used when Dark glow is off. The two colors blend into a smooth gradient across the curve.", 13, MUTED, false));
 
         sub("While listening");
         col.addView(colorSlider(look.listen(), c -> { look.set("listen", c); redrawPreviews(); }, false));

@@ -83,35 +83,7 @@ final class BubbleView extends View {
 
     void setDemo(boolean on) { demo = on; invalidate(); }
 
-    // Colors picked up from the screen or keyboard; null-ish when using your own colors.
-    private boolean auto;
-    private int autoTop, autoBottom, curTop, curBottom;
-    private boolean haveCur;
-
-    /** Use these colors instead of your saved ones (they fade in smoothly). */
-    void setAutoColors(int top, int bottom) {
-        auto = true;
-        autoTop = top;
-        autoBottom = bottom;
-        if (!haveCur) { curTop = top; curBottom = bottom; haveCur = true; }
-        invalidate();
-    }
-
-    void clearAutoColors() {
-        auto = false;
-        haveCur = false;
-        invalidate();
-    }
-
-    private boolean fading;
-
-    /** Steps the shown colors toward the picked-up ones. */
-    private void stepAuto() {
-        int nt = mix(curTop, autoTop, 0.12f), nb = mix(curBottom, autoBottom, 0.12f);
-        fading = nt != curTop || nb != curBottom;
-        curTop = fading ? nt : autoTop;
-        curBottom = fading ? nb : autoBottom;
-    }
+    private final DarkGlow darkGlow = new DarkGlow();
 
     void setLeftSide(boolean l) { leftSide = l; invalidate(); }
 
@@ -282,9 +254,9 @@ final class BubbleView extends View {
 
         // colors
         int top, bottom;
-        boolean useAuto = auto && !demo && look.colorSource() != 0;
-        if (useAuto) stepAuto(); else fading = false;
-        int c1 = useAuto ? curTop : look.curve1(), c2 = useAuto ? curBottom : look.curve2();
+        boolean dark = !busy && look.darkGlow();   // while you talk or it types, the button keeps its own listening and typing colors
+        int c1 = look.darkGlow() ? darkGlow.at(DarkGlow.step(t, look.wave())) : look.curve1();
+        int c2 = look.darkGlow() ? darkGlow.at(DarkGlow.step(t, look.wave()) + 1) : look.curve2();
         if (state == LISTENING) { top = look.listen(); bottom = mix(look.listen(), c2, 0.45f); }
         else if (state == WORKING) { top = look.work(); bottom = mix(look.work(), c2, 0.45f); }
         else { top = c1; bottom = c2; }
@@ -317,6 +289,7 @@ final class BubbleView extends View {
                 default: break;
             }
         }
+        if (dark) alphaMul = 1 - (1 - alphaMul) * 0.35f;   // stays deep over white screens while it breathes
         int alpha = Math.round(look.bubbleOpacity() * alphaMul);
 
         c.save();
@@ -353,7 +326,8 @@ final class BubbleView extends View {
                 c.drawPath(tmp, ring);
             }
         }
-        if (glowAmt > 0) {                               // soft halo in the top color
+        if (dark) darkGlow.draw(c, body, w, h, t, look.wave(), Math.round(alpha * 2.55f), Math.max(glowAmt, look.glow() / 100f), glow);
+        else if (glowAmt > 0) {                          // soft halo in the top color
             glow.setColor(Look.withAlpha(top, Math.round(Math.min(100, alpha * 1.1f) * glowAmt)));
             c.drawPath(body, glow);
         }
@@ -366,8 +340,10 @@ final class BubbleView extends View {
             m.setRotate(rot, w / 2f, h / 2f);
             grad.setLocalMatrix(m);
         }
-        fill.setShader(grad);
-        c.drawPath(body, fill);
+        if (!dark) {
+            fill.setShader(grad);
+            c.drawPath(body, fill);
+        }
 
         if (shimmer) {                                   // a band of light sweeping down
             float p = (float) ((ph * 0.45) % 1.0);
@@ -394,7 +370,7 @@ final class BubbleView extends View {
         // battery: 60 frames a second while you talk, ~15 while waiting, none with the screen off
         if (!awake.on) return;
         if (busy) postInvalidateDelayed(16);
-        else if (fading) postInvalidateDelayed(40);
+        else if (dark) postInvalidateDelayed(83);   // slow waves: 12 a second is enough
         else if (anim != 0) postInvalidateDelayed(66);
     }
 

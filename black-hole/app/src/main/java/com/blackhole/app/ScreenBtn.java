@@ -15,7 +15,8 @@ final class ScreenBtn {
     static final int BOTTOM = 0, LEFT = 1, RIGHT = 2, TOP = 3;
     static final String[] EDGES = {"Bottom", "Left", "Right", "Top"};
     static final String[] SHAPES = {"C curve", "Bell curve", "Pill", "Orb", "Drop", "Slim bar", "Rounded square", "Diamond"};
-    static final String[] COLOR_SRC = {"My colors", "Match screen", "Match keyboard", "Glass"};
+    static final String[] COLOR_SRC = {"My colors", "Dark glow", "Glass"};
+    static final int MINE = 0, DARK = 1, GLASS = 2;
     static final String[] IDLE = {"None", "Breathe", "Glow", "Color shift", "Shimmer", "Float", "Rainbow", "Heartbeat"};
     static final String[] PRESS = {"None", "Pop", "Ripple", "Flash", "Spin", "Squish", "Burst"};
 
@@ -31,7 +32,8 @@ final class ScreenBtn {
     int shape = 0;
     String symbol = "◉";
     int symSize = 100;     // %
-    int colorSrc = 0;      // 0 = my colors
+    int colorSrc = DARK;
+    int glow = 70, wave = 4;   // Dark glow: strength of the glow (%), speed of the waves (1 to 10)
     int c1 = 0xFF7B2FF7, c2 = 0xFFFF9E40, symColor = 0xFFFFFFFF;
     int opacity = 90, symOpacity = 100;
     int idle = 1, idleSpeed = 5, press = 1;
@@ -46,7 +48,7 @@ final class ScreenBtn {
         o.put("edge", edge); o.put("pos", pos); o.put("lift", lift);
         o.put("len", len); o.put("depth", depth); o.put("tlen", touchLen); o.put("tdepth", touchDepth);
         o.put("shape", shape); o.put("sym", symbol); o.put("symSize", symSize);
-        o.put("src", colorSrc); o.put("c1", c1); o.put("c2", c2); o.put("symColor", symColor);
+        o.put("src", colorSrc); o.put("srcv", 2); o.put("glow", glow); o.put("wave", wave); o.put("c1", c1); o.put("c2", c2); o.put("symColor", symColor);
         o.put("op", opacity); o.put("symOp", symOpacity);
         o.put("idle", idle); o.put("idleSp", idleSpeed); o.put("press", press);
         o.put("kb2", kb); o.put("showArea", showArea); o.put("lockPos", lockPos); o.put("rim", rim);
@@ -61,7 +63,10 @@ final class ScreenBtn {
         b.len = o.optInt("len", 96); b.depth = o.optInt("depth", 50);
         b.touchLen = o.optInt("tlen", b.len); b.touchDepth = o.optInt("tdepth", b.depth);
         b.shape = o.optInt("shape", 0); b.symbol = o.optString("sym", "⚡"); b.symSize = o.optInt("symSize", 100);
-        b.colorSrc = o.optInt("src", 1); b.c1 = o.optInt("c1", b.c1); b.c2 = o.optInt("c2", b.c2);
+        // before srcv 2 the numbers meant matching the screen or keyboard, which is gone: those buttons start on Dark glow
+        b.colorSrc = o.optInt("srcv") == 2 ? Math.max(0, Math.min(GLASS, o.optInt("src", DARK))) : DARK;
+        b.glow = o.optInt("glow", b.glow); b.wave = Math.max(1, o.optInt("wave", b.wave));
+        b.c1 = o.optInt("c1", b.c1); b.c2 = o.optInt("c2", b.c2);
         b.symColor = o.optInt("symColor", b.symColor);
         b.opacity = o.optInt("op", 90); b.symOpacity = o.optInt("symOp", 100);
         b.idle = o.optInt("idle", 1); b.idleSpeed = o.optInt("idleSp", 5); b.press = o.optInt("press", 1);

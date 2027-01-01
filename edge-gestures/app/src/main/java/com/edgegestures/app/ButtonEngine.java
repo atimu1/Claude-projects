@@ -112,6 +112,8 @@ final class ButtonEngine {
     boolean set(String id, boolean on) {
         // back taps keep the motion sensor running nonstop, so they're off unless switched on on purpose
         if ((id.equals("BT2") || id.equals("BT3")) && !store.p.getBoolean("bt_on", false)) return false;
+        // the same goes for shake and twist
+        if ((id.equals("SH") || id.equals("TW")) && !store.p.getBoolean("mo_on", false)) return false;
         return master() && !store.btn(id, on).isEmpty();
     }
 

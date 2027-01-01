@@ -58,6 +58,7 @@ public class MainActivity extends Activity {
     @Override
     protected void onCreate(Bundle b) {
         super.onCreate(b);
+        Updated.quiet(this);   // in case the phone held back the update notice
         look = new Look(this);
         tab = b != null ? b.getInt("tab") : look.str("claude_key").isEmpty() ? 3 : 0;
         build();

@@ -40,9 +40,7 @@ final class ScreenBtnView extends View {
     private int builtShape = -1;
     private float gx, gy, gs, ax, ay;
 
-    // colors picked up from the screen
-    private boolean auto, haveCur, fading;
-    private int autoTop, autoBottom, curTop, curBottom;
+    private final DarkGlow darkGlow = new DarkGlow();
 
     private long pressAt = -10000;
 
@@ -66,15 +64,6 @@ final class ScreenBtnView extends View {
     void set(ScreenBtn nb) {
         if (nb.shape != b.shape || nb.edge != b.edge) lastW = -1;
         b = nb;
-        if (b.colorSrc == 0) { auto = false; haveCur = false; }
-        invalidate();
-    }
-
-    void setAutoColors(int top, int bottom) {
-        auto = true;
-        autoTop = top;
-        autoBottom = bottom;
-        if (!haveCur) { curTop = top; curBottom = bottom; haveCur = true; }
         invalidate();
     }
 
@@ -233,16 +222,11 @@ final class ScreenBtnView extends View {
         double ph = t / 1000.0 * (b.idleSpeed / 5.0);
 
         int top, bottom;
-        boolean glass = b.colorSrc == 3;
-        boolean useAuto = auto && (b.colorSrc == 1 || b.colorSrc == 2);
-        if (useAuto) {
-            int nt = mix(curTop, autoTop, 0.12f), nb = mix(curBottom, autoBottom, 0.12f);
-            fading = nt != curTop || nb != curBottom;
-            curTop = fading ? nt : autoTop;
-            curBottom = fading ? nb : autoBottom;
-            top = curTop; bottom = curBottom;
+        boolean glass = b.colorSrc == ScreenBtn.GLASS, dark = b.colorSrc == ScreenBtn.DARK && b.idle != 6;   // 6 = rainbow, its own colors
+        if (dark) {
+            top = darkGlow.at(DarkGlow.step(t, b.wave));
+            bottom = darkGlow.at(DarkGlow.step(t, b.wave) + 1);
         } else {
-            fading = false;
             top = b.c1; bottom = b.c2;
         }
 
@@ -286,6 +270,7 @@ final class ScreenBtnView extends View {
                 default: break;
             }
         }
+        if (dark) alphaMul = 1 - (1 - alphaMul) * 0.35f;   // stays deep over white screens while it breathes
         int alpha = Math.round(b.opacity * 2.55f * alphaMul);
 
         c.save();
@@ -310,7 +295,8 @@ final class ScreenBtnView extends View {
                 c.drawPath(tmp, ring);
             }
         }
-        if (glowAmt > 0) {
+        if (dark) darkGlow.draw(c, body, w, h, t, b.wave, alpha, Math.max(glowAmt, b.glow / 100f), glow);
+        else if (glowAmt > 0) {
             glow.setColor(withAlpha(top, Math.round(Math.min(255, alpha * 1.1f) * glowAmt)));
             c.drawPath(body, glow);
         }
@@ -330,8 +316,11 @@ final class ScreenBtnView extends View {
             m.setRotate(rot, w / 2f, h / 2f);
             grad.setLocalMatrix(m);
         }
-        fill.setShader(grad);
-        c.drawPath(body, fill);
+        if (!dark) {
+            fill.setColor(0xFFFFFFFF);   // the press "Flash" leaves this paint nearly see-through
+            fill.setShader(grad);
+            c.drawPath(body, fill);
+        }
         if (flash > 0) {
             fill.setShader(null);
             fill.setColor(withAlpha(0xFFFFFFFF, Math.round(200 * flash)));
@@ -374,7 +363,7 @@ final class ScreenBtnView extends View {
         // battery: idle effects at ~15 frames a second are plenty, and nothing at all while the screen is off
         if (!awake.on) return;
         if (pressing) postInvalidateOnAnimation();
-        else if (fading) postInvalidateDelayed(40);
+        else if (dark) postInvalidateDelayed(83);   // slow waves: 12 a second is enough
         else if (b.idle != 0) postInvalidateDelayed(66);
     }
 }

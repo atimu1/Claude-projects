@@ -155,7 +155,7 @@ class AskActivity : Activity() {
         asked.visibility = if (Talk.question.isEmpty()) View.GONE else View.VISIBLE
         told.text = Talk.answer
         told.visibility = if (Talk.answer.isEmpty()) View.GONE else View.VISIBLE
-        wake.text = if (Store.wake(this)) "\"Hey Claude\" is on" else "Turn on \"Hey Claude\""
+        wake.text = if (Store.wake(this)) "\"Hey Claude\": On" else "\"Hey Claude\": Off"
         wake.background = round(if (Store.wake(this)) look.accent else Look.alpha(look.ink, 0.16f))
         wake.setTextColor(if (Store.wake(this)) Look.ink(look.accent) else look.ink)
         if (Talk.question != shown) {

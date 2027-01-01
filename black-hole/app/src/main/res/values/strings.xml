@@ -2,5 +2,5 @@
 <resources>
     <string name="app_name">Black Hole</string>
     <string name="widget_desc">Your important things, most urgent first</string>
-    <string name="service_desc">Shows the Black Hole button over your apps. Hold it and talk: your voice is sent to Groq to become short points on your list. A picture of the screen is used for the vortex animation and for matching colors; it stays in memory on the phone and is never saved or sent.</string>
+    <string name="service_desc">Shows the Black Hole button over your apps. Hold it and talk: your voice is sent to Groq to become short points on your list. A picture of the screen is used for the black hole animation while you hold the button; it stays in memory on the phone and is never saved or sent.</string>
 </resources>

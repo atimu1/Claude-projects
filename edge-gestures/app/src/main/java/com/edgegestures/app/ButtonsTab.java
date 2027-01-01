@@ -84,6 +84,11 @@ final class ButtonsTab {
             }));
             if (!bon) pane.addView(a.text("Off to save battery. Your back-tap actions are kept and come back when you turn this on.", 11, a.MUTED, false));
         }
+        if (tab == Btn.G_MOTION) {
+            boolean mon = store().p.getBoolean("mo_on", false);
+            pane.addView(a.toggle("Shake and twist", mon, c -> { store().setBool("mo_on", c); a.build(false); }));
+            pane.addView(a.text(mon ? "On. They only use battery once an action is set below." : "Off to save battery. Anything you set for them below waits until you turn this on.", 11, a.MUTED, false));
+        }
         for (Btn b : Btn.group(store(), tab)) card(pane, b);
         if (tab == Btn.G_POWER) {
             pane.addView(a.button("Choose the phone's assistant app", v -> openSettings(Settings.ACTION_VOICE_INPUT_SETTINGS), false));
@@ -217,6 +222,8 @@ final class ButtonsTab {
             String cur = store().btn(b.id, on);
             boolean mine = "flash".equals(cur);
             String label = b.label + (!mine && !cur.isEmpty() ? "\nnow: " + Actions.label(a, cur) : "");
+            if (b.group == Btn.G_BACK && !store().p.getBoolean("bt_on", false)) label += "\nswitched off in the Back taps tab";
+            if ((b.id.equals("SH") || b.id.equals("TW")) && !store().p.getBoolean("mo_on", false)) label += "\nswitched off in the Motion tab";
             c.addView(a.toggle(label, mine, v -> { store().setBtn(b.id, on, v ? "flash" : ""); a.build(false); }));
         }
         pane.addView(c);

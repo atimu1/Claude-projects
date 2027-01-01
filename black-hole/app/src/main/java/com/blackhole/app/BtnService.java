@@ -80,7 +80,6 @@ public class BtnService extends AccessibilityService implements SharedPreference
     }
 
     @Override public void onAccessibilityEvent(AccessibilityEvent e) {
-        if (btn != null) btn.screenChanged();
         h.removeCallbacks(kbCheck);
         h.postDelayed(kbCheck, 60);
         if (e.getEventType() == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) {   // the phone may have cleared our graphics

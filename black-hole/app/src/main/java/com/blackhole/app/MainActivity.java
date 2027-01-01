@@ -553,12 +553,16 @@ public class MainActivity extends Activity implements SharedPreferences.OnShared
         s = section("b_fx", "Floating button colors", ScreenBtn.COLOR_SRC[b.colorSrc] + " · " + b.opacity + "% solid");
         if (s != null) {
             s.addView(choices(ScreenBtn.COLOR_SRC, b.colorSrc, 2, v -> { b.colorSrc = v; keep(b); }));
-            if (b.colorSrc == 1 || b.colorSrc == 2) s.addView(note(ScreenButtons.matchStatus == null ? "Matching starts once the button is on screen."
-                    : ScreenButtons.matchOk ? "Matching is working." : "Matching isn't working: " + ScreenButtons.matchStatus));
-            s.addView(label("Gradient color 1"));
-            s.addView(ColorSlider.make(this, b.c1, c -> { b.c1 = c; b.store(p); shown(b); }, null), bar());
-            s.addView(label("Gradient color 2"));
-            s.addView(ColorSlider.make(this, b.c2, c -> { b.c2 = c; b.store(p); shown(b); }, null), bar());
+            if (b.colorSrc == ScreenBtn.DARK) {
+                s.addView(note("Dark red, purple, black, gray and silver flowing into each other."));
+                s.addView(slider("Glow", 0, 100, b.glow, v -> v == 0 ? "none" : v + "%", v -> { b.glow = v; b.store(p); shown(b); }));
+                s.addView(slider("Wave speed", 1, 10, b.wave, v -> v * 25 + "%", v -> { b.wave = v; b.store(p); shown(b); }));
+            } else {
+                s.addView(label("Gradient color 1"));
+                s.addView(ColorSlider.make(this, b.c1, c -> { b.c1 = c; b.store(p); shown(b); }, null), bar());
+                s.addView(label("Gradient color 2"));
+                s.addView(ColorSlider.make(this, b.c2, c -> { b.c2 = c; b.store(p); shown(b); }, null), bar());
+            }
             s.addView(slider("Button see-through", 5, 100, b.opacity, v -> v + "% solid", v -> { b.opacity = v; b.store(p); shown(b); }));
             s.addView(label("Symbol color"));
             s.addView(ColorSlider.make(this, b.symColor, c -> { b.symColor = c; b.store(p); shown(b); }, null), bar());

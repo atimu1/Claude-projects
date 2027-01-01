@@ -596,7 +596,7 @@ final class Store {
     static boolean isButtonKey(String k) {
         return k.startsWith("btn_on_") || k.startsWith("btn_off_") || k.startsWith("spot_") || k.startsWith("torch_")
                 || k.equals("btn_learned") || k.equals("btn_master") || k.equals("btn_hold") || k.equals("btn_gap")
-                || k.equals("btn_alert") || k.equals("tap_force") || k.equals("shake_force") || k.equals("pocket_guard")
+                || k.equals("btn_alert") || k.equals("mo_on") || k.equals("bt_on") || k.equals("tap_force") || k.equals("shake_force") || k.equals("pocket_guard")
                 || k.equals("flash_note");
     }
 

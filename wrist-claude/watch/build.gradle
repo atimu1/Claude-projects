@@ -13,7 +13,7 @@ android {
         minSdk 30
         targetSdk 34
         versionCode((project.findProperty('vc') ?: '1') as Integer)
-        versionName '1.1'
+        versionName '1.2'
         ndk {
             // Galaxy Watch 4 to 6 run 32-bit apps only. -Pabi=x86_64 is for the test watch on a computer.
             abiFilters((project.findProperty('abi') ?: 'armeabi-v7a').toString().split(','))
